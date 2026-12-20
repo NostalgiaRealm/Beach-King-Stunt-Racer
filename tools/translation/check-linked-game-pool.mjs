@@ -36,7 +36,7 @@ function accessMemory(machine) {
     return { bytes, word, put, hex };
 }
 
-function bindObservedHeapAndVersion(machine, link, word) {
+export function bindObservedHeapAndVersion(machine, link, word) {
     const calls = [];
     const lastError = { value: 0 };
     const host = { view: machine.view, layout: machine.layout, bindImport(name, stackBytes, implementation) {

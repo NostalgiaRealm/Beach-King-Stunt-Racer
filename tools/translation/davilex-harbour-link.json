@@ -7,6 +7,13 @@
   "nonReturningProcedures": ["0x0056772C"],
   "procedures": [
     {
+      "name": "factoryEmptyHook",
+      "entry": "0x004019B0",
+      "end": "0x004019B1",
+      "sha256": "ae3f4619b0413d70d3004b9131c3752153074e45725be13b9a148978895e359e",
+      "opcodes": ["ret"]
+    },
+    {
       "name": "prepareHarbourSceneMember",
       "entry": "0x00401A50",
       "end": "0x00401AFD",
@@ -133,6 +140,20 @@
       "opcodes": ["call", "mov", "push", "ret"]
     },
     {
+      "name": "allocateConcreteGameApplication",
+      "entry": "0x004294D0",
+      "end": "0x004294F0",
+      "sha256": "56c6826cae9a6c5898391ff83f82cb82bbf81766adbec5ce69a86f88dec1ab28",
+      "opcodes": ["add", "call", "je", "jmp", "mov", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "constructOriginalGameApplication",
+      "entry": "0x004294F0",
+      "end": "0x004298AD",
+      "sha256": "d25a9c814bf7f56c6d870d1d89801e071277c490d20d143f1e05a5ed2d42e2c9",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "jb", "jbe", "je", "jle", "jmp", "jne", "lea", "mov", "movsx", "or", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
       "name": "updateHarbourScene",
       "entry": "0x0042A5B0",
       "end": "0x0042A696",
@@ -190,6 +211,20 @@
       "opcodes": ["jmp"]
     },
     {
+      "name": "constructOriginalGameBase",
+      "entry": "0x0043E440",
+      "end": "0x0043E52B",
+      "sha256": "afa9d81a5272338df42194b6d1c955eaa914b6c79a67d50415682d0f31ed3866",
+      "opcodes": ["call", "lea", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "initializeOriginalArenaSettings",
+      "entry": "0x0043E5C0",
+      "end": "0x0043F6E7",
+      "sha256": "4880f3a76b845e4fda7a446b058ca854d7c614777959d5385658850618020695",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "xor"]
+    },
+    {
       "name": "readConfiguredSceneRate",
       "entry": "0x0043FC20",
       "end": "0x0043FCA5",
@@ -217,6 +252,13 @@
       "end": "0x0043FEF7",
       "sha256": "3bba4912f14029cfb3388f3d65ea097729ae90b158938b5d7c669f8e43662651",
       "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "initializeNamedModelFormat",
+      "entry": "0x00441730",
+      "end": "0x00441758",
+      "sha256": "ba466b73a0eedba15fd73b6b57116142f0977a75faa16d3300eb47f65992ca2f",
+      "opcodes": ["call", "lea", "mov", "pop", "push", "ret"]
     },
     {
       "name": "readUnconditionalRaceRecord",
@@ -273,6 +315,13 @@
       "end": "0x0048BBC3",
       "sha256": "4bc724f3b1d0caf4fe369c18cba3102e6c4ea057f63fe1587e3973134a7f755e",
       "opcodes": ["ret", "xor"]
+    },
+    {
+      "name": "initializeWindowedGameApplicationBase",
+      "entry": "0x0049C570",
+      "end": "0x0049C5D2",
+      "sha256": "daa96684c958fd683f28bee26b1225a4aa7c66b214cc9ea568648321046f7c26",
+      "opcodes": ["call", "lea", "mov", "pop", "push", "ret", "xor"]
     },
     {
       "name": "registerAndCreateGameWindows",
@@ -370,6 +419,13 @@
       "end": "0x0049E9C6",
       "sha256": "61a9fe46182db8ff503858547d48313b04ca681731952398275aba46917752a0",
       "opcodes": ["add", "and", "call", "cmp", "dec", "ja", "je", "jne", "lea", "mov", "neg", "pop", "push", "ret", "sbb", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "initializeEmbeddedGameControlState",
+      "entry": "0x0049EA30",
+      "end": "0x0049EBE5",
+      "sha256": "59f91a6e27728ee51974efe127371b79ab1271e5c8aad57b80dbe9e8684fc725",
+      "opcodes": ["add", "call", "cmp", "dec", "je", "jne", "lea", "mov", "pop", "push", "rep stosd", "ret", "sub", "xor"]
     },
     {
       "name": "sampleFrameRate",
@@ -835,6 +891,13 @@
       "opcodes": ["add", "and", "call", "cmp", "ja", "je", "jne", "mov", "neg", "pop", "push", "ret", "shl", "sub", "test", "xor"]
     },
     {
+      "name": "initializeRendererApplicationBase",
+      "entry": "0x004C3810",
+      "end": "0x004C39C3",
+      "sha256": "4679bb241e42c4820d0f101dc9a35522e52f64913d22b24c4802e250f90ebc39",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
       "name": "initializeHarbourApplicationAfterWindows",
       "entry": "0x004C4010",
       "end": "0x004C413D",
@@ -906,6 +969,27 @@
       "opcodes": ["add", "cmp", "inc", "jbe", "je", "jge", "jl", "jne", "mov", "pop", "push", "ret", "sub", "test", "xor"]
     },
     {
+      "name": "initializeEmbeddedGameBuffer",
+      "entry": "0x004C71D0",
+      "end": "0x004C71DF",
+      "sha256": "f8598b867058da77998a3726c639188721ada9179d61bca2292d9b051fb04687",
+      "opcodes": ["mov", "ret", "xor"]
+    },
+    {
+      "name": "initializeEmbeddedRendererValues",
+      "entry": "0x004C8AC0",
+      "end": "0x004C8B20",
+      "sha256": "a7fa40af9dce26efa9bcd7386257cf41cb632d7c67f946e1f2e41b06bdd0e404",
+      "opcodes": ["fld", "fstp", "mov", "ret", "xor"]
+    },
+    {
+      "name": "initializeGameIndexedBuffer",
+      "entry": "0x004C8FB0",
+      "end": "0x004C8FE4",
+      "sha256": "829e36b7a081dbb31891c17af14e637a1b6862b010d52369d24c9e432524840b",
+      "opcodes": ["mov", "ret", "xor"]
+    },
+    {
       "name": "replaceOwnedRenderReference",
       "entry": "0x004CF240",
       "end": "0x004CF26B",
@@ -939,6 +1023,13 @@
       "end": "0x004D9F09",
       "sha256": "d63da808a81610f763c166e211dddd17456c5b194bc6855c9c15c058e10a19ac",
       "opcodes": ["add", "cmp", "fcomp", "fld", "fnstsw", "inc", "jge", "jle", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "initializeEmbeddedDirectInputState",
+      "entry": "0x004DA730",
+      "end": "0x004DA781",
+      "sha256": "484d863605f5c2185d4ad9da8c78bf901585a164624b64c957f9779be8e31ba4",
+      "opcodes": ["mov", "ret", "xor"]
     },
     {
       "name": "dispatchInputDevices",
@@ -1348,6 +1439,20 @@
       "end": "0x0055E8FD",
       "sha256": "7292c14011d330722a7a0dff23f75668d66a3a4c06c5ecd0a579a58ed123f84f",
       "opcodes": ["add", "call", "cmp", "je", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test"]
+    },
+    {
+      "name": "initializeRegistryVector",
+      "entry": "0x0055F340",
+      "end": "0x0055F361",
+      "sha256": "cab8cebe137cc305a49f780f306ecc5554049cd6ed1bd4733c9fbc7eb088c18b",
+      "opcodes": ["mov", "ret", "xor"]
+    },
+    {
+      "name": "initializeEmbeddedGameRegistry",
+      "entry": "0x0055F660",
+      "end": "0x0055F6D2",
+      "sha256": "9a699c2ab90d7e2726b9ce01e81b036d8339944e435e8f27b62acd5147ab5b22",
+      "opcodes": ["add", "and", "call", "lea", "mov", "pop", "push", "rep stosb", "rep stosd", "ret", "shl", "shr", "xor"]
     },
     {
       "name": "applySceneTransitionMix",
@@ -2549,6 +2654,30 @@
       "address": "0x0065470C",
       "size": 5,
       "sha256": "180dafc4fe5442979733e607fb4351c3fcbe616baaf91293d417d9bf0a464b77"
+    },
+    {
+      "name": "originalModelFormatName",
+      "address": "0x00649028",
+      "size": 4,
+      "sha256": "618a4de72a881bf9b6addd361f19f9828bf7da00322364023fff3fbd78f2a054"
+    },
+    {
+      "name": "originalGameApplicationIniName",
+      "address": "0x0064D054",
+      "size": 16,
+      "sha256": "16b9500d6286f10950ebd26a0cc135b9cefbf7dc2bc5499b1772d50e5755465b"
+    },
+    {
+      "name": "originalArenaSettingsName",
+      "address": "0x0064D69C",
+      "size": 6,
+      "sha256": "be2c963a644db6680ec9c735e8dd601bc72c67ec4c2dbf88a520a0a287288c37"
+    },
+    {
+      "name": "originalEmbeddedRendererDefaults",
+      "address": "0x00654260",
+      "size": 8,
+      "sha256": "00a5c30d8496b574ffa4adf3727999c162777f0c26004166a247eb4c0ee81013"
     }
   ]
 }
