@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import stat
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -16,6 +17,12 @@ TARGETS = {
     "darwin-arm64": "macos-arm64",
     "darwin-x64": "macos-x64",
 }
+LAUNCHERS = {
+    "win32-x64": "Beach King Stunt Racer.exe",
+    "linux-x64": "beach-king-stunt-racer",
+    "darwin-arm64": "Electron.app/Contents/MacOS/Electron",
+    "darwin-x64": "Electron.app/Contents/MacOS/Electron",
+}
 
 
 def digest(path):
@@ -23,10 +30,28 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def check_portable_layout(directory, target):
+    launcher = directory / LAUNCHERS[target]
+    required = [launcher, directory / "LICENSE", directory / "LICENSES.chromium.html"]
+    if target.startswith("darwin-"):
+        required.append(directory / "Electron.app/Contents/Info.plist")
+        versions = directory / "Electron.app/Contents/Frameworks/Electron Framework.framework/Versions"
+        current = versions / "Current"
+        if (not current.is_symlink() or current.readlink().is_absolute()
+                or not current.is_dir() or current.resolve().parent != versions.resolve()):
+            raise ValueError(f"{current} must link to the bundled framework version")
+    for path in required:
+        if not path.is_file() or path.stat().st_size == 0:
+            raise ValueError(f"missing portable package file: {path}")
+    if target != "win32-x64" and not launcher.stat().st_mode & stat.S_IXUSR:
+        raise ValueError(f"portable launcher has no execute permission: {launcher}")
+
+
 def check_package(directory, target):
     manifest = json.loads((directory / "build.json").read_text())
     if manifest["target"] != target:
         raise ValueError(f"{directory} is not the prepared {target} package")
+    check_portable_layout(directory, target)
     resources = directory / ("Electron.app/Contents/Resources" if target.startswith("darwin-") else "resources")
     for subdirectory, files in (("app", manifest["desktopFiles"]), ("game", manifest["previewFiles"])):
         base = resources / subdirectory
