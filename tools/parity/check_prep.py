@@ -92,10 +92,11 @@ def check_authored_inventory(root):
     matrix_path = root / "authored-matrix.json"
     plan = make_plan("authored-plan-self-test", root / "unused-inputs.json", matrix_path)
     rows = plan["cases"]
-    assert len(rows) == 1980
+    assert len(rows) == 1928
     assert Counter(row["phase"] for row in rows) == {
-        "original-pc": 5, "original-to-port": 1700, "host": 268, "release-gate": 7,
+        "original-pc": 5, "original-to-port": 1700, "host": 216, "release-gate": 7,
     }
+    assert all(not row["platform"].startswith("macos-") for row in rows)
     assert Counter((row["edition"], row["locale"]) for row in rows if row["group"] == "diamond") == {
         tuple(key.split("-")): 84 for key in REGIONS
     }

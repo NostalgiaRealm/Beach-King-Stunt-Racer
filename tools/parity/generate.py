@@ -64,8 +64,6 @@ HOSTS = {
     "linux-x64": "Native Linux x64 portable",
     "windows-x64-portable": "Native Windows x64 portable",
     "wine-x64-portable": "Wine x64 portable",
-    "macos-arm64": "Native macOS arm64",
-    "macos-x64": "Native macOS x64",
 }
 HOST_STEPS = {
     "start": ("Cold startup and original branding", "Start clean and capture the visible chooser and original branded title before game input. Desktop packages must start with networking unavailable and retain the correct original binary."),
@@ -194,7 +192,7 @@ def focused_cases():
                    "platform-and-controls", "host", platform,
                    "Use simultaneous steering and pedals with Jump/Stunt through both orientations. Inspect hit regions, cancel/release, remapped orientation and menu access.",
                    "davilex-en", reason="Requires owned Android device/session and simultaneous visible touch-event evidence.")
-    for platform in ("browser-chromium", "linux-x64", "windows-x64-portable", "macos-arm64", "macos-x64"):
+    for platform in ("browser-chromium", "linux-x64", "windows-x64-portable"):
         yield case(f"controller-{platform}-input", f"{HOSTS[platform]} · controller overlap and movie skip",
                    "platform-and-controls", "host", platform,
                    "Exercise steering, both pedal buttons, jump/stunt and pause/menu; verify disconnection releases inputs and one Square/X action advances exactly one film.",

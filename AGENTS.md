@@ -15,6 +15,8 @@ Run the original 2003 Win32 PC program and its original data. The full specifica
 
 ## Builds and publication
 
+Rick set macOS acceptance to packaging and archive verification for Apple silicon and Intel. Native macOS runtime testing is outside the scope of port acceptance and full parity.
+
 Use the same source revision and chooser for web, Windows, Linux and macOS. Hash original runtime inputs and keep a per-edition file mapping. Deduplicate identical resources while preserving original language data and isolated incompatible saves. Use only inputs covered by the redistribution scope. If an input cannot ship, record which input and how to assemble the local variant from Rick's own media. Check the original PC campaign and all ordinary workflows in each offered language before release.
 
 Verify Chromium, Firefox and WebKit through Playwright as soon as there is a runnable browser target. Start from fresh profiles and perform a real gameplay interaction per engine. Repeat affected checks after fixes and on the release build. Also verify mobile Chrome portrait and landscape with simultaneous inputs, saved graphics options and the required benchmark in a quiet window.
