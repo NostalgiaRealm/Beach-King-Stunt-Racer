@@ -3,7 +3,7 @@
   "edition": "davilex",
   "imageSha256": "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573",
   "imageBase": "0x00400000",
-  "unresolvedX87Results": ["0x004B8FC0"],
+  "unresolvedX87Results": ["0x004B8FC0", "0x0043B820", "0x0041D4C0"],
   "procedures": [
     {
       "name": "prepareHarbourSceneMember",
@@ -27,6 +27,13 @@
       "opcodes": ["add", "call", "cmp", "fld", "fstp", "jbe", "mov", "pop", "push", "ret"]
     },
     {
+      "name": "stepIndexedVehicle",
+      "entry": "0x0040CE30",
+      "end": "0x0040CFD8",
+      "sha256": "509b3c99f59533135710770bf5d040e6cdd45527b6dd306f6526c2f9935b203a",
+      "opcodes": ["call", "cmp", "fcomp", "fld", "fnstsw", "fstp", "je", "jle", "jne", "lea", "mov", "pop", "push", "ret", "sete", "test", "xor"]
+    },
+    {
       "name": "advanceHarbourSceneMemberMode",
       "entry": "0x00413E30",
       "end": "0x00413F81",
@@ -48,6 +55,48 @@
       "opcodes": ["add", "call", "cmp", "dec", "ja", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sete", "sub", "test"]
     },
     {
+      "name": "updateRaceScreen",
+      "entry": "0x0041A280",
+      "end": "0x0041A387",
+      "sha256": "9b000a4bf3a4d3cd874a41c3eb92647456d575f282d571976b1290b06593b984",
+      "opcodes": ["add", "call", "dec", "inc", "je", "jne", "lea", "mov", "pop", "push", "ret", "setne", "sub", "test"]
+    },
+    {
+      "name": "advanceRaceScreenState",
+      "entry": "0x0041A390",
+      "end": "0x0041A4A9",
+      "sha256": "e52d6eace2a6ddab2529eb7c39648fb1b2f60bc3dcb75712e663260f3e7204ed",
+      "opcodes": ["add", "call", "cmp", "dec", "fcomp", "fld", "fnstsw", "je", "jne", "lea", "mov", "pop", "push", "ret", "sete", "sub", "test"]
+    },
+    {
+      "name": "updateRaceWorldPhases",
+      "entry": "0x0041D8A0",
+      "end": "0x0041D9D4",
+      "sha256": "1f72e3ef80b2910d32b3269ae9b578fe3af783fe2f5c544e0bafdd3f166f51b0",
+      "opcodes": ["add", "call", "dec", "fld", "fstp", "inc", "je", "jne", "lea", "mov", "pop", "push", "ret", "setne", "sub", "test"]
+    },
+    {
+      "name": "updateRaceWorld",
+      "entry": "0x0041D9E0",
+      "end": "0x0041DCB8",
+      "sha256": "1654b8cb66c9128654de1c3a14928e54c43409d8630d1ae3aba15ea003cbb886",
+      "opcodes": ["add", "call", "cmp", "fcom", "fld", "fnstsw", "fstp", "inc", "jbe", "je", "jl", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "prepareRaceTickContext",
+      "entry": "0x0041DCC0",
+      "end": "0x0041DCE7",
+      "sha256": "3c2a6d2ac5b0384a939393991e8edab5e86638619aceeacc26111da19f834e0b",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "dispatchHarbourWorldTick",
+      "entry": "0x00428BD0",
+      "end": "0x00428BDD",
+      "sha256": "a86c4dc15905e7b16a49e5a2e532e93a64b55064e01f54f093a82e6c893ce07c",
+      "opcodes": ["call", "mov", "push", "ret"]
+    },
+    {
       "name": "updateHarbourScene",
       "entry": "0x0042A5B0",
       "end": "0x0042A696",
@@ -60,6 +109,35 @@
       "end": "0x0042A953",
       "sha256": "d728d4ee0ae78dee08e9cd13c9f272aa442b757a01a315d696d73da67328392a",
       "opcodes": ["add", "call", "dec", "jbe", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test"]
+    },
+    {
+      "name": "advanceVehicleController",
+      "entry": "0x00432CE0",
+      "end": "0x00432F37",
+      "sha256": "4c68bdeb83681f6063802eac552d8a116df35f8028fc541d7f9dc22aa859a2b8",
+      "opcodes": ["add", "call", "cmp", "fabs", "fcomp", "fld", "fnstsw", "fstp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "updateMotionAxisHistory",
+      "entry": "0x00433590",
+      "end": "0x0043367E",
+      "sha256": "32ba7884183883136f4818c277953994506b5b932ef47458ba23fe7e5216ac4c",
+      "opcodes": ["fcomp", "fld", "fnstsw", "je", "jne", "lea", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "integrateVehicleMotionAxis",
+      "entry": "0x00433680",
+      "end": "0x00433A7E",
+      "sha256": "58950904665f0e3410722f8f683fb483edbb90e44968ad98111a0c6fa9c63879",
+      "opcodes": ["add", "call", "cmp", "dec", "fadd", "fchs", "fcomp", "fld", "fmul", "fnstsw", "fstp", "fsub", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "setne", "sub", "test", "xor"],
+      "x87": [0, 1]
+    },
+    {
+      "name": "sampleVehicleMotionForUpdate",
+      "entry": "0x00433C00",
+      "end": "0x00434018",
+      "sha256": "3199344a729b95fbb14480a84414d70c0af36ae05372d8aa6548e4a309811f46",
+      "opcodes": ["add", "call", "cmp", "dec", "fabs", "fadd", "fcomp", "fld", "fnstsw", "fstp", "inc", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
     },
     {
       "name": "getActiveSceneContext",
@@ -98,6 +176,34 @@
       "opcodes": ["mov", "ret"]
     },
     {
+      "name": "readUnconditionalRaceRecord",
+      "entry": "0x0044AAC0",
+      "end": "0x0044AAFF",
+      "sha256": "8c6deb54dffbbe550616c00081fe315ce78e04eb17edfaeca7ad3a7032707fae",
+      "opcodes": ["add", "call", "dec", "je", "jne", "lea", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "readCurrentRaceRecord",
+      "entry": "0x0044AB00",
+      "end": "0x0044AB3F",
+      "sha256": "a2494303b3bd11a38317af69a9cb77b4a964820bd9fa66fb61b264bd4ad67165",
+      "opcodes": ["add", "call", "dec", "je", "jne", "lea", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "updateRaceRecordClock",
+      "entry": "0x0044CF40",
+      "end": "0x0044D0E6",
+      "sha256": "d56cebb9d5ebbb664c2e18e699bbc8f5d5738c9348aaebd741d785599ccd8968",
+      "opcodes": ["cmp", "fadd", "fcomp", "fdiv", "fld", "fmul", "fnstsw", "fstp", "fsub", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "copyVehicleMotionVector",
+      "entry": "0x00454740",
+      "end": "0x00454766",
+      "sha256": "01de4c912d9a434d7ed2665f6dde8cddf0a0a6b0f5ebe10648779fb574dbee10",
+      "opcodes": ["add", "mov", "pop", "push", "ret"]
+    },
+    {
       "name": "textureSourceVirtualQuery",
       "entry": "0x0048A380",
       "end": "0x0048A383",
@@ -110,6 +216,13 @@
       "end": "0x0049E3E0",
       "sha256": "1427b643e16ea027ea8b77a0c73b68ca537bb8c2a43f8355df8711a3844ce8fe",
       "opcodes": ["call", "cmp", "dec", "inc", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "retainSceneReference",
+      "entry": "0x0049FE90",
+      "end": "0x0049FEA4",
+      "sha256": "4e154ebff18243a3c34d3c74671dabeb6084765b4b8ec1681682cc949ae6e21a",
+      "opcodes": ["inc", "je", "mov", "ret", "test"]
     },
     {
       "name": "sampleSceneTimer",
@@ -219,6 +332,13 @@
       "opcodes": ["call", "fadd", "fcomp", "fld", "fnstsw", "fst", "fstp", "fsub", "fxch", "inc", "jne", "mov", "pop", "push", "ret", "test"]
     },
     {
+      "name": "updateWorldTickTasks",
+      "entry": "0x004DF570",
+      "end": "0x004DF7B3",
+      "sha256": "1591e20283d0c8ade68e5531bfdd02ab90a63862e66891d072d90ece34e75e4b",
+      "opcodes": ["add", "and", "call", "cmp", "fcom", "fcomp", "fld", "fnstsw", "fstp", "fsub", "imul", "inc", "jbe", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "shr", "sub", "test", "xor"]
+    },
+    {
       "name": "notifySceneTransitionMix",
       "entry": "0x004F15D0",
       "end": "0x004F176B",
@@ -254,6 +374,13 @@
       "end": "0x004FBBAD",
       "sha256": "75a49c75f331e0c4d2d214d2489544e82de066e612eb9c2f40e69ba4e6e26970",
       "opcodes": ["call", "dec", "je", "jne", "mov", "push", "ret", "test"]
+    },
+    {
+      "name": "updateHarbourWorldTick",
+      "entry": "0x0051DD40",
+      "end": "0x0051DD63",
+      "sha256": "102bfdd9c9c2885fa6cdb1da4f2139b7fedd499beddb62aefcbd22a320487256",
+      "opcodes": ["call", "je", "mov", "pop", "push", "ret", "test"]
     },
     {
       "name": "advanceSceneTransitions",
@@ -543,6 +670,36 @@
       "address": "0x0061FE84",
       "size": 8,
       "sha256": "59fe97636570b2ce641df8807d675d572b5613fcda9ace78c4f1ddbd22c6f4f7"
+    },
+    {
+      "name": "harbourRaceScreenVtable",
+      "address": "0x006202C8",
+      "size": 40,
+      "sha256": "420fba09f20db814569f68802b79b15b6f131481b787dd126257fc2eccd17bff"
+    },
+    {
+      "name": "vehicleAxisThresholdDegrees",
+      "address": "0x0061F498",
+      "size": 4,
+      "sha256": "375f9f99bd284d0e60013f795d63d10f14ed23414c86cd3788905485d77a6a95"
+    },
+    {
+      "name": "vehicleAxisDivideDegrees",
+      "address": "0x00621760",
+      "size": 4,
+      "sha256": "a5f6cc1ea2cd7a665e0bd95bb1d25619d3a1a9ad0c9ee0ef4fdb7c1194e7fec6"
+    },
+    {
+      "name": "vehicleAxisPi",
+      "address": "0x0061F7E0",
+      "size": 4,
+      "sha256": "3a1d8964b4fe305b5d25d90b8ba168d95e559961da4a9b22df4558cc257e7e11"
+    },
+    {
+      "name": "harbourWorldTickVtableSlot",
+      "address": "0x0061FEE8",
+      "size": 4,
+      "sha256": "34a7dfa55875336bf4012b2f1ed3340c17b310086fbbe5fded1e227c03633dc2"
     },
     {
       "name": "worldRendererVtable",
