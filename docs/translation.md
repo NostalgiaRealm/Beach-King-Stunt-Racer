@@ -62,6 +62,22 @@ The indexed-draw check uses test endpoints for five other renderer helpers and t
 
 Add `--draw --stage-zero` to compile the original `0x005D9670` texture method into the same renderer. That removes one of the five synthetic renderer helpers from these cases. The changed-cache path made seven texture-state calls, including two new stage-zero calls. The stable-cache path made one original `SetTexture(0, NULL)` call. Both paths still submit one indexed draw and match the original PC code byte for byte in scratch memory. The standalone original-x86 reference also covers disabling the stage and releasing the last reference to the texture wrapper. [Linked receipt](../work/translation/davilex-harbour-draw-stage-zero/receipt.json)
 
+### Original Harbour geometry on hardware
+
+The compiled indexed draw now reads the actual buggy vertex and index bytes through [the Direct3D 7 host](../web/recompiled/direct3d7.mjs). The reference capture collected those bytes during ordinary English Harbour gameplay. Reprojecting all **1,698 index occurrences** from the original **676 vertices** exactly matched the captured GPU coordinates, depth, reciprocal W and UVs. An index outside the supplied vertex range was rejected before dispatch. [Verified original capture](../work/translation/harbour-geometry-corrected/capture.json)
+
+Chromium on the RX 6700 XT rendered the reprojected geometry. The test reproduced all **4,814 RGB pixels** changed by the original draw exactly. It used the captured pre-draw color target, shader, textures, diffuse and fog values. Replay started with cleared depth and changed 246 additional pixels. That difference leaves whole-frame occlusion and live gameplay verification open. [Hardware receipt](../work/translation/harbour-geometry-aot-hardware-retest/result.json) · [Hardware replay image](../work/translation/harbour-geometry-aot-hardware-retest/buggy.png)
+
+```bash
+PLAYWRIGHT_MODULE='/home/rick/Documents/Rebuilds/A2 Racer 4/node_modules/playwright' \
+  node tools/translation/check-harbour-draw-gpu.mjs \
+  work/translation/davilex-harbour-draw-stage-zero \
+  work/translation/harbour-geometry-corrected/capture.json \
+  work/translation/harbour-geometry-aot-hardware-again
+```
+
+The capture script accepts the loopback origin of the pinned compatibility preview and a new evidence directory. `--verify EVIDENCE_DIR` checks the resulting vertex and GPU projection blobs without running the browser. The first capture accidentally read the vertex-buffer descriptor. The corrected verifier rejects it.
+
 Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces. The runtime must preserve the original guest return address and stack provenance that the widescreen classifier uses. A live translated race is required to measure performance. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
 
 ## Earlier compatibility preview
