@@ -26,3 +26,9 @@ node tools/serve-preview.mjs work/web-patched 8097
 PLAYWRIGHT_MODULE='/home/rick/Documents/Rebuilds/A2 Racer 4/node_modules/playwright' \
   node tools/browser/check-audio.cjs http://127.0.0.1:8097/ work/reference/browser-audio/menu-retest
 ```
+
+## Shared voice and reward assets by edition
+
+The four installed Davilex languages and the installed Cosmi English edition share the same **740 original voice files**, including the cue tables and the associated announcer, driver and character WAVs. The file set and each SHA-256 matched the Davilex PC disc. Their installed `Language.ini` values are Dutch 0, English 1, French 2 and German 3, with Cosmi using English 1. This establishes that the installer chooses the text setting while shipping a shared voice bank. The active game’s audio cue selection by language still needs a live trace. [Five installation comparisons](../work/reference/voice-selection/voice-and-movie-assets.json)
+
+The original cue tables list `VO_028.wav` or `VO_048.wav` at Ready/Go and `VO_006.wav`, `VO_019.wav` or `VO_039.wav` after the first diamond. These files are 22,050 Hz mono PCM. All sixteen original reward AVIs and the original logo also match between the two discs byte for byte. Cosmi uses its own intro AVI. A clean campaign unlock is still needed to verify the selected reward and its return to play. [Cue and movie digest inventory](../work/reference/voice-selection/voice-and-movie-assets.json)
