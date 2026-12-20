@@ -1,6 +1,6 @@
 # Functional parity and compatibility evidence
 
-**2026-12-20. Port acceptance checks are in progress. The full parity pass is authorized for immediate start after port completion.**
+**2026-12-20. Port acceptance checks are in progress. The full parity pass started on the pinned r10 preview at 13:31 CET.** [Live progress](../work/parity/PROGRESS.md)
 
 The first reference table covers the Davilex ISO installation with original executable SHA-256 `734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573`. The Windows reference used an offline XP SP3 guest and the mounted ISO, with original media unchanged. Wine tests used Fedora Wine 11.23 Staging, private profiles and virtual X servers. Working evidence paths are relative to the project root.
 

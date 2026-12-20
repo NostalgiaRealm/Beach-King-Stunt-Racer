@@ -44,9 +44,11 @@ The exact r10 rehearsal at `:8177` passed original Save and Load after one fresh
 
 To include the case, pass `--webkit-runtime "$webkit_runtime_json"` to `pin_stage.py` and `--with-owned-webkit` to `generate.py` for that same candidate. The runtime JSON needs `image_id` with its `sha256:` prefix, `image_manifest`, `tooling_directory` under `work/parity`, and `tooling_manifest_sha256`. The provisioned image must already exist locally. `stage_webkit_tooling.py --help` describes building the read-only tooling mount from the local WebKitGTK and Playwright cache and retained witness. Use a private HTTP loopback origin for the verified setup. OCI and tooling pins are checked during assembly and again before launch. The worker keeps the browser, OCR bridge and container in its user service, and controls each container with a private PID namespace and a per-phase deadline. The opt-in changes only `host-browser-webkit-davilex-en-reopen`, yielding 13 executable cases within the same 1,928-row matrix.
 
-## Activate after release acceptance
+## Active preview pass
 
-Once the port has met the release acceptance criteria, use the reviewed candidate matching the accepted web stage and desktop packages. Keep its private origin available, with unchanged bytes, while the job runs. The local controller was prepared separately in this checkout. Only at that milestone place the candidate controller JSON at the ignored live path, then check and start the service.
+Rick authorized starting on the current preview on December 20. The full r10 preview matrix started at **13:31 CET** with run ID `r10-local-qa` and the owned WebKit case enabled. Earned campaign completion and release acceptance remain open. Keep the pinned loopback preview unchanged while this run is active. The live configuration and its results stay under `work/parity`. [Progress](../work/parity/PROGRESS.md)
+
+For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
 test ! -e work/parity/release.json &&
@@ -57,4 +59,4 @@ test ! -e work/parity/release.json &&
 
 Use `./parity-job status` for fresh progress and `./parity-job pause` before an agreed quiet benchmark. Resume keeps completed per-case checkpoints and retries interrupted work from its beginning. Review results separately from `work/parity/PROGRESS.md` and the owned attempt logs. A future adapter can cover known developer cases in an independently reviewed matrix revision while preserving earlier evidence files.
 
-Run `python3 tools/parity/check_prep.py` for isolated contract checks. This checkout also supports `--local-controller --historical`, which validates the local worker contract and examines previously captured JSON shapes. These checks exercise the local controller contract in a synthetic attempt. Game parity uses separate live runs against the accepted build.
+Run `python3 tools/parity/check_prep.py` for isolated contract checks. This checkout also supports `--local-controller --historical`, which validates the local worker contract and examines previously captured JSON shapes. These checks exercise the local controller contract in a synthetic attempt. Game parity uses separate live runs against the approved pinned build.
