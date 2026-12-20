@@ -54,7 +54,7 @@ The pointers below come from the Davilex PC manual, pp. 10–12. Record visible 
 | Clock and ice cube | Add time and freeze time, respectively. | Measure a baseline timer span and each separate effect. Check pause, map and expiry behavior before assuming how the clock advances. |
 | Jump, Twister, Turtle | Queue for the next jump and grant extra height, rapid spinning and slow motion, respectively. | Capture the queued icon before jumping, the first assisted jump and the next ordinary jump. Test a mistimed release and any replacement when picking up two queued bonuses. |
 
-Record timeout, abandoned run, restart, exact hold-and-release inputs, retry, results, restored controls and sound settings, and save restoration alongside the successful route. Capture the first unlock, the fourth location unlock, the last arena clear, and the bonus-driver unlock as separate outcomes. Check whether the installed game exposes any Print command before selecting printing cases. The manual documents no Print command in its menu or control tables.
+Record timeout, abandoned run, restart, exact hold-and-release inputs, retry, results, restored controls and sound settings, and save restoration alongside the successful route. Capture the first unlock, the fourth location unlock, the last arena clear, and the bonus-driver unlock as separate outcomes. The manual and four packed localized string tables expose no Print workflow. Neither verified disc executable imports standard print dialog or printer APIs directly. Add a printing case if an actual game menu exposes that command.
 
 ## Additional Windows editions to source
 
