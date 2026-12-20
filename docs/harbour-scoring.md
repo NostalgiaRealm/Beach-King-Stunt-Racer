@@ -35,6 +35,10 @@ The original German PC manual shows Right Ctrl plus `A`/`W`/`S`/`D` in the air w
 
 ## Pace check for a single attempt
 
+The original 98 sequence definitions use ten component IDs. The 7,500-point parallel entries and the generic character specials never appear in those sequences. Their standalone availability and payouts still need observation. Three directly relevant original entries are Earth and Fire (Earthquake followed by Vulcano, IDs 24 → 25, 3,000 authored points), its reverse Fire and Earth (25 → 24, 3,000), and Double Earth and Fire (24 → 24 → 25 → 25, 10,000). The simpler two-element move is the next spring-airtime candidate after a confirmed single Earthquake. A 3,000-point award would reach 3,750 if the original applies its 1.25 perfect-landing factor to that award. Observe the actual HUD and settled bank before using that yield for the campaign. [Sequence and standalone definitions](../work/harbour-route/stuntnamesandscores.ini) · [Landing factor](../work/harbour-route/stuntphysics.ini)
+
+In the verified Davilex executable, the `CStuntData` constructor reads `PointsNeededForSpecialStunt` at `0x44fc0f` and stores it in the gameplay settings object at offset `0x24`. The assignment at `0x44fc38` identifies where the original INI value is held. The live comparison and reset rules for the crown still need confirmation. [Original file index](../original-game-decompiled/LLM_GUIDE.md)
+
 The original target is 120,000 in 480 seconds with seven diamonds. At the configured 1,000 per diamond, the remaining stunt budget is **113,000** before incidental coins or hearts. Reaching the beach with 7:31 remaining leaves 451 seconds, or 250.55 points/s for stunts if all remaining time were usable. The full route also needs time for collection, transit and repositioning. The 120-second navigation reserve below is a planning assumption and needs a timed seven-diamond route. [Arena objective](../work/harbour-route/arena.ini) · [Pickup score](../work/harbour-route/gamedata.ini)
 
 | Time available to score after reserving 120 seconds | Required bank per 60 seconds | Mean time budget per 1,000-point bank, rounded |
