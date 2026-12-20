@@ -12,6 +12,55 @@
       "opcodes": ["add", "call", "cmp", "fld", "fstp", "jbe", "mov", "pop", "push", "ret"]
     },
     {
+      "name": "textureSourceVirtualQuery",
+      "entry": "0x0048A380",
+      "end": "0x0048A383",
+      "sha256": "4bc724f3b1d0caf4fe369c18cba3102e6c4ea057f63fe1587e3973134a7f755e",
+      "opcodes": ["ret", "xor"]
+    },
+    {
+      "name": "updateFrameInput",
+      "entry": "0x0049E300",
+      "end": "0x0049E3E0",
+      "sha256": "1427b643e16ea027ea8b77a0c73b68ca537bb8c2a43f8355df8711a3844ce8fe",
+      "opcodes": ["call", "cmp", "dec", "inc", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "resetInputMappingEvents",
+      "entry": "0x004CF520",
+      "end": "0x004CF58C",
+      "sha256": "b5312303341cff4e776088c9649dc3568c5b312b079bf902082e61e24a4b5ff3",
+      "opcodes": ["add", "call", "cmp", "dec", "je", "jne", "lea", "mov", "pop", "push", "ret", "shl", "test", "xor"]
+    },
+    {
+      "name": "isMappedActionPressed",
+      "entry": "0x004D9AA0",
+      "end": "0x004D9AED",
+      "sha256": "7328ca59809312ffa7c286d8c1f734aa0ca2d0896a5f8132ae05ef92a01b954c",
+      "opcodes": ["add", "cmp", "fcomp", "fld", "fnstsw", "inc", "jge", "jle", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "isMappedActionReleased",
+      "entry": "0x004D9AF0",
+      "end": "0x004D9B3D",
+      "sha256": "decf7c7214fa824ab58acd92e7290e5892de53c0438c3691a2292f4c1fab021a",
+      "opcodes": ["add", "cmp", "fcomp", "fld", "fnstsw", "inc", "jge", "jle", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "hasHeldMappedAction",
+      "entry": "0x004D9E90",
+      "end": "0x004D9F09",
+      "sha256": "d63da808a81610f763c166e211dddd17456c5b194bc6855c9c15c058e10a19ac",
+      "opcodes": ["add", "cmp", "fcomp", "fld", "fnstsw", "inc", "jge", "jle", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "dispatchInputDevices",
+      "entry": "0x004DAD40",
+      "end": "0x004DAF13",
+      "sha256": "28772e5a31ecdd5910166ea368d2aa1328032747eb8eca94b4b2e8dc5b801e2b",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jg", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "sub", "test", "xor"]
+    },
+    {
       "name": "updateDigitalActionLatch",
       "entry": "0x004DB820",
       "end": "0x004DB89B",
@@ -133,11 +182,32 @@
       "opcodes": ["add", "call", "cmp", "inc", "jae", "jb", "jbe", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
     },
     {
+      "name": "verifyCachedTextureSurface",
+      "entry": "0x005D5590",
+      "end": "0x005D5604",
+      "sha256": "c5ff36a8034d35b2aba1ac724da82cada655bb49c7568b06812b3919e3365aed",
+      "opcodes": ["call", "cmp", "inc", "je", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "resolveRendererTexture",
+      "entry": "0x005D6AB0",
+      "end": "0x005D6D4E",
+      "sha256": "2f4891ae7b975af5d537c904ec8f6ec6500e01787cf69e22328c96c69bdb836c",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "jae", "je", "jmp", "jne", "lea", "mov", "neg", "or", "pop", "push", "ret", "sbb", "sub", "test", "xor"]
+    },
+    {
       "name": "renderPass",
       "entry": "0x005D9020",
       "end": "0x005D920E",
       "sha256": "042d341d5edc3a846e7a915f5042f76017bea2d93895a99814e5973cdc5cb612",
       "opcodes": ["sub", "push", "mov", "cmp", "jbe", "test", "je", "jne", "call", "lea", "shr", "setne", "add", "jmp", "inc", "pop", "setb", "ret"]
+    },
+    {
+      "name": "setSingleTextureCoordinates",
+      "entry": "0x005D9210",
+      "end": "0x005D92FF",
+      "sha256": "76841c30a19bcdce13ca856db64ba7434382244fbb6711f8c14ed1e0554f2f62",
+      "opcodes": ["add", "call", "cmp", "je", "jmp", "lea", "mov", "pop", "push", "ret", "shl", "test"]
     },
     {
       "name": "textureStage2",
@@ -154,6 +224,13 @@
       "opcodes": ["push", "pop", "mov", "cmp", "test", "lea", "jne", "je", "jmp", "call", "ret"]
     },
     {
+      "name": "prepareSingleTexturePass",
+      "entry": "0x005D95C0",
+      "end": "0x005D9668",
+      "sha256": "fa4f9c069a623f87de82398a84dbc566bda6fb9d0f819e9d429dd50b971f3460",
+      "opcodes": ["call", "cmp", "dec", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
       "name": "textureStage0",
       "entry": "0x005D9670",
       "end": "0x005D97B1",
@@ -161,11 +238,32 @@
       "opcodes": ["mov", "test", "push", "je", "jne", "lea", "cmp", "call", "pop", "ret", "dec"]
     },
     {
+      "name": "finishSingleTextureSampling",
+      "entry": "0x005DA5E0",
+      "end": "0x005DA687",
+      "sha256": "d1d1787119815d27c973a400b1dc12c268a9002cb94fbf7474370f87f131792e",
+      "opcodes": ["add", "call", "cmp", "je", "lea", "mov", "pop", "push", "ret", "shl", "test"]
+    },
+    {
+      "name": "applySingleTextureSampling",
+      "entry": "0x005DA690",
+      "end": "0x005DA781",
+      "sha256": "e96df543d32345c87688d42bed4c9e830d2a3ccd8d0d8a0d028a995f13e09018",
+      "opcodes": ["call", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "test", "xor"]
+    },
+    {
       "name": "geometryTransform",
       "entry": "0x005DA8F0",
       "end": "0x005DA9BB",
       "sha256": "119947f3a7824e03f4bb667281e2c4c0ee58b09d3ea0224a3c629889f0f5613e",
       "opcodes": ["mov", "fld", "add", "lea", "fmul", "push", "faddp", "fstp", "fxch", "fadd", "fsub", "inc", "pop", "ret"]
+    },
+    {
+      "name": "touchRendererTextureCache",
+      "entry": "0x005DBEE0",
+      "end": "0x005DBF58",
+      "sha256": "97eb85fabccde60e8e020dabd7ea14cb045a1cb77491aacb404392dba7b4e012",
+      "opcodes": ["and", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test"]
     }
   ],
   "data": [
@@ -204,6 +302,18 @@
       "address": "0x006626C8",
       "size": 1,
       "sha256": "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
+    },
+    {
+      "name": "keyboardInputDeviceVtable",
+      "address": "0x00625630",
+      "size": 16,
+      "sha256": "0fda6eccb50cd532aa446154df7169e9cb302d7b522a84d9072465e8799ce77e"
+    },
+    {
+      "name": "textureSourceVirtualSlot",
+      "address": "0x0062C674",
+      "size": 4,
+      "sha256": "26d60e0ae8bb1809a59f633b816477cf955fb67f23aac00e2f8132920919b1d6"
     }
   ]
 }

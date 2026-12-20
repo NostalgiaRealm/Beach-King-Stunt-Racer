@@ -111,13 +111,15 @@ def add_resolver(module, types, registers, high, report):
     return module.add_func(signature, [(1, types.I32)], code.b, "resolve_guest_target")
 
 
-def add_host_thunk(context, types, registers, slot, dispatch):
+def add_host_thunk(context, types, registers, slot, dispatch, ecx_return):
     code = types.Code()
     code.i32(slot)
     for parameter in range(4):
         code.get(parameter)
     code.call(dispatch)
     code.set(1)
+    code.get(2)
+    code.gset(ecx_return)
     code.get(3)
     code.gset(registers.G_EDX)
     code.get(0)
@@ -183,12 +185,24 @@ def link(reference, executable, specification):
     for name, params, results in MATH_IMPORTS:
         context.rt[name] = module.add_import("env", name, params, results)
     add_guest_globals(module, registers, types)
+    ecx_return = module.add_global(types.I32, 0)
     for name, signature, locals_decl, body in build_runtime_helpers(context, len(module.imports)):
         module.add_func(signature, locals_decl, body.b, f"rt_{name}")
 
     resolve = add_resolver(module, types, registers, image.end, report)
 
     class GuestLifter(FnLifter):
+        def x_ret(self, block):
+            self.c.get(registers.L_ECX)
+            self.c.gset(ecx_return)
+            super().x_ret(block)
+
+        def after_call(self, block, index, fpu):
+            super().after_call(block, index, fpu)
+            # The original renderer uses the returned ECX even though the usual ABI treats it as volatile.
+            self.c.gget(ecx_return)
+            self.c.set(registers.L_ECX)
+
         def icall_target(self, local):
             # A vtable target can be an original routine that saves or reads these inputs.
             for saved_local, register in sorted(registers.G_OF_LOCAL.items()):
@@ -202,7 +216,8 @@ def link(reference, executable, specification):
     invalid.op(types.UNREACHABLE)
     table = [module.add_func(context.type0, [], invalid.b, "missing_guest_entry")]
     context.thunk_first = len(module.imports) + len(module.funcs)
-    table.extend(add_host_thunk(context, types, registers, slot, dispatch) for slot in range(registers.N_THUNKS))
+    table.extend(add_host_thunk(context, types, registers, slot, dispatch, ecx_return)
+                 for slot in range(registers.N_THUNKS))
     for address in import_addresses:
         context.imp_thunk[address] = import_slots[image.iat[address]]
     for target in sorted({edge["target"] for edge in edges if edge["kind"] == "unresolved"}):

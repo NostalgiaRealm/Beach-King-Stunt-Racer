@@ -182,7 +182,8 @@ async function capture(origin, output) {
         report.distance = Math.hypot(last[0] - preArm[0], last[1] - preArm[1]);
         assert(report.distance > 1, 'No meaningful movement in the retained pose');
         report.anchors = summarize(report.trace.records);
-        report.status = report.anchors.some(anchor => anchor.edge && anchor.parent) ? 'PAIRED_INPUT_WITH_PARENT'
+        report.status = report.anchors.some(anchor => anchor.edge && anchor.dispatcherCaller) ? 'PAIRED_INPUT_WITH_DISPATCH_CALLER'
+            : report.anchors.some(anchor => anchor.edge && anchor.parent) ? 'PAIRED_INPUT_WITH_PARENT'
             : report.anchors.some(anchor => anchor.edge) ? 'PAIRED_INPUT' : 'NO_INPUT_EDGE';
         console.log(JSON.stringify({ status: report.status, distance: report.distance, anchors: report.anchors }));
     } catch (error) {
@@ -215,6 +216,10 @@ function installObserver() {
     const textEnd = 0x0061e000;
     const keyboardReturn = 0x004dd3a1;
     const keyboardEntry = 0x004dd350;
+    const dispatcherEntry = 0x004dad40;
+    const dispatcherReturn = 0x004dad70;
+    const dispatcherPrologue = [0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x8b, 0xf1,
+        0x33, 0xdb, 0x66, 0x8b, 0x5e, 0x10, 0x57];
     let active;
 
     function current() {
@@ -238,9 +243,10 @@ function installObserver() {
         catch (error) { stop(String(error)); }
     }
 
-    function keyboardParent(capture, parentVa) {
+    function callBeforeReturn(capture, parentVa, expectedCallee) {
         if (parentVa < textStart + 7 || parentVa >= textEnd) return null;
-        if (capture.parentCalls.has(parentVa)) return capture.parentCalls.get(parentVa);
+        const key = `${parentVa}:${expectedCallee}`;
+        if (capture.parentCalls.has(key)) return capture.parentCalls.get(key);
         const start = parentVa - 7;
         const bytes = Uint8Array.from({ length: 7 }, (_, offset) => capture.ex.guest_read8(start + offset));
         const match = [];
@@ -248,8 +254,8 @@ function installObserver() {
             const opcode = bytes[offset];
             if (opcode === 0xe8 && offset === 2) {
                 const displacement = new DataView(bytes.buffer).getInt32(3, true);
-                if (((parentVa + displacement) >>> 0) === keyboardEntry) {
-                    match.push({ callVa: start + offset, kind: 'direct', calleeVa: keyboardEntry });
+                if (((parentVa + displacement) >>> 0) === expectedCallee) {
+                    match.push({ callVa: start + offset, kind: 'direct', calleeVa: expectedCallee });
                 }
             }
             if (opcode !== 0xff) continue;
@@ -268,8 +274,21 @@ function installObserver() {
         const site = direct ?? (match.length === 1 ? match[0] : null);
         const result = site && { ...site, returnVa: parentVa,
             bytes: [...bytes.slice(site.callVa - start)].map(byte => byte.toString(16).padStart(2, '0')).join('') };
-        capture.parentCalls.set(parentVa, result);
+        capture.parentCalls.set(key, result);
         return result;
+    }
+
+    function dispatcherCaller(capture, esp, parent) {
+        if (parent?.returnVa !== dispatcherReturn || parent.callVa !== dispatcherReturn - 3 ||
+            parent.kind !== 'indirect' || parent.bytes !== 'ff520c') return;
+        if (capture.dispatcherFrame === undefined) {
+            const readByte = capture.ex.guest_read8;
+            capture.dispatcherFrame = dispatcherPrologue.every((byte, offset) =>
+                readByte(dispatcherEntry + offset) === byte) && readByte(parent.callVa - 1) === 0x55;
+        }
+        if (!capture.dispatcherFrame) return;
+        // Above the poll return: 12 local bytes, four saved registers, one argument and its return.
+        return callBeforeReturn(capture, capture.read(esp + 64), dispatcherEntry) ?? undefined;
     }
 
     function install(WineAssembly) {
@@ -342,12 +361,13 @@ function installObserver() {
                             return;
                         }
                     }
-                    let output, parent;
+                    let output, parent, dispatchCaller;
                     if (name.endsWith('GetDeviceState') && eax === 0 && args[1] === 256 && args[2]) {
                         output = { Up: !!(ex.guest_read8(args[2] + 0xc8) & 0x80),
                             Right: !!(ex.guest_read8(args[2] + 0xcd) & 0x80) };
                         if (entry.parentVa && entry.parentVa === capture.read(entry.esp + 28)) {
-                            parent = keyboardParent(capture, entry.parentVa) ?? undefined;
+                            parent = callBeforeReturn(capture, entry.parentVa, keyboardEntry) ?? undefined;
+                            dispatchCaller = dispatcherCaller(capture, entry.esp, parent);
                         }
                     } else if (name.endsWith('GetDeviceData') && eax <= 1 && args[2] && args[3] &&
                         [16, 20].includes(args[1])) {
@@ -369,7 +389,8 @@ function installObserver() {
                     } else if (name === 'QueryPerformanceCounter' && eax === 1 && args[0]) {
                         output = [capture.read(args[0]), capture.read(args[0] + 4)];
                     }
-                    capture.records.push({ name, caller: entry.caller, parent, phase: entry.phase, at: entry.at, eax,
+                    capture.records.push({ name, caller: entry.caller, parent, dispatcherCaller: dispatchCaller,
+                        phase: entry.phase, at: entry.at, eax,
                         output, args, stackBytes: postEsp - entry.esp });
                     if (capture.records.length >= 1152) stop('capacity');
                 });
@@ -406,8 +427,9 @@ function installObserver() {
 function summarize(records) {
     const sites = new Map();
     for (const row of records) {
-        const id = `${row.name}:${row.caller}:${row.parent?.returnVa ?? ''}`;
-        const site = sites.get(id) ?? { api: row.name, caller: `0x${row.caller.toString(16)}`, parent: row.parent, pairs: 0,
+        const id = `${row.name}:${row.caller}:${row.parent?.returnVa ?? ''}:${row.dispatcherCaller?.returnVa ?? ''}`;
+        const site = sites.get(id) ?? { api: row.name, caller: `0x${row.caller.toString(16)}`, parent: row.parent,
+            dispatcherCaller: row.dispatcherCaller, pairs: 0,
             states: { Up: new Set(), Right: new Set() }, firstr: null, lastr: null };
         site.pairs++;
         if (row.output && !Array.isArray(row.output)) {
@@ -441,7 +463,20 @@ if (process.argv[2] === '--self-test') {
     const callerBytes = new Uint8Array(7);
     callerBytes.set([0x90, 0x90, 0xe8]);
     new DataView(callerBytes.buffer).setInt32(3, 0x004dd350 - parentVa, true);
+    const knownParent = 0x004dad70;
+    const outerReturn = 0x00550070;
+    const outerCall = new Uint8Array(7);
+    outerCall.set([0x90, 0x90, 0xe8]);
+    new DataView(outerCall.buffer).setInt32(3, 0x004dad40 - outerReturn, true);
+    const code = [
+        [parentVa - 7, callerBytes],
+        [knownParent - 7, [0x90, 0x90, 0x90, 0x55, 0xff, 0x52, 0x0c]],
+        [0x004dad40, [0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x8b, 0xf1,
+            0x33, 0xdb, 0x66, 0x8b, 0x5e, 0x10, 0x57]],
+        [outerReturn - 7, outerCall],
+    ];
     let inspectedCodeBytes = 0;
+    let outerStackReads = 0;
     const api = new TextEncoder().encode('GetTickCount');
     new Uint8Array(bytes).set(api, 0x100);
     const identity = { build: 'fixture', process: 7, layout: 'fixture' };
@@ -454,10 +489,14 @@ if (process.argv[2] === '--self-test') {
             guest_read8: address => {
                 if (address < bytes.byteLength) return memory.getUint8(address);
                 inspectedCodeBytes++;
-                if (address < parentVa - 7 || address >= parentVa) throw new RangeError('Unexpected fixture code read');
-                return callerBytes[address - (parentVa - 7)];
+                const row = code.find(([base, data]) => address >= base && address < base + data.length);
+                if (!row) throw new RangeError('Unexpected fixture code read');
+                return row[1][address - row[0]];
             },
-            guest_read32: address => memory.getUint32(address, true) } };
+            guest_read32: address => {
+                if (address === 0x9040) outerStackReads++;
+                return memory.getUint32(address, true);
+            } } };
         getImports() { return { host: { log() {}, log_i32() {}, log_api_exit() {} } }; }
     }
     const wine = new FixtureWine();
@@ -472,16 +511,17 @@ if (process.argv[2] === '--self-test') {
     host.log(0x100, api.length);
     esp += 4;
     host.log_api_exit();
-    function poll(phase, pressed, parent) {
+    function poll(phase, pressed, parent, outer = 0) {
         window.harbourInputObserver.phase(phase);
         esp = 0x9000;
         [0x004dd3a1, 0x4000, 256, 0x9100].forEach((value, index) => memory.setUint32(esp + index * 4, value, true));
         memory.setUint32(esp + 28, parent, true);
+        memory.setUint32(esp + 64, outer, true);
         memory.setUint8(0x9100 + 0xc8, pressed ? 0x80 : 0);
         host.log_i32(0xc0de0445);
         host.log(0x2e0, 5);
     }
-    poll('bad-post-esp', true, parentVa + 100);
+    poll('bad-post-esp', true, knownParent, outerReturn + 100);
     esp += 12;
     host.log_api_exit();
     assert.equal(inspectedCodeBytes, 0);
@@ -490,19 +530,29 @@ if (process.argv[2] === '--self-test') {
         esp += 16;
         host.log_api_exit();
     }
-    poll('missing-exit', true, parentVa + 200);
+    assert.equal(outerStackReads, 0, 'Unrelated keyboard callers must never trigger the +64 read');
+    for (const [phase, pressed] of [['released-before', false], ['throttle', true], ['all-released', false]]) {
+        poll(phase, pressed, knownParent, outerReturn);
+        esp += 16;
+        host.log_api_exit();
+    }
+    poll('missing-exit', true, knownParent, outerReturn + 200);
     const { reason, records, skipped } = window.harbourInputObserver.stop('test-complete');
     assert.equal(reason, 'test-complete');
     assert.equal(skipped, 1);
-    assert.equal(records.length, 4);
-    assert.equal(inspectedCodeBytes, 7);
+    assert.equal(records.length, 7);
+    assert.equal(inspectedCodeBytes, 37);
+    assert.equal(outerStackReads, 3, 'Only complete successful pairs may inspect the next stack word');
     assert.equal(records[0].name, 'GetTickCount');
     assert.equal(summarize(records)[1].edge, 'Up');
     assert.deepEqual(summarize(records)[1].parent, { callVa: parentVa - 5, returnVa: parentVa,
         kind: 'direct', calleeVa: 0x004dd350,
         bytes: [...callerBytes.slice(2)].map(byte => byte.toString(16).padStart(2, '0')).join('') });
+    assert.deepEqual(summarize(records)[2].dispatcherCaller, { callVa: outerReturn - 5, returnVa: outerReturn,
+        kind: 'direct', calleeVa: 0x004dad40,
+        bytes: [...outerCall.slice(2)].map(byte => byte.toString(16).padStart(2, '0')).join('') });
     assert.equal(summarize(records.slice(2, 3))[0].edge, null);
-    console.log('Shared-memory input, timer ABI, motion gate and exact paired-only parent checks passed');
+    console.log('Shared-memory input, timer ABI, motion gate and paired +28/+64 caller checks passed');
 } else {
     const [url, folder] = process.argv.slice(2);
     assert(url && folder, 'Usage: node tools/translation/capture-harbour-input.mjs LOOPBACK_URL NEW_WORK_DIR');

@@ -8,7 +8,7 @@ import { GuestMachine } from '../../web/recompiled/guest-machine.mjs';
 import { bindPerformanceCounter } from '../../web/recompiled/performance-counter.mjs';
 
 const [directory, nativeFixture] = process.argv.slice(2);
-assert(directory && nativeFixture, 'Usage: node check-linked-keyboard.mjs BUILD_DIR KEYBOARD_NATIVE_JSON');
+assert(directory && nativeFixture, 'Usage: node check-linked-keyboard.mjs BUILD_DIR INPUT_NATIVE_JSON');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const json = path => readFile(path, 'utf8').then(JSON.parse);
 const [link, bytes, original] = await Promise.all([
@@ -17,11 +17,11 @@ const [link, bytes, original] = await Promise.all([
 assert.equal(sha256(bytes), link.wasmSha256);
 assert.equal(original.peSha256, link.imageSha256);
 const [entry] = original.code;
-assert.equal(link.procedures[entry.entry], 'pollKeyboard');
+const { layout } = original;
+assert.equal(link.procedures[entry.entry], layout.manager ? 'dispatchInputDevices' : 'pollKeyboard');
 const timer = Number(Object.keys(link.procedures).find(address => link.procedures[address] === 'elapsedSeconds'));
 assert(Number.isInteger(timer));
 const module = await WebAssembly.compile(bytes);
-const { layout } = original;
 const codes = new Map([[0xc8, 'ArrowUp'], [0x2a, 'ShiftLeft'], [0x36, 'ShiftRight']]);
 const summaries = [];
 
@@ -93,6 +93,7 @@ for (const session of original.cases) {
     const throttle = [];
     const events = [];
     const elapsed = [];
+    const mappedEvents = [];
     for (const poll of session.polls) {
         active = poll;
         calls.length = 0;
@@ -112,8 +113,18 @@ for (const session of original.cases) {
         throttle.push(machine.view.getFloat32(layout.action + 0x18, true));
         events.push(machine.view.getUint16(layout.state + 0x38, true));
         elapsed.push(time);
+        if (layout.manager) {
+            const count = machine.view.getUint16(layout.manager + layout.managerCountOffset, true);
+            assert.equal(count, poll.output.managerQueued);
+            assert.equal(word(layout.commandQueue), poll.output.managerEvent);
+            assert.equal(word(layout.command + 4), poll.output.commandReferences);
+            assert.deepEqual(layout.actions.slice(0, poll.output.actionValues.length)
+                .map(action => machine.view.getFloat32(action + 0x18, true)),
+                poll.output.actionValues);
+            mappedEvents.push(count);
+        }
     }
-    summaries.push({ name: session.name, throttle, events, elapsed });
+    summaries.push({ name: session.name, throttle, events, elapsed, ...(layout.manager && { mappedEvents }) });
 }
 
 console.log(JSON.stringify({ cases: summaries, exactGuestScratch: true }));
