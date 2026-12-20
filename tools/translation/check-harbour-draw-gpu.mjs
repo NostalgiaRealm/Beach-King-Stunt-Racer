@@ -5,14 +5,25 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { Direct3D7Host } from '../../web/recompiled/direct3d7.mjs';
+import { createGpuStreamClear, createGpuStreamPresenter } from '../../web/recompiled/gpu-stream-output.mjs';
+import { verifyLinkedClear } from './check-linked-clear.mjs';
+import { verifyLinkedPublish } from './check-linked-publish.mjs';
 
 const require = createRequire(import.meta.url);
 const root = new URL('../../', import.meta.url);
 const runtime = new URL('work/web-release-independent-movies-resume-present/runtime/', root);
 const vendor = new URL('work/vendor/berrry-host-movies/', root);
-const [build, capturePath, outputPath, mode] = process.argv.slice(2);
-assert(build && capturePath && outputPath && [undefined, '--offline'].includes(mode),
-    'Usage: node tools/translation/check-harbour-draw-gpu.mjs DRAW_BUILD CAPTURE_JSON EVIDENCE_DIR [--offline]');
+const [build, capturePath, outputPath, ...args] = process.argv.slice(2);
+const offline = args[0] === '--offline';
+const options = offline ? args.slice(1) : args;
+const fixtures = new Map();
+for (let index = 0; index < options.length; index += 3) {
+    const [option, directory, fixture] = options.slice(index, index + 3);
+    assert(['--publish', '--clear'].includes(option) && !fixtures.has(option) && directory && fixture);
+    fixtures.set(option, [directory, fixture]);
+}
+assert(build && capturePath && outputPath, 'Usage: node tools/translation/check-harbour-draw-gpu.mjs ' +
+    'DRAW_BUILD CAPTURE_JSON EVIDENCE_DIR [--offline] [--publish BUILD_DIR PUBLISH_NATIVE_JSON] [--clear BUILD_DIR CLEAR_NATIVE_JSON]');
 
 const json = path => readFile(path, 'utf8').then(JSON.parse);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -108,15 +119,61 @@ assert.equal(accepted.length, 1, 'An out-of-range guest index must never reach t
 
 const evidence = { source, wasmSha256: receipt.wasmSha256, draw: accepted[0], projection: projected.error,
     invalidIndexRejected: true };
+const { width, height } = gpu.records.find(record => record.op === 'CREATE' && record.fields.id === gpu.target).fields;
+let records = gpu.records;
+if (fixtures.has('--publish')) {
+    const [publishBuild, publishNativeFixture] = fixtures.get('--publish');
+    const native = await json(publishNativeFixture);
+    const { back, front } = native.layout;
+    const capturedPresents = records.filter(record => record.op === 'PRESENT');
+    assert.equal(capturedPresents.length, 1);
+    const { fields } = capturedPresents[0];
+    const pushed = [];
+    const presenter = createGpuStreamPresenter((op, fields) => pushed.push({ op, fields }),
+        handle => handle === back ? { id: gpu.target, width, height } : null,
+        handle => handle === front ? { handle: fields.surface ?? 0, stamp: fields.stamp, gamma: fields.gamma } : null);
+    const outcomes = [];
+    const publish = await verifyLinkedPublish(publishBuild, publishNativeFixture, (submission, name) => {
+        outcomes.push({ name, method: submission.method, provenance: submission.provenance });
+        return presenter(submission);
+    });
+    assert.equal(publish.peSha256, capture.source.peSha256);
+    assert.deepEqual(outcomes.map(({ name }) => name), ['flip', 'flip-retries-after-busy', 'blt-full-surface']);
+    assert.equal(pushed.length, outcomes.length);
+    for (const command of pushed) {
+        assert.deepEqual({ rt: command.fields.rt, x: command.fields.x, y: command.fields.y,
+            w: command.fields.w, h: command.fields.h }, { rt: fields.rt, x: fields.x ?? 0, y: fields.y ?? 0,
+            w: fields.w, h: fields.h }, 'Compiled publish target and bounds differ from the captured draw');
+    }
+    records = records.map(record => record.op === 'PRESENT' ? pushed[0] : record);
+    evidence.present = { wasmSha256: publish.wasmSha256, ...outcomes[0], record: pushed[0] };
+}
+if (fixtures.has('--clear')) {
+    const clears = [];
+    const emitClear = createGpuStreamClear((op, fields) => clears.push({ op, fields }), true);
+    const [clearBuild, clearNativeFixture] = fixtures.get('--clear');
+    const clear = await verifyLinkedClear(clearBuild, clearNativeFixture, (submission, name) => {
+        if (name === 'harbour-main-target-and-depth') return emitClear(submission);
+        return 0;
+    });
+    const originalClears = records.filter(record => record.op === 'CLEAR');
+    assert.equal(clear.peSha256, capture.source.peSha256);
+    assert.equal(originalClears.length, 1);
+    assert.equal(clears.length, 1);
+    const { fields } = clears[0];
+    for (const [name, value] of Object.entries(originalClears[0].fields)) assert.equal(fields[name], value, name);
+    records = records.map(record => record.op === 'CLEAR' ? clears[0] : record);
+    const [submission] = clear.cases.find(({ name }) => name === 'harbour-main-target-and-depth').clears;
+    evidence.clear = { wasmSha256: clear.wasmSha256, provenance: submission.provenance, record: clears[0] };
+}
 const output = resolve(outputPath);
 await mkdir(output, { recursive: false });
 try {
-    if (mode === '--offline') {
+    if (offline) {
         evidence.status = 'Validated original buffers through the compiled draw';
     } else {
-        const { width, height } = gpu.records.find(record => record.op === 'CREATE' && record.fields.id === gpu.target).fields;
         data[gpu.vertices] = projected.bytes;
-        const replay = { ...gpu, width, height, data: Object.fromEntries(Object.entries(data)
+        const replay = { ...gpu, records, width, height, data: Object.fromEntries(Object.entries(data)
             .map(([name, value]) => [name, value.toString('base64')])) };
         Object.assign(evidence, await checkGpu(replay));
         evidence.status = 'PASS';
@@ -197,6 +254,7 @@ async function checkGpu(replay) {
         const result = await page.evaluate(replayGpu, replay);
         assert.doesNotMatch(result.renderer, /swiftshader|llvmpipe|software/i);
         assert.equal(result.stats.draws, 1);
+        assert.equal(result.stats.presents, 1);
         assert.equal(result.error, 0);
         assert(result.originalPixelsChanged > 0);
         assert.equal(result.originalPixelsReproduced, result.originalPixelsChanged);

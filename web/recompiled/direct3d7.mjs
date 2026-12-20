@@ -1,5 +1,9 @@
 const S_OK = 0;
 const E_INVALIDARG = 0x80070057;
+const E_NOTIMPL = 0x80004001;
+const CLEAR_TARGET = 0x01;
+const CLEAR_ZBUFFER = 0x02;
+const CLEAR_RECT_BYTES = 16;
 const RENDER_STATE_SLOTS = 512;
 const MAX_TEXTURE_STAGES = 8;
 const MAX_TEXTURE_STAGE_STATE = 24;
@@ -22,16 +26,18 @@ function vertexStride(fvf) {
     return bytes;
 }
 
-/** Host for the Direct3D 7 call sites used by compiled indexed draws in linear guest memory. */
+/** Host for the Direct3D 7 calls issued by the compiled renderer in linear guest memory. */
 export class Direct3D7Host {
     #memory;
     #drawIndexed;
+    #clear;
     #devices = new Map();
     #vertexBuffers = new Map();
 
-    constructor(memory, drawIndexed) {
+    constructor(memory, drawIndexed, { clear } = {}) {
         this.#memory = memory;
         this.#drawIndexed = drawIndexed;
+        this.#clear = clear;
     }
 
     registerDevice(receiver) {
@@ -100,6 +106,37 @@ export class Direct3D7Host {
         if (!device || !address || address + 24 > stack.buffer.byteLength) return E_INVALIDARG;
         device.viewport = new Uint8Array(stack.buffer, address, 24).slice();
         return S_OK;
+    }
+
+    clear(esp) {
+        const stack = this.#stack(esp, 8);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const count = stack.getUint32(8, true);
+        const address = stack.getUint32(12, true);
+        const flags = stack.getUint32(16, true);
+        const depth = stack.getFloat32(24, true);
+        const bytes = count * CLEAR_RECT_BYTES;
+        if (!device || !count || !address || address + bytes > stack.buffer.byteLength ||
+            !flags || (flags & ~(CLEAR_TARGET | CLEAR_ZBUFFER)) ||
+            ((flags & CLEAR_ZBUFFER) && (!Number.isFinite(depth) || depth < 0 || depth > 1))) {
+            return E_INVALIDARG;
+        }
+        if (!this.#clear) return E_NOTIMPL;
+
+        const packed = new DataView(stack.buffer, address, bytes);
+        const rectangles = [];
+        for (let offset = 0; offset < bytes; offset += CLEAR_RECT_BYTES) {
+            const left = packed.getInt32(offset, true);
+            const top = packed.getInt32(offset + 4, true);
+            const right = packed.getInt32(offset + 8, true);
+            const bottom = packed.getInt32(offset + 12, true);
+            if (left >= right || top >= bottom) return E_INVALIDARG;
+            rectangles.push({ left, top, right, bottom });
+        }
+
+        return this.#clear({ device, flags, rectangles, depth, depthBits: stack.getUint32(24, true),
+            color: stack.getUint32(20, true), stencil: stack.getUint32(28, true),
+            provenance: stack.getUint32(0, true) }) ?? S_OK;
     }
 
     beginScene(esp) {
