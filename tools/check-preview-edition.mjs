@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const [origin, edition = 'cosmi-en', engine = 'chromium'] = process.argv.slice(2);
 const independentMovies = process.argv.includes('--host-movies');
+const startupOnly = process.argv.includes('--startup-only');
 const davilex = [
     String.raw`c:\program files (x86)\davilex\beach king\beach king.exe`,
     '734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573',
@@ -28,7 +29,7 @@ const targets = {
     ],
 };
 if (!origin || !targets[edition] || !['chromium', 'firefox', 'webkit'].includes(engine)) {
-    throw new Error('Usage: node tools/check-preview-edition.mjs URL [cosmi-en|en|nl|fr|de] [chromium|firefox|webkit] [--host-movies]');
+    throw new Error('Usage: node tools/check-preview-edition.mjs URL [cosmi-en|en|nl|fr|de] [chromium|firefox|webkit] [--host-movies] [--startup-only]');
 }
 const outputParent = resolve('work/evidence');
 await mkdir(outputParent, { recursive: true });
@@ -36,7 +37,7 @@ const output = await mkdtemp(resolve(outputParent, `browser-${edition}-${engine}
 const args = engine === 'chromium' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : undefined;
 const browser = await playwright[engine].launch({ args });
 const media = [];
-const result = { edition, engine, independentMovies, media, pageErrors: [], captures: {} };
+const result = { origin, edition, engine, independentMovies, startupOnly, media, pageErrors: [], captures: {} };
 
 try {
     const page = await browser.newPage({
@@ -61,8 +62,14 @@ try {
         await page.waitForTimeout(delay);
     };
     await page.goto(origin);
-    await page.locator(`a[href*="app=beach-${edition}&"]`).click();
+    const editionLink = page.locator(`a[href*="app=beach-${edition}&"]`);
+    if (startupOnly) {
+        await editionLink.waitFor({ state: 'visible' });
+        await capture('00-chooser');
+    }
+    await editionLink.click();
     await page.waitForFunction(() => window.wineShell?.runningApps.length === 1, null, { timeout: 35000 });
+    result.build = await page.evaluate(() => window.WINE_BUILD);
     const [guestPath, sha256] = targets[edition];
     result.executable = await page.evaluate(async path => {
         const vfs = window.wineShell.runningApps[0].wine._helpCtx.vfs;
@@ -92,40 +99,42 @@ try {
     }
     await page.waitForTimeout(engine === 'chromium' ? 8000 : 15000);
     await capture('01-title');
-    await page.mouse.click(408, 400);
-    await key('Enter', engine === 'chromium' ? 2200 : 3600);
-    await capture('02-menu');
-    for (let i = 0; i < 3; i++) await key('Enter');
-    await capture('03-arena-card');
-    await key('Enter', engine === 'chromium' ? 12500 : 16000);
-    await capture('04-into-arena');
-    await key('Escape', 4500);
-    const before = await capture('05-ready-or-playing');
-    await key('ArrowUp', 700, 3800);
-    const after = await capture('06-throttle');
-    if (independentMovies) {
-        const start = harbourClock(before);
-        const end = harbourClock(after);
-        const motion = harbourMotion(before, after);
-        result.drive = { start, end, motion };
-        assert(start.seconds && end.seconds && end.seconds < start.seconds && motion > 14,
-            'the original Harbour clock and scenery must both advance');
-    }
-    if (process.env.BEACH_TRY_LEFT_SKI === '1') {
-        await key('d', 45, 65);
-        await key('a', 240, 110);
-        await capture('07-left-ski-attempt');
-        await key('d', 22, 110);
-        await key('ArrowUp', 24, 330);
-        await key('ArrowDown', 25, 460);
-        await key('d', 650, 155);
-        await capture('08-left-ski-end');
-        await page.waitForTimeout(3000);
-        await capture('09-settled-score');
+    if (!startupOnly) {
+        await page.mouse.click(408, 400);
+        await key('Enter', engine === 'chromium' ? 2200 : 3600);
+        await capture('02-menu');
+        for (let i = 0; i < 3; i++) await key('Enter');
+        await capture('03-arena-card');
+        await key('Enter', engine === 'chromium' ? 12500 : 16000);
+        await capture('04-into-arena');
+        await key('Escape', 4500);
+        const before = await capture('05-ready-or-playing');
+        await key('ArrowUp', 700, 3800);
+        const after = await capture('06-throttle');
+        if (independentMovies) {
+            const start = harbourClock(before);
+            const end = harbourClock(after);
+            const motion = harbourMotion(before, after);
+            result.drive = { start, end, motion };
+            assert(start.seconds && end.seconds && end.seconds < start.seconds && motion > 14,
+                'the original Harbour clock and scenery must both advance');
+        }
+        if (process.env.BEACH_TRY_LEFT_SKI === '1') {
+            await key('d', 45, 65);
+            await key('a', 240, 110);
+            await capture('07-left-ski-attempt');
+            await key('d', 22, 110);
+            await key('ArrowUp', 24, 330);
+            await key('ArrowDown', 25, 460);
+            await key('d', 650, 155);
+            await capture('08-left-ski-end');
+            await page.waitForTimeout(3000);
+            await capture('09-settled-score');
+        }
     }
     result.log = await page.locator('#log').textContent();
     result.appStillRunning = await page.evaluate(() => window.wineShell?.runningApps.length === 1);
-    assert(result.appStillRunning, 'the original program stopped before the end of the driving probe');
+    assert(result.appStillRunning, 'the original program stopped during the probe');
     assert(media.length > 0);
     assert(media.every(entry => entry.status === 206 && entry.contentRange && Number(entry.length) > 0));
     assert.deepEqual(result.pageErrors, []);

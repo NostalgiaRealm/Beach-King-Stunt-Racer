@@ -58,6 +58,8 @@ At 14:25 CET a private HTTPS comparison on exact r10 verified **22 of 1,928 case
 
 At 14:28 CET the Harbour F1 comparison brought the count to **23 of 1,928 (1.19%)**. The original and r10 displayed all nine authored Harbour views in both orders. A settled r10 retest confirmed that Left from Info wraps to Harbour and Right from Harbour wraps to Info. After more than ten wall seconds in the F1 view, both clocks read 7:57 on returning from 7:58. The buggy moved and the countdown continued under ordinary throttle after Esc. [Paired camera views](../work/reference/highscore-baseline/map-paired-core-views.jpg) · [Settled r10 wrap receipt](../work/reference/highscore-baseline/r10-highscore.hakez3qa/result.json) · [Formal comparison](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-harbour-f1-map.json)
 
+At 14:39 CET the count rose to **27 of 1,928 (1.40%)** with fresh browser startup in Firefox for Davilex English and in Chromium for Davilex Dutch, French and German. Each run captured the five-choice launcher and the corresponding original title before interacting with that title. The original executable and installed language hashes matched. The `--startup-only` probe stops after these captures so each localized startup can be checked independently of an arena. [Reviewed startup cases and files](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-browser-startup-locales.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
