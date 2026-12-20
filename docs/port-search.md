@@ -23,6 +23,8 @@ The search did not surface a publisher PC demo or current digital release. The G
 
 The later acquisition resumed and completed both the original Novy Disk MDF/MDS and the Cosmi English ISO. The separate German retail and magazine releases remain unverified. [Windows files catalogue](https://www.old-games.ru/game/download/11984.html)
 
+The March 2005 magazine DVD's archive index lists one file, `COMBATFS.iso`, with an uncompressed size of 4,595,712,000 bytes. The archive has a single LZMA2 data block. I verified the index using the 32-byte archive signature and a 64 KiB tail request, with the advertised archive-header checksum matching. The index supplies no separate Beach King download or installer file. The physical CD remains a lead, while the DVD image itself still needs inspection. [DVD archive index](https://computerbildspiele.p0s.eu/de/issues/cbs032005dvd/) · [Archive file metadata](https://archive.org/metadata/cbs-2000-09) · [Magazine game catalogue](https://ogdb.eu/index.php?gameid=38209&section=game)
+
 ## Publication path
 
 - `https://games.nostalgiarealm.com/beachkingstuntracer/` returned HTTP 404. The public Ready to Play page returned HTTP 200 without a matching title or game slug. A local text search of the Nostalgia Realm website working directory found no matching title or slug. Confirm the deployment configuration before creating the path. [Proposed URL](https://games.nostalgiarealm.com/beachkingstuntracer/) · [Ready to Play](https://www.nostalgiarealm.com/ready-to-play/)
