@@ -162,7 +162,7 @@ async function capture(origin, output) {
         }
         try {
             await phase('released-before', 240);
-            report.memberWatchArmed = await page.evaluate(() => window.harbourInputObserver.watchMemberCall());
+            report.entityWatchArmed = await page.evaluate(() => window.harbourInputObserver.watchEntityUpdate());
             await phase('throttle', 390, 'ArrowUp', true);
             const moving = page.evaluate(() => window.harbourInputPose({ durationMs: 500, intervalMs: 65 }));
             await phase('steer-held', 390, 'ArrowRight', true);
@@ -183,7 +183,14 @@ async function capture(origin, output) {
         report.distance = Math.hypot(last[0] - preArm[0], last[1] - preArm[1]);
         assert(report.distance > 1, 'No meaningful movement in the retained pose');
         report.anchors = summarize(report.trace.records);
-        report.status = report.anchors.some(anchor => anchor.edge && anchor.sceneFrame?.member?.child) ? 'PAIRED_INPUT_WITH_SCENE_CHILD'
+        const race = report.anchors.some(anchor => anchor.edge && anchor.sceneFrame?.member?.child?.race);
+        const raceEntries = report.trace.memberWatch?.entries?.length ?? 0;
+        const entityEntries = report.trace.entityWatch?.entries?.some(entry => entry.phase === 'throttle' || entry.phase === 'steer-held');
+        report.status = race && entityEntries ? 'PAIRED_INPUT_WITH_RACE_ENTITY_UPDATE'
+            : race && raceEntries === 2 ? 'PAIRED_INPUT_WITH_RACE_SLOT_ENTRIES'
+            : race && raceEntries === 1 ? 'PAIRED_INPUT_WITH_RACE_SLOT_ENTRY'
+            : race ? 'PAIRED_INPUT_WITH_RACE_STATE'
+            : report.anchors.some(anchor => anchor.edge && anchor.sceneFrame?.member?.child) ? 'PAIRED_INPUT_WITH_SCENE_CHILD'
             : report.anchors.some(anchor => anchor.edge && anchor.sceneFrame?.member) ? 'PAIRED_INPUT_WITH_SCENE_MEMBER'
             : report.anchors.some(anchor => anchor.edge && anchor.sceneFrame) ? 'PAIRED_INPUT_WITH_FRAME_PHASES'
             : report.anchors.some(anchor => anchor.edge && anchor.frameCaller) ? 'PAIRED_INPUT_WITH_FRAME_CALLER'
@@ -191,7 +198,7 @@ async function capture(origin, output) {
             : report.anchors.some(anchor => anchor.edge && anchor.parent) ? 'PAIRED_INPUT_WITH_PARENT'
             : report.anchors.some(anchor => anchor.edge) ? 'PAIRED_INPUT' : 'NO_INPUT_EDGE';
         console.log(JSON.stringify({ status: report.status, distance: report.distance, anchors: report.anchors,
-            memberWatch: report.trace.memberWatch }));
+            memberWatch: report.trace.memberWatch, entityWatch: report.trace.entityWatch }));
     } catch (error) {
         report.status = 'FAIL';
         report.failure = String(error);
@@ -249,9 +256,33 @@ function installObserver() {
     ];
     const memberForwarder = 0x00414a30;
     const childCall = 0x00414a76, childReturn = 0x00414a79;
+    const secondChildCall = 0x00414a82, secondChildReturn = 0x00414a85;
     const childSignatures = [
         [0x00414a33, [0x8b, 0x4e, 0x08]], [0x00414a62, [0x8b, 0x76, 0x08]],
-        [childCall, [0xff, 0x52, 0x18]], [0x00414a82, [0xff, 0x50, 0x1c]],
+        [childCall, [0xff, 0x52, 0x18]], [secondChildCall, [0xff, 0x50, 0x1c]],
+    ];
+    const controllerTable = 0x0061fe6c;
+    const raceTable = 0x006202c8;
+    const raceSlot18 = 0x0041a280, raceSlot1c = 0x0041a390;
+    const raceTableWords = [0x0041c130, 0x0041a0a0, 0x004018d0, 0x00401940,
+        0x0041a130, 0x0041a260, raceSlot18, raceSlot1c, 0x00401a50, 0x00401b00];
+    const wrapperLayout = [
+        [memberForwarder, [0x56, 0x8b, 0xf1]],
+        [0x00414a5d, [0x84, 0xdb, 0x5b]],
+        [0x00414a6e, [0x57, 0x8b, 0x7c, 0x24, 0x0c, 0x8b, 0xce, 0x57]],
+        [childReturn, [0x8b, 0x06, 0x57, 0x8b, 0xce, 0xc6, 0x46, 0x18, 0x01]],
+    ];
+    const entityUpdate = 0x0040ce30;
+    const entityCall = 0x0041dbe4, entityReturn = 0x0041dbe9;
+    const entityParentCall = 0x0041a2c4, entityParentReturn = 0x0041a2c9;
+    const entityLayout = [
+        [entityParentCall, [0xe8, 0x17, 0x37, 0x00, 0x00]],
+        [0x0041d9e0, [0x83, 0xec, 0x2c, 0x56, 0x8b, 0xf1, 0x57]],
+        [0x0041db98, [0x33, 0xff, 0x66, 0x39, 0x7e, 0x41, 0x76, 0x55, 0x55]],
+        [0x0041dbc1, [0x8b, 0x56, 0x3d]],
+        [0x0041dbe0, [0x51, 0x8b, 0x0c, 0xba, 0xe8, 0x47, 0xf2, 0xfe, 0xff]],
+        [0x0041d58d, [0x39, 0x5d, 0x0c]],
+        [0x0040ce6d, [0x8b, 0x4e, 0x1c, 0x57, 0x8b, 0x11, 0xff, 0x52, 0x04]],
     ];
     let active;
 
@@ -267,12 +298,13 @@ function installObserver() {
         const capture = active;
         active = null;
         capture.stopMemberWatch?.(reason);
+        capture.stopEntityWatch?.(reason);
         clearTimeout(capture.deadline);
         return (window.harbourInputResult = { reason, started: capture.started, ended: performance.now(),
             records: capture.records, skipped: capture.skipped, cappedRepeats: capture.cappedRepeats,
             sceneRejected: capture.sceneRejected, memberRejected: capture.memberRejected,
-            childRejected: capture.childRejected,
-            memberWatch: capture.memberWatch });
+            childRejected: capture.childRejected, raceRejected: capture.raceRejected,
+            memberWatch: capture.memberWatch, entityWatch: capture.entityWatch });
     }
 
     function observe(action) {
@@ -389,6 +421,10 @@ function installObserver() {
         }
         const member = { address, table, slot18, slot1c, slot20, slot24,
             child: sceneChild(capture, address, slot18) };
+        if (member.child) {
+            const race = raceChild(capture, member, member.child);
+            if (race) member.child.race = race;
+        }
         capture.lastMember = member;
         return member;
     }
@@ -415,18 +451,141 @@ function installObserver() {
             capture.childRejected.target++;
             return;
         }
-        const bytes = [childSlot18, childSlot1c].flatMap(word =>
-            [0, 8, 16, 24].map(shift => ((word >>> shift) & 255).toString(16).padStart(2, '0'))).join('');
+        const bytes = wordBytes([childSlot18, childSlot1c]);
         return { address, table, slot18: childSlot18, slot1c: childSlot1c, slotsAt: table + 0x18, bytes };
     }
 
-    function watchMemberCall() {
+    function wordBytes(words) {
+        return words.flatMap(word => [0, 8, 16, 24].map(shift =>
+            ((word >>> shift) & 255).toString(16).padStart(2, '0'))).join('');
+    }
+
+    function raceChild(capture, member, controller) {
+        if (member.table !== 0x0061fd44 || controller.table !== controllerTable ||
+            controller.slot18 !== memberForwarder || controller.slot1c !== 0x00415140 ||
+            privateWord(capture, member.address) !== member.table ||
+            privateWord(capture, member.address + 8) !== controller.address ||
+            privateWord(capture, controller.address) !== controllerTable) return;
+        const state = privateWord(capture, controller.address + 0x0c);
+        if (state !== 2) {
+            capture.raceRejected.state++;
+            return;
+        }
+        const address = privateWord(capture, controller.address + 8);
+        if (!address || privateWord(capture, address) !== raceTable) {
+            capture.raceRejected.vtable++;
+            return;
+        }
+        const words = raceTableWords.map((_, slot) => privateWord(capture, raceTable + slot * 4));
+        if (!words.every((word, slot) => word === raceTableWords[slot])) {
+            capture.raceRejected.target++;
+            return;
+        }
+        return { address, state, table: raceTable, slot18: raceSlot18, slot1c: raceSlot1c, bytes: wordBytes(words) };
+    }
+
+    function raceDynamics(capture, receiver) {
+        if (capture.dynamicsLayout === undefined) {
+            const signatures = [[0x0041a288, [0x8b, 0x75, 0x20]],
+                [0x0041db7d, [0x8b, 0x8e, 0xc0, 0, 0, 0, 0x8d, 0x44, 0x24, 0x0c, 0x50, 0x8b, 0x11, 0xff, 0x52, 0x0c]]];
+            capture.dynamicsLayout = signatures.every(([start, bytes]) =>
+                bytes.every((byte, index) => capture.ex.guest_read8(start + index) === byte));
+        }
+        if (!capture.dynamicsLayout) return;
+        const state = privateWord(capture, receiver + 0x20);
+        const address = state && privateWord(capture, state + 0xc0);
+        const table = address && privateWord(capture, address);
+        if (!table || table < 0x0061f000 || table + 0x10 > 0x00644683) return;
+        const slot0c = privateWord(capture, table + 0x0c);
+        if (slot0c === null || slot0c < textStart || slot0c >= textEnd) return;
+        return { state, address, table, slot0c, bytes: wordBytes([slot0c]), call: 0x0041db8a, returnVa: 0x0041db8d };
+    }
+
+    function watchEntityUpdate() {
         const capture = current();
-        const child = capture?.lastMember?.child;
+        const member = capture?.lastMember;
+        const controller = member?.child;
+        if (!controller || capture.entityWatch || window.__waProfileEipHit) return false;
+        const { ex } = capture;
+        const race = raceChild(capture, member, controller);
+        if (!race || !entityLayout.every(([start, bytes]) =>
+            bytes.every((byte, index) => ex.guest_read8(start + index) === byte))) return false;
+        const state = privateWord(capture, race.address + 0x20);
+        if (!state || !privateWord(capture, state + 0x3d)) return false;
+
+        const result = { status: 'armed', target: entityUpdate, race: race.address, state,
+            rejected: { caller: 0, parent: 0, receiver: 0 }, entries: [] };
+        const seen = new Set();
+        let misses = 0;
+        capture.entityWatch = result;
+
+        function stopWatch(reason) {
+            if (result.status !== 'armed') return;
+            clearTimeout(timer);
+            ex.set_trace_eip_range(0, 0, 0);
+            if (window.__waProfileEipHit === onEip) delete window.__waProfileEipHit;
+            result.status = reason;
+        }
+
+        function reject(reason) {
+            result.rejected[reason]++;
+            if (++misses >= 8) stopWatch('unmatched-entry-cap');
+        }
+
+        function onEip(eip, thread) {
+            if (eip !== entityUpdate || thread || current() !== capture) return;
+            const esp = ex.get_esp() >>> 0;
+            if (privateWord(capture, esp) !== entityReturn) return reject('caller');
+            // 41D9E0 has 0x2c local bytes, three saved registers in the loop, and one outgoing argument.
+            if (privateWord(capture, esp + 64) !== entityParentReturn) return reject('parent');
+            const receiver = ex.get_ecx() >>> 0;
+            const index = ex.get_edi() >>> 0;
+            if ((ex.get_esi() >>> 0) !== state || privateWord(capture, race.address + 0x20) !== state ||
+                privateWord(capture, controller.address + 8) !== race.address ||
+                privateWord(capture, controller.address + 0x0c) !== 2) return reject('receiver');
+            const list = privateWord(capture, state + 0x3d);
+            const count = (privateWord(capture, state + 0x41) ?? 0) & 0xffff;
+            if (!list || count > 64 || index >= count || !receiver ||
+                privateWord(capture, list + index * 4) !== receiver) return reject('receiver');
+            const key = `${capture.phase}:${index}:${receiver}`;
+            if (seen.has(key)) return;
+            const argument = privateWord(capture, esp + 4);
+            if (!argument || privateWord(capture, argument) === null) return reject('receiver');
+            seen.add(key);
+            const component = privateWord(capture, receiver + 0x1c);
+            const table = component && privateWord(capture, component);
+            const target = table >= 0x0061f000 && table + 8 <= 0x00644683 ? privateWord(capture, table + 4) : null;
+            const callback = target !== null && target >= textStart && target < textEnd
+                ? { component, table, slot04: target, bytes: wordBytes([target]), call: 0x0040ce73, returnVa: 0x0040ce76 }
+                : undefined;
+            result.entries.push({ eip, call: entityCall, caller: entityReturn, parentCall: entityParentCall,
+                parentCaller: entityParentReturn, receiver, argument, list, index, count,
+                entityId: privateWord(capture, receiver + 0x0c), callback, phase: capture.phase, at: performance.now() });
+            if (result.entries.length >= 32) stopWatch('capacity');
+        }
+
+        const timer = setTimeout(() => stopWatch('deadline'), 1550);
+        capture.stopEntityWatch = stopWatch;
+        window.__waProfileEipHit = onEip;
+        ex.set_trace_eip_range(1, entityUpdate, entityUpdate);
+        return true;
+    }
+
+    function watchMemberCall(scope = 'child-slot18') {
+        const capture = current();
+        const member = capture?.lastMember;
+        const child = member?.child;
         if (!child || capture.memberWatch || window.__waProfileEipHit) return false;
         const { ex } = capture;
-        const result = { status: 'armed', scope: 'child-slot18', target: child.slot18, rejected: 0 };
+        const race = scope === 'race' ? raceChild(capture, member, child) : undefined;
+        if (scope === 'race' && (!race || !wrapperLayout.every(([start, bytes]) =>
+            bytes.every((byte, index) => ex.guest_read8(start + index) === byte)))) return false;
+        const target = race ?? child;
+        const entries = [];
+        const result = { status: 'armed', scope, target: target.slot18, rejected: 0 };
+        if (race) result.entries = entries;
         capture.memberWatch = result;
+        let targetEip = target.slot18, expectedCaller = childReturn, call = childCall;
 
         function stopWatch(reason) {
             if (result.status !== 'armed') return;
@@ -437,11 +596,11 @@ function installObserver() {
         }
 
         function onEip(eip, thread) {
-            if (eip !== child.slot18 || thread || current() !== capture) return;
+            if (eip !== targetEip || thread || current() !== capture) return;
             const receiver = ex.get_ecx() >>> 0;
             const esp = ex.get_esp() >>> 0;
             const caller = privateWord(capture, esp);
-            if (receiver !== child.address || caller !== childReturn || privateWord(capture, receiver) !== child.table) {
+            if (receiver !== target.address || caller !== expectedCaller || privateWord(capture, receiver) !== target.table) {
                 if (++result.rejected >= 8) stopWatch('unmatched-entry-cap');
                 return;
             }
@@ -450,15 +609,36 @@ function installObserver() {
                 stopWatch('unmapped-argument');
                 return;
             }
-            result.entry = { eip, call: childCall, caller, receiver, argument, phase: capture.phase,
-                at: performance.now() };
+            const entry = { eip, call, caller, receiver, argument, phase: capture.phase, at: performance.now() };
+            if (race) {
+                // This wrapper has saved ESI and EDI and forwarded its single argument.
+                const parentReceiver = privateWord(capture, esp + 12);
+                const parentCaller = privateWord(capture, esp + 16);
+                const parentArgument = privateWord(capture, esp + 20);
+                if (parentReceiver !== child.address || parentCaller !== childReturn || parentArgument !== argument ||
+                    raceChild(capture, member, child)?.address !== receiver) {
+                    if (++result.rejected >= 8) stopWatch('unmatched-entry-cap');
+                    return;
+                }
+                entries.push({ ...entry, parentReceiver, parentCall: childCall, parentCaller, parentArgument,
+                    dynamics: entries.length === 0 ? raceDynamics(capture, receiver) : undefined });
+                if (entries.length === 1) {
+                    targetEip = race.slot1c;
+                    expectedCaller = secondChildReturn;
+                    call = secondChildCall;
+                    ex.set_trace_eip_range(1, targetEip, targetEip);
+                    return;
+                }
+            } else {
+                result.entry = entry;
+            }
             stopWatch('entered');
         }
 
         const timer = setTimeout(() => stopWatch('deadline'), 350);
         capture.stopMemberWatch = stopWatch;
         window.__waProfileEipHit = onEip;
-        ex.set_trace_eip_range(1, child.slot18, child.slot18);
+        ex.set_trace_eip_range(1, targetEip, targetEip);
         return true;
     }
 
@@ -609,7 +789,7 @@ function installObserver() {
     }
 
     window.harbourInputObserver = {
-        install, stop, watchMemberCall,
+        install, stop, watchMemberCall, watchEntityUpdate,
         arm(identity, distance) {
             const apps = window.wineShell?.runningApps;
             const wine = apps?.[0]?.wine;
@@ -624,6 +804,7 @@ function installObserver() {
                 sceneRejected: { instructions: 0, receiver: 0, vtable: 0, phaseSlots: 0 },
                 memberRejected: { instructions: 0, vtable: 0, target: 0 },
                 childRejected: { instructions: 0, vtable: 0, target: 0 },
+                raceRejected: { state: 0, vtable: 0, target: 0 },
                 started: performance.now(), read: address => ex.guest_read32(address) >>> 0,
                 deadline: setTimeout(() => stop('deadline'), 4000) };
         },
@@ -640,11 +821,12 @@ function summarize(records) {
     for (const row of records) {
         const member = row.sceneFrame?.member;
         const child = member?.child;
+        const race = child?.race;
         const id = [row.name, row.caller, row.parent?.returnVa, row.dispatcherCaller?.returnVa,
             row.frameCaller?.returnVa, row.sceneFrame?.receiver, row.sceneFrame?.table,
             row.sceneFrame?.outerCaller?.returnVa, member?.address, member?.table,
             member?.slot18, member?.slot1c, member?.slot20, member?.slot24,
-            child?.address, child?.table, child?.slot18, child?.slot1c].join(':');
+            child?.address, child?.table, child?.slot18, child?.slot1c, race?.address, race?.table].join(':');
         const site = sites.get(id) ?? { api: row.name, caller: `0x${row.caller.toString(16)}`, parent: row.parent,
             dispatcherCaller: row.dispatcherCaller, frameCaller: row.frameCaller, sceneFrame: row.sceneFrame, pairs: 0,
             states: { Up: new Set(), Right: new Set() }, firstr: null, lastr: null };
@@ -693,6 +875,7 @@ if (process.argv[2] === '--self-test') {
     const member = { address: 0x7db12420, table: 0x00624000, slot18: 0x00414a30, slot1c: 0x00551010,
         slot20: 0x00551020, slot24: 0x00551030 };
     const child = { address: 0x7db12830, table: 0x00624080, slot18: 0x00551550, slot1c: 0x00551580 };
+    let ecx = child.address, esi = 0, edi = 0;
     const guestBase = 0x12000, pageTable = 0x400000, privatePage = 0x08001000, stackPage = 0x08002000;
     memory.setUint32(pageTable + (frameReceiver >>> 12) * 4, privatePage | 0x800, true);
     memory.setUint32(pageTable + (esp >>> 12) * 4, stackPage | 0x800, true);
@@ -729,8 +912,20 @@ if (process.argv[2] === '--self-test') {
         [0x0042a604, [0x8b, 0xb7, 0x14, 0x05, 0, 0]], [0x0042a622, [0xff, 0x52, 0x18]],
         [0x0042a62e, [0xff, 0x50, 0x1c]], [0x0042a663, [0x8b, 0xbf, 0x14, 0x05, 0, 0]],
         [0x0042a675, [0xff, 0x52, 0x24]],
-        [0x00414a33, [0x8b, 0x4e, 0x08]], [0x00414a62, [0x8b, 0x76, 0x08]],
+        [0x00414a30, [0x56, 0x8b, 0xf1]], [0x00414a33, [0x8b, 0x4e, 0x08]],
+        [0x00414a5d, [0x84, 0xdb, 0x5b]], [0x00414a62, [0x8b, 0x76, 0x08]],
+        [0x00414a6e, [0x57, 0x8b, 0x7c, 0x24, 0x0c, 0x8b, 0xce, 0x57]],
         [0x00414a76, [0xff, 0x52, 0x18]], [0x00414a82, [0xff, 0x50, 0x1c]],
+        [0x00414a79, [0x8b, 0x06, 0x57, 0x8b, 0xce, 0xc6, 0x46, 0x18, 0x01]],
+        [0x0041a288, [0x8b, 0x75, 0x20]],
+        [0x0041db7d, [0x8b, 0x8e, 0xc0, 0, 0, 0, 0x8d, 0x44, 0x24, 0x0c, 0x50, 0x8b, 0x11, 0xff, 0x52, 0x0c]],
+        [0x0041a2c4, [0xe8, 0x17, 0x37, 0x00, 0x00]],
+        [0x0041d9e0, [0x83, 0xec, 0x2c, 0x56, 0x8b, 0xf1, 0x57]],
+        [0x0041db98, [0x33, 0xff, 0x66, 0x39, 0x7e, 0x41, 0x76, 0x55, 0x55]],
+        [0x0041dbc1, [0x8b, 0x56, 0x3d]],
+        [0x0041dbe0, [0x51, 0x8b, 0x0c, 0xba, 0xe8, 0x47, 0xf2, 0xfe, 0xff]],
+        [0x0041d58d, [0x39, 0x5d, 0x0c]],
+        [0x0040ce6d, [0x8b, 0x4e, 0x1c, 0x57, 0x8b, 0x11, 0xff, 0x52, 0x04]],
     ];
     let inspectedCodeBytes = 0;
     let outerStackReads = 0;
@@ -745,7 +940,8 @@ if (process.argv[2] === '--self-test') {
         running = true;
         apiTable = { 1093: { name: 'IDirectInputDevice_GetDeviceState' } };
         instance = { exports: { memory: { buffer: bytes }, get_image_base: () => 0x00400000,
-            get_esp: () => esp, get_eip: () => 0x800000, get_eax: () => 0, get_ecx: () => child.address,
+            get_esp: () => esp, get_eip: () => 0x800000, get_eax: () => 0, get_ecx: () => ecx,
+            get_esi: () => esi, get_edi: () => edi,
             get_yield_reason: () => 0, set_trace_eip_range: (...range) => memberTraceRanges.push(range),
             guest_read8: address => {
                 if (address < 0x10000) return memory.getUint8(address);
@@ -883,6 +1079,111 @@ if (process.argv[2] === '--self-test') {
         outerCaller: { callVa: sceneOuterReturn - 3, returnVa: sceneOuterReturn, kind: 'indirect', bytes: 'ff5278' } });
     assert.equal(summarize(records.slice(2, 3))[0].edge, null);
     console.log('Matched frame receiver, mapped child slots, exact child entry and rejected-pair checks passed');
+    host.log_api_exit();
+
+    const raceAddress = 0x7db128c0, worldState = 0x7db12980, worldAddress = 0x7db12aa0;
+    const worldTable = 0x00622288;
+    const backing = va => privatePage + (va & 4095);
+    function setTable(va, words, offset = 0) {
+        words.forEach((value, index) => memory.setUint32(va - 0x00400000 + guestBase + offset + index * 4, value, true));
+    }
+    memory.setUint32(memberBacking, 0x0061fd44, true);
+    setTable(0x0061fd44, [member.slot18, 0x00413e30, 0x00401a50, 0x00401b00], 0x18);
+    memory.setUint32(backing(child.address), 0x0061fe6c, true);
+    setTable(0x0061fe6c, [0x00414a30, 0x00415140], 0x18);
+    memory.setUint32(backing(child.address) + 8, raceAddress, true);
+    memory.setUint32(backing(raceAddress), 0x006202c8, true);
+    memory.setUint32(backing(raceAddress) + 0x20, worldState, true);
+    memory.setUint32(backing(worldState) + 0xc0, worldAddress, true);
+    memory.setUint32(backing(worldAddress), worldTable, true);
+    setTable(worldTable, [0x00468800], 0x0c);
+    const raceWords = [0x0041c130, 0x0041a0a0, 0x004018d0, 0x00401940, 0x0041a130,
+        0x0041a260, 0x0041a280, 0x0041a390, 0x00401a50, 0x00401b00];
+    setTable(0x006202c8, raceWords);
+    window.harbourInputObserver.arm(identity, 2);
+    function racePoll(label, pressed) {
+        poll(label, pressed, knownParent, frameDispatchReturn, sceneInputReturn, frameReceiver);
+        esp += 16;
+        host.log_api_exit();
+    }
+    memory.setUint32(backing(child.address) + 0xc, 1, true);
+    racePoll('released-before', false);
+    assert.equal(window.harbourInputObserver.watchMemberCall('race'), false);
+    memory.setUint32(backing(child.address) + 0xc, 2, true);
+    setTable(0x006202c8, [0x0041a3a0], 0x1c);
+    racePoll('released-before', false);
+    assert.equal(window.harbourInputObserver.watchMemberCall('race'), false);
+    setTable(0x006202c8, raceWords);
+    racePoll('released-before', false);
+    racePoll('throttle', true);
+    assert.equal(window.harbourInputObserver.watchMemberCall('race'), true);
+    esp = 0x9000;
+    ecx = raceAddress;
+    memory.setUint32(stackPage, 0x00414a79, true);
+    memory.setUint32(stackPage + 4, 0x7ec27000, true);
+    memory.setUint32(stackPage + 12, child.address, true);
+    memory.setUint32(stackPage + 16, 0x0042a625, true);
+    memory.setUint32(stackPage + 20, 0x7ec27000, true);
+    window.__waProfileEipHit(0x0041a280, 0);
+    memory.setUint32(stackPage + 16, 0x00414a79, true);
+    window.__waProfileEipHit(0x0041a280, 0);
+    window.__waProfileEipHit(0x0041a390, 0);
+    memory.setUint32(stackPage, 0x00414a85, true);
+    window.__waProfileEipHit(0x0041a390, 0);
+    assert.equal(window.__waProfileEipHit, undefined);
+    assert.deepEqual(memberTraceRanges.slice(-3), [[1, 0x0041a280, 0x0041a280], [1, 0x0041a390, 0x0041a390], [0, 0, 0]]);
+    const raceReceipt = window.harbourInputObserver.stop('test-complete');
+    assert.deepEqual(raceReceipt.raceRejected, { state: 2, target: 2, vtable: 0 });
+    assert.equal(raceReceipt.memberWatch.status, 'entered');
+    assert.equal(raceReceipt.memberWatch.rejected, 2);
+    assert.deepEqual(raceReceipt.memberWatch.entries.map(({ eip, caller, parentCaller }) => [eip, caller, parentCaller]),
+        [[0x0041a280, 0x00414a79, 0x00414a79], [0x0041a390, 0x00414a85, 0x00414a79]]);
+    assert.deepEqual(raceReceipt.memberWatch.entries[0].dynamics, { state: worldState, address: worldAddress,
+        table: worldTable, slot0c: 0x00468800, bytes: '00884600', call: 0x0041db8a, returnVa: 0x0041db8d });
+    assert.equal(summarize(raceReceipt.records).find(site => site.edge)?.sceneFrame.member.child.race.address, raceAddress);
+    console.log('Qualified Race state and both exact nested entries; wrong state, table and caller rejected');
+
+    const list = 0x7db12b00, entity = 0x7db12b40, otherEntity = 0x7db12ba0, component = 0x7db12be0;
+    const componentTable = 0x00624601;
+    memory.setUint32(backing(worldState) + 0x3d, list, true);
+    memory.setUint16(backing(worldState) + 0x41, 2, true);
+    memory.setUint32(backing(list), entity, true);
+    memory.setUint32(backing(list) + 4, otherEntity, true);
+    memory.setUint32(backing(entity) + 0xc, 17, true);
+    memory.setUint32(backing(otherEntity) + 0xc, 29, true);
+    memory.setUint32(backing(entity) + 0x1c, component, true);
+    memory.setUint32(backing(component), componentTable, true);
+    setTable(componentTable, [0x00458000], 4);
+    window.harbourInputObserver.arm(identity, 2);
+    racePoll('released-before', false);
+    assert.equal(window.harbourInputObserver.watchEntityUpdate(), true);
+    window.harbourInputObserver.phase('throttle');
+    esp = 0x9000;
+    esi = worldState;
+    edi = 0;
+    ecx = entity;
+    memory.setUint32(stackPage, 0x0041dbe4, true);
+    memory.setUint32(stackPage + 4, 0x7db12390, true);
+    memory.setUint32(stackPage + 64, 0x0041a2c4, true);
+    window.__waProfileEipHit(0x0040ce30, 0);
+    memory.setUint32(stackPage, 0x0041dbe9, true);
+    window.__waProfileEipHit(0x0040ce30, 0);
+    memory.setUint32(stackPage + 64, 0x0041a2c9, true);
+    edi = 1;
+    window.__waProfileEipHit(0x0040ce30, 0);
+    ecx = otherEntity;
+    window.__waProfileEipHit(0x0040ce30, 0);
+    edi = 0;
+    ecx = entity;
+    window.__waProfileEipHit(0x0040ce30, 0);
+    window.__waProfileEipHit(0x0040ce30, 0);
+    const entityReceipt = window.harbourInputObserver.stop('test-complete').entityWatch;
+    assert.equal(window.__waProfileEipHit, undefined);
+    assert.deepEqual(memberTraceRanges.slice(-2), [[1, 0x0040ce30, 0x0040ce30], [0, 0, 0]]);
+    assert.deepEqual(entityReceipt.rejected, { caller: 1, parent: 1, receiver: 1 });
+    assert.deepEqual(entityReceipt.entries.map(entry => [entry.index, entry.entityId, entry.receiver, entry.callback?.slot04]),
+        [[1, 29, otherEntity, undefined], [0, 17, entity, 0x00458000]]);
+    console.log('Qualified original entity entries by exact caller, race state and indexed receiver');
 } else {
     const [url, folder] = process.argv.slice(2);
     assert(url && folder, 'Usage: node tools/translation/capture-harbour-input.mjs LOOPBACK_URL NEW_WORK_DIR');
