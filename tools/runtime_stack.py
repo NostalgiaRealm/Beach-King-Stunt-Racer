@@ -21,9 +21,13 @@ PATCHES = tuple(
     )
 )
 MEDIA_PATCH = ROOT / "tools/browser/berrry-registered-media-stream.patch"
+VIEWPORT_PATCHES = (
+    ROOT / "tools/browser/berrry-davilex-camera-aspect-probe.patch",
+    ROOT / "tools/browser/berrry-davilex-phase-trace.patch",
+)
 
 
-def verify_stack(runtime, prepare=False, movies=False):
+def verify_stack(runtime, prepare=False, movies=False, viewport=False):
     def git(*args, env=None):
         return subprocess.check_output(["git", "-C", runtime, *args], env=env)
 
@@ -32,6 +36,8 @@ def verify_stack(runtime, prepare=False, movies=False):
         raise ValueError(f"expected Berrry Wine {RUNTIME_REV}, found {revision}")
 
     patches = (*PATCHES, MEDIA_PATCH) if movies else PATCHES
+    if viewport:
+        patches = (*patches, *VIEWPORT_PATCHES)
     paths = sorted({
         record.split("\t", 2)[2]
         for patch in patches
@@ -77,7 +83,7 @@ def verify_stack(runtime, prepare=False, movies=False):
         raise ValueError("Berrry Wine differs from the checked patch stack. Run tools/build-runtime.sh in a clean pinned checkout.")
     for patch in patches[prefix:]:
         git("apply", patch)
-    verify_stack(runtime, movies=movies)
+    verify_stack(runtime, movies=movies, viewport=viewport)
 
 
 if __name__ == "__main__":
@@ -85,5 +91,6 @@ if __name__ == "__main__":
     parser.add_argument("runtime", type=Path)
     parser.add_argument("--apply", action="store_true", help="Apply missing patches after a verified stack prefix.")
     parser.add_argument("--movies-probe", action="store_true", help="Include the original-media runtime patch.")
+    parser.add_argument("--viewport-probe", action="store_true", help="Include the verified renderer call-site probes.")
     args = parser.parse_args()
-    verify_stack(args.runtime.resolve(), prepare=args.apply, movies=args.movies_probe)
+    verify_stack(args.runtime.resolve(), prepare=args.apply, movies=args.movies_probe, viewport=args.viewport_probe)

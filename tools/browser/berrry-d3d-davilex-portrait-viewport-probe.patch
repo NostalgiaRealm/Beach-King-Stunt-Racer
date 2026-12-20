@@ -1,0 +1,35 @@
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -224,6 +224,7 @@
+       this.canvas = b.canvas || canvas;
+       this.onPresent = onPresent || null;
+       this._davilexWidePresentation = null;
++      this._davilexPortraitViewport = true;
+       this.isES = isGLSLES(this.gl);
+       const gl = this.gl;
+       const units = this.textureUnits = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) | 0;
+@@ -1441,9 +1442,10 @@
+ 
+     _widescreenScissor(rt, side, left, top, right, bottom) {
+       const horizontal = side.width / rt.w;
+-      const vertical = side.surface.h / rt.h;
+-      this._scissor(side.x + Math.round(left * horizontal), Math.round(top * vertical),
+-        side.x + Math.round(right * horizontal), Math.round(bottom * vertical), side.surface.h);
++      const vertical = (side.height ?? side.surface.h) / rt.h;
++      const clampX = x => Math.max(0, Math.min(side.surface.w, side.x + Math.round(x * horizontal)));
++      const clampY = y => Math.max(0, Math.min(side.surface.h, (side.y ?? 0) + Math.round(y * vertical)));
++      this._scissor(clampX(left), clampY(top), clampX(right), clampY(bottom), side.surface.h);
+     }
+ 
+     _draw(rec) {
+@@ -1521,7 +1523,9 @@
+       // left unwritten so the real pass that follows sees what it saw.
+       const apply = (counting) => {
+         this._bindFbo(counting ? this._countTarget(rec, rt, ds).fbo : rasterTarget.fbo);
+-        b.setViewport(wide?.x ?? 0, 0, wide?.width ?? rasterTarget.w, rasterTarget.h);
++        const height = side?.height ?? rasterTarget.h;
++        b.setViewport(wide?.x ?? 0, rasterTarget.h - (side?.y ?? 0) - height,
++          wide?.width ?? rasterTarget.w, height);
+         // Programmed z is clip z/w in 0..1, mapped into the viewport's range.
+         const vz = vsh && this.viewport ? this.viewport : null;
+         b.setDepthRange(vz ? vz.zmin : 0, vz ? vz.zmax : 1);

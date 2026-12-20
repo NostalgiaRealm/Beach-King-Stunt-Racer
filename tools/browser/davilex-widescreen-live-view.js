@@ -15,35 +15,59 @@
         return value;
     }
 
-    function targetGeometry(cssWidth, cssHeight, dpr, worldScale, limits) {
+    function checkedResolution(value) {
+        if (value == null) return null;
+        const { width, height } = value;
+        if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1)
+            throw new RangeError('A resolution preset needs positive integer width and height');
+        return { width: Math.max(width, height), height: Math.min(width, height) };
+    }
+
+    function targetGeometry(cssWidth, cssHeight, dpr, worldScale, limits, resolution = null) {
         const measured = { cssWidth, cssHeight, dpr };
-        const requestedWidth = Math.round(cssWidth * dpr);
-        const requestedHeight = Math.round(cssHeight * dpr);
+        let requestedWidth = Math.round(cssWidth * dpr);
+        let requestedHeight = Math.round(cssHeight * dpr);
+        if (resolution && requestedWidth > 0 && requestedHeight > 0) {
+            const landscape = requestedWidth >= requestedHeight;
+            const boundWidth = landscape ? resolution.width : resolution.height;
+            const boundHeight = landscape ? resolution.height : resolution.width;
+            const fit = Math.min(boundWidth / requestedWidth, boundHeight / requestedHeight);
+            requestedWidth = Math.max(1, Math.min(boundWidth, Math.round(requestedWidth * fit)));
+            requestedHeight = Math.max(1, Math.min(boundHeight, Math.round(requestedHeight * fit)));
+        }
         const aspect = requestedWidth / requestedHeight;
-        if (!(requestedWidth > 0 && requestedHeight > 0 && aspect >= 4 / 3 && aspect <= 5 &&
-            2 * Math.round(logicalHeight * aspect / 2) <= limits.viewportWidth)) {
-            return { fallback: 'viewport outside the supported wide presentation range', measured };
+        const portrait = aspect < 4 / 3;
+        if (!(requestedWidth > 0 && requestedHeight > 0 && aspect <= 5) ||
+            (portrait ? !limits.portrait : 2 * Math.round(logicalHeight * aspect / 2) > limits.viewportWidth)) {
+            return { fallback: 'viewport outside the supported presentation range', measured };
         }
         const nativeScale = Math.min(1, limits.width / requestedWidth, limits.height / requestedHeight,
             Math.sqrt(pixelBudget / ((1 + 0.25 ** 2) * requestedWidth * requestedHeight)));
         const width = Math.floor(requestedWidth * nativeScale);
         const height = Math.floor(requestedHeight * nativeScale);
-        if (!width || !height || width / height < 4 / 3) return { fallback: 'native target is too small', measured };
+        if (!width || !height) return { fallback: 'native target is too small', measured };
         const hudWidth = Math.min(width, Math.round(height * 4 / 3));
+        const hudHeight = Math.min(height, Math.round(width * 3 / 4));
+        const maxViewportEven = 2 * Math.floor(limits.viewportWidth / 2);
+        const cropLimit = portrait ? maxViewportEven * 3 / (4 * height) : Infinity;
         const allowed = Math.min(worldScale, limits.width / width, limits.height / height,
-            Math.sqrt((pixelBudget - width * height) / (width * height)));
+            cropLimit, Math.sqrt((pixelBudget - width * height) / (width * height)));
         const sceneWidth = Math.max(1, Math.floor(width * allowed));
         const sceneHeight = Math.max(1, Math.floor(height * allowed));
-        return { width, height, hudWidth, hudLeft: Math.floor((width - hudWidth) / 2), sceneWidth, sceneHeight,
-            measured, nativeClamped: nativeScale < 1, requestedWorldScale: worldScale,
+        const worldViewportWidth = portrait ? 2 * Math.round(sceneHeight * 4 / 3 / 2) : sceneWidth;
+        return { width, height, hudWidth, hudHeight, hudLeft: Math.floor((width - hudWidth) / 2),
+            hudTop: Math.floor((height - hudHeight) / 2), sceneWidth, sceneHeight, portrait,
+            worldViewportWidth, worldViewportLeft: Math.floor((sceneWidth - worldViewportWidth) / 2),
+            measured, resolution, nativeClamped: nativeScale < 1, requestedWorldScale: worldScale,
             effectiveWorldScale: Math.min(sceneWidth / width, sceneHeight / height),
         };
     }
 
     window.davilexWideTargetGeometryForProbe = targetGeometry;
 
-    window.createDavilexWideViewForProbe = (wine, bridge, { worldScale: requestedScale = 1 } = {}) => {
+    window.createDavilexWideViewForProbe = (wine, bridge, { worldScale: requestedScale = 1, resolution: preset } = {}) => {
         let worldScale = checkedWorldScale(requestedScale);
+        let resolution = checkedResolution(preset);
         const renderer = wine.renderer || window.wineShell?.renderer;
         const stack = document.getElementById('screen-canvas-stack');
         if (!renderer || !stack) throw new Error('The local game display is unavailable');
@@ -88,17 +112,34 @@
         function hudRect() {
             const rect = displayedRect();
             if (!rect) return null;
-            const w = rect.h * logicalWidth / logicalHeight;
-            return { x: rect.x + (rect.w - w) / 2, y: rect.y, w, h: rect.h };
+            const scale = Math.min(rect.w / logicalWidth, rect.h / logicalHeight);
+            const w = logicalWidth * scale, h = logicalHeight * scale;
+            return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h };
+        }
+
+        // Match browser-input's client-to-canvas conversion before the old
+        // exclusive transform clamps the pointer to its original rectangle.
+        function inputClientRect() {
+            const output = renderer.presentationFilter && renderer.presentationCanvas && !renderer._directPresentation
+                ? renderer.presentationCanvas : renderer.canvas;
+            const rect = output.getBoundingClientRect();
+            const style = getComputedStyle(output);
+            if (style.objectFit !== 'contain' || !(rect.width && rect.height && output.width && output.height)) return rect;
+            const scale = Math.min(rect.width / output.width, rect.height / output.height);
+            const width = output.width * scale, height = output.height * scale;
+            const [horizontal, vertical = '50%'] = (style.objectPosition || '50% 50%').split(/\s+/);
+            const offset = (value, space) => value.endsWith('%') ? space * parseFloat(value) / 100 : parseFloat(value);
+            return { left: rect.left + offset(horizontal, rect.width - width),
+                top: rect.top + offset(vertical, rect.height - height), width, height };
         }
 
         function map(x, y) {
-            const mapped = originalMap.call(renderer, x, y);
-            const base = originalRect.call(renderer);
             const hud = hudRect();
-            if (!base?.w || !base.h || !hud) return mapped;
-            const clientX = base.x + (mapped.x + 0.5) * base.w / logicalWidth;
-            const clientY = base.y + (mapped.y + 0.5) * base.h / logicalHeight;
+            if (!hud) return originalMap.call(renderer, x, y);
+            const base = inputClientRect();
+            if (!(base.width && base.height)) return originalMap.call(renderer, x, y);
+            const clientX = base.left + (x + 0.5) * base.width / renderer.canvas.width;
+            const clientY = base.top + (y + 0.5) * base.height / renderer.canvas.height;
             return {
                 x: clamp((clientX - hud.x) * logicalWidth / hud.w, logicalWidth),
                 y: clamp((clientY - hud.y) * logicalHeight / hud.h, logicalHeight),
@@ -106,13 +147,14 @@
         }
 
         function unmap(x, y) {
-            const base = originalRect.call(renderer);
             const hud = hudRect();
-            if (!base?.w || !base.h || !hud) return originalUnmap.call(renderer, x, y);
+            if (!hud) return originalUnmap.call(renderer, x, y);
+            const base = inputClientRect();
+            if (!(base.width && base.height)) return originalUnmap.call(renderer, x, y);
             const clientX = hud.x + (x + 0.5) * hud.w / logicalWidth;
             const clientY = hud.y + (y + 0.5) * hud.h / logicalHeight;
-            return originalUnmap.call(renderer, (clientX - base.x) * logicalWidth / base.w - 0.5,
-                (clientY - base.y) * logicalHeight / base.h - 0.5);
+            return { x: (clientX - base.left) * renderer.canvas.width / base.width - 0.5,
+                y: (clientY - base.top) * renderer.canvas.height / base.height - 0.5 };
         }
 
         function rect() {
@@ -136,10 +178,11 @@
             if (limits === undefined) {
                 const [vpW, vpH] = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
                 const cap = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
-                limits = { width: Math.min(vpW, cap), height: Math.min(vpH, cap), viewportWidth: vpW };
+                limits = { width: Math.min(vpW, cap), height: Math.min(vpH, cap), viewportWidth: vpW,
+                    portrait: bridge.executor?._davilexPortraitViewport === true };
             }
             const rect = stack.getBoundingClientRect();
-            return targetGeometry(rect.width, rect.height, window.devicePixelRatio || 1, worldScale, limits);
+            return targetGeometry(rect.width, rect.height, window.devicePixelRatio || 1, worldScale, limits, resolution);
         }
 
         const observer = new ResizeObserver(drawBounds);
@@ -152,6 +195,7 @@
         return {
             geometry,
             setWorldScale(value) { worldScale = checkedWorldScale(value); },
+            setResolution(value) { resolution = checkedResolution(value); },
             displayedRect,
             hudRect,
             hide,

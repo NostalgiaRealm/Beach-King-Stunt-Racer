@@ -8,15 +8,15 @@
     const logicalHeight = 480;
     const hudWidth = 720;
     const hudLeft = (width - hudWidth) / 2;
-    const fixed = { width, height, hudWidth, hudLeft };
-    const reciprocalWidth = 2 * Math.round(logicalHeight * width / height / 2);
+    const fixed = { width, height, hudWidth, hudHeight: height, hudLeft, hudTop: 0,
+        sceneWidth: width, sceneHeight: height, worldViewportWidth: width, worldViewportLeft: 0 };
     const roles = { world: 1, sky: 2, hud: 3, auxiliary: 6 };
     const activeCaptures = new WeakSet();
 
     function frame() {
         return { role: 0, target: null, targetId: 0, ds: null, sceneCleared: false, auxiliary: false, auxiliaryId: 0,
             skyDraws: 0, worldDraws: 0, hudDraws: 0, copies: 0, depthRects: [], stage: 'scene',
-            error: null, active: false, measured: {}, marks: [] };
+            error: null, active: false, replayedWorld: false, replayedHud: false, measured: {}, marks: [] };
     }
 
     function contains(outer, inner) {
@@ -103,7 +103,10 @@
     }
 
     async function start(options) {
+        const signal = options?.signal;
+        signal?.throwIfAborted();
         const exports = await verifiedDavilexProbeExports();
+        signal?.throwIfAborted();
         const wine = window.wine;
         const setAspect = exports.d3dim_beach_king_camera_aspect;
         const trace = exports.d3dim_beach_king_phase_trace;
@@ -114,6 +117,9 @@
         if (activeCaptures.has(ex)) throw new Error('A widescreen frame capture is already running');
         const { gl } = ex;
         const ordinary = ex.execute;
+        const ordinaryClose = ex.close;
+        const waitForFrame = !!(options?.automatic || options?.waitForFrame);
+        const measure = options?.measure ?? !options?.automatic;
         const { CLEAR_COLOR, CLEAR_DEPTH, COPY_RGB565 } = window.GpuStream.CONST;
         const isDraw = rec => rec.name === 'DRAW' || rec.name === 'DRAW_UP';
         let live;
@@ -125,8 +131,8 @@
                     throw new Error('The private continuous presentation adapter is missing');
                 live = window.createDavilexWideViewForProbe(wine, bridge, options);
             }
-            size = live ? live.geometry(gl) : fixed;
-            if (!size.fallback) surfaces = allocate(ex, size);
+            size = live && !waitForFrame ? live.geometry(gl) : fixed;
+            if (!waitForFrame && !size.fallback) surfaces = allocate(ex, size);
         } catch (error) {
             live?.close();
             throw error;
@@ -149,7 +155,8 @@
             let worldReallocated = 0;
             let nativeReallocated = 0;
             const discarded = [];
-            const timer = setTimeout(() => finish(null, new Error(`No supported driving frame: ${discarded.slice(-5).join(', ')}`)), 4200);
+            const timer = waitForFrame ? undefined
+                : setTimeout(() => finish(null, new Error(`No supported driving frame: ${discarded.slice(-5).join(', ')}`)), 4200);
 
             session = {
                 status() {
@@ -159,8 +166,15 @@
                 setWorldScale(scale) {
                     if (!closed) live?.setWorldScale(scale);
                 },
+                setResolution(resolution) {
+                    if (!closed) live?.setResolution(resolution);
+                },
                 stop() {
                     if (closed) return Promise.resolve();
+                    if (!current.active) {
+                        finish(null);
+                        return Promise.resolve();
+                    }
                     if (stopping) return stopping.promise;
                     let done;
                     const promise = new Promise(resolve => { done = resolve; });
@@ -176,7 +190,9 @@
                 closed = true;
                 clearTimeout(timer);
                 clearTimeout(stopTimer);
+                signal?.removeEventListener('abort', cancel);
                 ex.execute = ordinary;
+                if (ex.close === monitoredClose) ex.close = ordinaryClose;
                 ex._davilexWideRaster = null;
                 ex._davilexWidePresentation = null;
                 setAspect(4 / 3);
@@ -187,6 +203,20 @@
                 stopping?.done();
                 if (error) reject(error);
                 else resolve(result);
+            }
+
+            function abort() {
+                finish(null, new DOMException('The wide presentation session ended', 'AbortError'));
+            }
+
+            function cancel() {
+                if (current.active && wine.running) session.stop();
+                else abort();
+            }
+
+            function monitoredClose(...args) {
+                try { abort(); }
+                finally { ordinaryClose.apply(this, args); }
             }
 
             function resizeForNextFrame(next) {
@@ -218,19 +248,27 @@
 
             function replay(rec, hud) {
                 const surface = hud ? surfaces.composition : surfaces.scene;
-                ex._davilexWideRaster = { surface, x: hud ? size.hudLeft : 0, width: hud ? size.hudWidth : size.sceneWidth };
+                ex._davilexWideRaster = hud
+                    ? { surface, x: size.hudLeft, y: size.hudTop, width: size.hudWidth, height: size.hudHeight }
+                    : { surface, x: size.worldViewportLeft, y: 0, width: size.worldViewportWidth,
+                        height: size.sceneHeight, useMultisampling: true };
                 try {
                     if (isDraw(rec)) {
                         ex._draw(rec);
+                        if (hud) current.replayedHud = true;
+                        else current.replayedWorld = true;
                         const key = hud ? 'hud' : 'world';
-                        if (!current.measured[key]) {
+                        if (measure && !current.measured[key]) {
                             const previous = gl.getParameter(gl.RENDERBUFFER_BINDING);
-                            gl.bindRenderbuffer(gl.RENDERBUFFER, surface.depth);
+                            const attached = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,
+                                gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+                            gl.bindRenderbuffer(gl.RENDERBUFFER, attached);
                             current.measured[key] = {
                                 viewport: Array.from(gl.getParameter(gl.VIEWPORT)),
                                 color: [surface.w, surface.h],
                                 depth: [gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH),
                                     gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_HEIGHT)],
+                                samples: gl.getParameter(gl.SAMPLES),
                                 complete: gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE,
                             };
                             gl.bindRenderbuffer(gl.RENDERBUFFER, previous);
@@ -246,7 +284,7 @@
                 if (rec.name === 'MARK') {
                     if (f.tag >>> 16 === 0x424B) {
                         current.role = f.tag & 255;
-                        current.marks.push(current.role);
+                        if (measure) current.marks.push(current.role);
                     }
                     return;
                 }
@@ -332,22 +370,25 @@
                 return {
                     width: size.width, height: size.height, logical: [logicalWidth, logicalHeight],
                     scene: [size.sceneWidth, size.sceneHeight], measured: size.measured, nativeClamped: size.nativeClamped,
+                    resolution: size.resolution,
                     requestedWorldScale: size.requestedWorldScale, effectiveWorldScale: size.effectiveWorldScale,
-                    hud: [size.hudLeft, 0, size.hudWidth, size.height],
-                    viewport: current.measured, depthClears: current.depthRects,
-                    worldDraws: current.worldDraws, skyDraws: current.skyDraws, hudDraws: current.hudDraws,
-                    feedbackCopies: current.copies, marks: current.marks, presentSeq: record.seq,
+                    hud: [size.hudLeft, size.hudTop, size.hudWidth, size.hudHeight],
+                    portrait: !!size.portrait, lensAspect: size.portrait ? 4 / 3 : size.width / size.height,
+                    presentSeq: record.seq, samples: surfaces.scene.viewportMsaa?.samples || 0,
+                    ...(measure ? { viewport: current.measured, depthClears: current.depthRects,
+                        worldDraws: current.worldDraws, skyDraws: current.skyDraws, hudDraws: current.hudDraws,
+                        feedbackCopies: current.copies, marks: current.marks } : {}),
                 };
             }
 
             ex.execute = function(record) {
                 const present = record.name === 'PRESENT';
                 const eligible = present && supported(record);
-                const split = eligible && current.active && current.measured.world && current.measured.hud;
-                const desired = live && present ? live.geometry(gl) : fixed;
+                const split = eligible && current.active && current.replayedWorld && current.replayedHud;
+                const desired = live && eligible ? live.geometry(gl) : fixed;
                 let published = false;
                 if (live && present) {
-                    if (split && !stopping && !desired.fallback) {
+                    if (split && !stopping && !desired.fallback && !!desired.portrait === !!size.portrait) {
                         try {
                             live.freezeOrdinaryLayer();
                             ex._davilexWidePresentation = {
@@ -362,7 +403,7 @@
                         }
                     } else live.hide();
                 }
-                if (current.active && isDraw(record) && ex.target?.rt === current.target
+                if (current.active && !size.portrait && isDraw(record) && ex.target?.rt === current.target
                     && (current.role === roles.world || current.role === roles.sky)) {
                     // The live 4:3 view crops the widened lens around its center.
                     const reciprocalWidth = 2 * Math.round(logicalHeight * size.width / size.height / 2);
@@ -424,10 +465,14 @@
                 current = frame();
                 if (eligible && resizeForNextFrame(desired)) {
                     current.active = true;
-                    setAspect(size.width / size.height);
+                    // A narrower framebuffer clips the original full 4:3 projection on
+                    // the GPU. Its vertical framing and native 4:3 fallback stay intact.
+                    setAspect(size.portrait ? 4 / 3 : size.width / size.height);
                 }
                 return value;
             };
+            ex.close = monitoredClose;
+            signal?.addEventListener('abort', cancel, { once: true });
             trace(1);
         });
         if (!live) return ready;

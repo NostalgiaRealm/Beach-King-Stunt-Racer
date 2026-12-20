@@ -83,6 +83,13 @@
 @media (orientation: landscape) {
     .beach-king-controls #touch-controls.tc-screen-anchored .tc-tr { padding-right: 60px; }
 }
+@media (orientation: landscape) and (max-height: 340px) and (min-width: 470px) {
+    .beach-king-controls #touch-controls.tc-screen-anchored .tc-br .tc-cross {
+        position: absolute;
+        right: calc(146px + env(safe-area-inset-right, 0px));
+        bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+}
 @media (max-width: 359px) {
     .beach-king-controls #touch-controls.tc-screen-anchored .tc-tl {
         padding-left: calc(8px + env(safe-area-inset-left, 0px));
@@ -110,10 +117,12 @@
     ];
     const emptyKeyInfo = { code: '', location: 0, repeat: false };
     let controllerCleanup;
+    let skipOriginalMovie;
 
-    function controllerKeys(pad, held) {
+    function controllerKeys(pad, held, omitMovieButton) {
         const next = new Set();
         for (const [index, vk] of buttons) {
+            if (index === 2 && omitMovieButton) continue;
             const button = pad.buttons[index];
             if (button && (button.pressed || button.value >= 0.5)) next.add(vk);
         }
@@ -135,6 +144,8 @@
         let padIndex;
         let waitForNeutral = true;
         let held = new Set();
+        let movieButtonHeld = false;
+        let movieButtonConsumed = false;
 
         function deliver(vk, down) {
             if (overlay) {
@@ -152,6 +163,7 @@
             for (const vk of held) deliver(vk, false);
             held.clear();
             waitForNeutral = true;
+            movieButtonHeld = movieButtonConsumed = false;
         }
 
         function schedule() {
@@ -178,7 +190,18 @@
                 reset();
             } else if (window.BeachKingGraphics?.handleGamepad(pad)) reset();
             else {
-                const next = controllerKeys(pad, held);
+                const button = pad.buttons[2];
+                const pressed = Boolean(button && (button.pressed || button.value >= 0.5));
+                if (!pressed) movieButtonConsumed = false;
+                if (pressed && !movieButtonHeld && !waitForNeutral && skipOriginalMovie) {
+                    const movie = currentMovie();
+                    if (movie) {
+                        movieButtonConsumed = true;
+                        skipOriginalMovie(movie);
+                    }
+                }
+                movieButtonHeld = pressed;
+                const next = controllerKeys(pad, held, movieButtonConsumed);
                 if (waitForNeutral) waitForNeutral = next.size > 0;
                 else {
                     for (const vk of held) if (!next.has(vk)) deliver(vk, false);
@@ -292,6 +315,7 @@
         }
         window.addEventListener('blur', reset);
         window.addEventListener('pagehide', reset);
+        return skip;
     }
 
     if (/^beach-(en|nl|fr|de|cosmi-en)$/.test(new URLSearchParams(location.search).get('app'))) {
@@ -299,7 +323,7 @@
         const style = document.createElement('style');
         style.textContent = css;
         document.head.append(style);
-        installMovieSkip();
+        skipOriginalMovie = installMovieSkip();
     }
 
     window.BeachKingControls = { layout, installController };

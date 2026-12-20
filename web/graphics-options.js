@@ -12,11 +12,27 @@
     };
     const language = app.split('-').at(-1);
     const [title, restore, scaleLabel, nextLaunch, closeLabel, currentLabel] = labels[language];
+    const viewportEnabled = /^beach-(en|nl|fr|de)$/.test(app) &&
+        typeof window.startDavilexWidescreenForProbe === 'function';
+    const [resolutionLabel, autoLabel] = {
+        en: ['Resolution', 'Auto (native)'],
+        nl: ['Resolutie', 'Auto (schermeigen)'],
+        fr: ['Résolution', 'Auto (native)'],
+        de: ['Auflösung', 'Auto (nativ)'],
+    }[language];
     const offLabel = { en: 'Off', nl: 'Uit', fr: 'Désactivé', de: 'Aus' }[language];
     const currentSamplesLabel = { en: 'Current MSAA', nl: 'Huidige MSAA', fr: 'MSAA actuel', de: 'Aktuelles MSAA' }[language];
     const scaleKey = 'beach-king.graphics.scale';
     const samplesKey = 'beach-king.graphics.msaa';
+    const resolutionKey = 'beach-king.graphics.resolution';
     const hiddenKey = 'beach-king.graphics.hidden';
+    const resolutions = new Map([
+        ['auto', null],
+        ['640 × 480', { width: 640, height: 480 }],
+        ['1280 × 720', { width: 1280, height: 720 }],
+        ['1920 × 1080', { width: 1920, height: 1080 }],
+        ['2560 × 1440', { width: 2560, height: 1440 }],
+    ]);
     const normalize = value => Number.isInteger(4 * value) && value >= 0.25 && value <= 5 ? value : 1;
     function read(key) {
         try { return localStorage.getItem(key); } catch (_) { return null; }
@@ -24,7 +40,8 @@
     function write(key, value) {
         try { localStorage.setItem(key, value); } catch (_) { /* This session still uses the selected setting. */ }
     }
-    window.__beachKingPhysicalProbe = normalize(Number(read(scaleKey)));
+    const storedScale = normalize(Number(read(scaleKey)));
+    window.__beachKingPhysicalProbe = viewportEnabled ? 1 : storedScale;
     const storedSamples = Number(read(samplesKey));
     window.__beachKingD3dimSamples = [2, 4, 8].includes(storedSamples) ? storedSamples : 0;
 
@@ -37,6 +54,15 @@
             top: calc(60px + env(safe-area-inset-top, 0px));
             border: 1px solid #d5e0e8; border-radius: 6px; min-height: 44px; min-width: 44px;
             padding: 5px 9px; color: white; background: #172335; font: 16px system-ui, sans-serif;
+        }
+        body.touch-screen-anchored #beach-graphics-button {
+            top: calc(var(--beach-fullscreen-bar, 0px) + 72px + env(safe-area-inset-top, 0px));
+        }
+        @media (orientation: landscape) and (min-width: 540px) {
+            body.touch-screen-anchored #beach-graphics-button {
+                inset-inline-start: max(178px, calc(var(--tc-top-left-reserve, 0px) + 3px));
+                top: calc(var(--beach-fullscreen-bar, 0px) + 8px);
+            }
         }
         #beach-graphics-dialog {
             box-sizing: border-box; max-width: min(390px, calc(100vw - 24px));
@@ -65,6 +91,18 @@
     heading.textContent = title;
     const form = document.createElement('form');
     form.method = 'dialog';
+    const resolutionField = document.createElement('label');
+    resolutionField.textContent = resolutionLabel;
+    const resolution = document.createElement('select');
+    for (const [mode, size] of resolutions) {
+        const option = document.createElement('option');
+        option.value = mode;
+        option.textContent = size ? mode : autoLabel;
+        resolution.append(option);
+    }
+    const storedResolution = read(resolutionKey);
+    resolution.value = resolutions.has(storedResolution) ? storedResolution : 'auto';
+    resolutionField.append(resolution);
     const label = document.createElement('label');
     label.textContent = scaleLabel;
     const slider = document.createElement('input');
@@ -72,7 +110,7 @@
     slider.min = '0.25';
     slider.max = '5';
     slider.step = '0.25';
-    slider.value = String(window.__beachKingPhysicalProbe);
+    slider.value = String(storedScale);
     slider.autofocus = true;
     const output = document.createElement('output');
     output.setAttribute('aria-live', 'polite');
@@ -90,15 +128,62 @@
     const actual = document.createElement('p');
     const actualSamples = document.createElement('p');
     const note = document.createElement('p');
-    note.textContent = nextLaunch;
+    note.textContent = viewportEnabled ? `MSAA · ${nextLaunch}` : nextLaunch;
     const close = document.createElement('button');
     close.textContent = closeLabel;
     label.append(slider, output);
+    if (viewportEnabled) form.append(resolutionField);
     form.append(label, samplesLabel, actual, actualSamples, note, close);
     dialog.append(heading, form);
     parent.append(toggle, dialog);
 
     let hidden = read(hiddenKey) === '1';
+    let viewportSession;
+    let viewportOwner;
+    let viewportCancel;
+    let viewportTimer;
+    let viewportError;
+
+    function currentExecutor() {
+        const wine = window.wineShell?.runningApps.at(-1)?.wine;
+        return wine?.hostCtx?.getD3dimBridge?.()?.executor;
+    }
+
+    function setAppRunning(running) {
+        if (!viewportEnabled) return;
+        clearTimeout(viewportTimer);
+        if (!running) {
+            viewportCancel?.abort();
+            viewportSession = viewportOwner = viewportCancel = viewportError = undefined;
+            return;
+        }
+        function attach() {
+            const executor = currentExecutor();
+            if (!executor) {
+                viewportTimer = setTimeout(attach, 300);
+                return;
+            }
+            if (!executor._davilexPortraitViewport || viewportOwner === executor) return;
+            viewportCancel?.abort();
+            const cancel = viewportCancel = new AbortController();
+            viewportOwner = executor;
+            window.startDavilexWidescreenForProbe({
+                worldScale: slider.valueAsNumber, resolution: resolutions.get(resolution.value),
+                automatic: true, measure: false, signal: cancel.signal,
+            }).then(session => {
+                if (cancel.signal.aborted) return;
+                viewportSession = session;
+                viewportSession.setWorldScale(slider.valueAsNumber);
+                viewportSession.setResolution(resolutions.get(resolution.value));
+                session.ready.catch(error => {
+                    if (!cancel.signal.aborted) viewportError = error;
+                });
+            }).catch(error => {
+                if (!cancel.signal.aborted) viewportError = error;
+            });
+        }
+        attach();
+    }
     function renderButton() {
         toggle.textContent = hidden ? restore : '⚙';
         toggle.setAttribute('aria-label', hidden ? restore : title);
@@ -112,6 +197,11 @@
         slider.value = String(value);
         output.value = `${value}×`;
         write(scaleKey, value);
+        viewportSession?.setWorldScale(value);
+    }
+    function updateResolution() {
+        write(resolutionKey, resolution.value);
+        viewportSession?.setResolution(resolutions.get(resolution.value));
     }
     function open() {
         if (dialog.open) return;
@@ -122,8 +212,11 @@
         const logical = executor && [...executor.res.values()]
             .find(surface => surface.fbo && surface.w === 640 && surface.h === 480);
         const effective = logical?.physical || logical;
-        actual.textContent = effective ? `${currentLabel} ${effective.w} × ${effective.h}` : '';
-        const count = bridge?.multisampling?.effective;
+        const viewport = !viewportError && viewportSession?.status();
+        const scene = viewport?.displayed && viewport.last?.scene;
+        const size = scene || (effective && [effective.w, effective.h]);
+        actual.textContent = size ? `${currentLabel} ${size[0]} × ${size[1]}` : '';
+        const count = scene ? (viewport.last.samples || 0) : bridge?.multisampling?.effective;
         actualSamples.textContent = Number.isFinite(count)
             ? `${currentSamplesLabel} ${count ? `${count}×` : offLabel}` : '';
         dialog.showModal();
@@ -134,6 +227,7 @@
     toggle.addEventListener('click', () => hidden ? setHidden(false) : open());
     slider.addEventListener('input', () => updateScale(slider.valueAsNumber));
     samples.addEventListener('change', () => write(samplesKey, samples.value));
+    resolution.addEventListener('change', updateResolution);
     window.addEventListener('keydown', event => {
         if (event.code === 'F9') {
             event.preventDefault();
@@ -151,19 +245,26 @@
     }, { capture: true });
 
     let pressed = new Set();
+    const fields = viewportEnabled ? [resolution, slider, samples] : [slider, samples];
     window.BeachKingGraphics = {
+        setAppRunning,
         handleGamepad(pad) {
             const next = new Set([0, 1, 8, 12, 13, 14, 15].filter(i => pad?.buttons[i]?.pressed));
             const justPressed = i => next.has(i) && !pressed.has(i);
             const owned = dialog.open || justPressed(8);
             if (justPressed(8)) dialog.open ? dialog.close() : open();
             else if (dialog.open) {
-                if (justPressed(12)) slider.focus();
-                if (justPressed(13)) samples.focus();
+                const vertical = Number(justPressed(13)) - Number(justPressed(12));
+                if (vertical) {
+                    const index = Math.max(0, fields.indexOf(document.activeElement));
+                    fields[Math.max(0, Math.min(fields.length - 1, index + vertical))].focus();
+                }
                 const direction = Number(justPressed(15)) - Number(justPressed(14));
-                if (direction && document.activeElement === samples) {
-                    samples.selectedIndex = Math.max(0, Math.min(3, samples.selectedIndex + direction));
-                    write(samplesKey, samples.value);
+                const field = document.activeElement;
+                if (direction && (field === samples || field === resolution)) {
+                    field.selectedIndex = Math.max(0, Math.min(field.length - 1, field.selectedIndex + direction));
+                    if (field === resolution) updateResolution();
+                    else write(samplesKey, samples.value);
                 } else if (direction) updateScale(Math.max(0.25, Math.min(5, slider.valueAsNumber + direction * 0.25)));
                 if (justPressed(0) || justPressed(1)) dialog.close();
             }

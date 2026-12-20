@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 
-from runtime_stack import MEDIA_PATCH, PATCHES, RUNTIME_REV, verify_stack
+from runtime_stack import MEDIA_PATCH, PATCHES, RUNTIME_REV, VIEWPORT_PATCHES, verify_stack
 
 ROOT = Path(__file__).resolve().parents[1]
 ISO_SHA = "5c515ff9a05a9a8f32921f091516c5485ea05bc169d4b61877b4a57a1f043cda"
@@ -204,11 +204,13 @@ def stage_media(out, iso, include_cosmi):
     print(f"{len(disc_files)} installed paths share the original disc, {len(extra_files)} use the extras pack")
 
 
-def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False):
-    verify_stack(runtime, movies=movies_probe)
+def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewport_probe=False):
+    verify_stack(runtime, movies=movies_probe, viewport=viewport_probe)
     patches = {patch.name: sha(patch) for patch in PATCHES}
     if movies_probe:
         patches[MEDIA_PATCH.name] = sha(MEDIA_PATCH)
+    if viewport_probe:
+        patches.update({patch.name: sha(patch) for patch in VIEWPORT_PATCHES})
     for name in ("lib", "fonts", "icons"):
         shutil.copytree(runtime / name, out / name)
     for name in ("host.js", "sw-coi.js", "LICENSE", "manifest.webmanifest"):
@@ -218,6 +220,8 @@ def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False):
          "berrry-d3dim-texture-lod-after-graphics-probe")
         if graphics_probe else ("berrry-d3dim-texture-lod-context",)
     )
+    if viewport_probe:
+        javascript_patches += ("berrry-d3d-davilex-viewport-after-graphics-probe",)
     for name in javascript_patches:
         patch = ROOT / "tools/browser" / (name + ".patch")
         subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", patch], cwd=out, check=True)
@@ -246,6 +250,21 @@ def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False):
         markup = markup.replace('  <script src="register-game.js"></script>',
                                 '  <script src="graphics-options.js"></script>\n  <script src="register-game.js"></script>')
         shutil.copyfile(ROOT / "web/graphics-options.js", out / "graphics-options.js")
+    if viewport_probe:
+        viewport_scripts = (
+            "set-davilex-camera-aspect.js",
+            "davilex-widescreen-live-view.js",
+            "davilex-widescreen-frame-probe.js",
+        )
+        for name in viewport_scripts:
+            shutil.copyfile(ROOT / "tools/browser" / name, out / name)
+        markup = markup.replace('  <script src="graphics-options.js"></script>',
+                                ''.join(f'  <script src="{name}"></script>\n' for name in viewport_scripts)
+                                + '  <script src="graphics-options.js"></script>')
+        running_hook = "        document.body.classList.toggle('app-running', !!running);"
+        if markup.count(running_hook) != 1:
+            raise ValueError("Berrry app lifecycle hook changed")
+        markup = markup.replace(running_hook, running_hook + "\n        window.BeachKingGraphics?.setAppRunning(running);")
     if movies_probe:
         markup = markup.replace('  <script src="register-game.js"></script>',
                                 '  <script>window.BeachKingOriginalMovies = true;</script>\n'
@@ -292,7 +311,10 @@ def main():
     parser.add_argument("--cosmi", action="store_true", help="Include the verified Bikini Beach CD and English install.")
     parser.add_argument("--graphics-probe", action="store_true", help="Include optional render-scale and MSAA controls.")
     parser.add_argument("--movies-probe", action="store_true", help="Enable original disc movies through the private media runtime.")
+    parser.add_argument("--viewport-probe", action="store_true", help="Stage the widescreen and portrait presentation test.")
     args = parser.parse_args()
+    if args.viewport_probe and not (args.graphics_probe and args.movies_probe):
+        parser.error("--viewport-probe requires --graphics-probe and --movies-probe")
     destination = args.destination.resolve()
     if destination.exists():
         parser.error("choose a new destination directory")
@@ -301,8 +323,9 @@ def main():
         stage = Path(temp) / "site"
         for directory in ("media", "runtime"):
             (stage / directory).mkdir(parents=True, exist_ok=True)
-        runtime = ROOT / "work/vendor" / ("berrry-media" if args.movies_probe else "berrry")
-        stage_runtime(stage / "runtime", runtime, args.graphics_probe, args.movies_probe)
+        name = "berrry-viewport" if args.viewport_probe else "berrry-media" if args.movies_probe else "berrry"
+        runtime = ROOT / "work/vendor" / name
+        stage_runtime(stage / "runtime", runtime, args.graphics_probe, args.movies_probe, args.viewport_probe)
         stage_media(stage / "media", ROOT / "work/media/iso/Beach King Stunt Racer Davilex.iso", args.cosmi)
         for name in ("index.html", "launcher.css"):
             shutil.copyfile(ROOT / "web" / name, stage / name)
