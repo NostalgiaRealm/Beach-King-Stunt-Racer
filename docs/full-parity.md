@@ -64,6 +64,8 @@ At 14:40 CET the original PC and r10 default save roundtrip brought the count to
 
 At 14:50 CET the private HTTPS open-tab update brought the count to **29 of 1,928 (1.50%)**. The old r9 app kept its own worker, fetched new Harbour ranges, drove and wrote a real original Save after the switch. An independent exact r10 process restored those bytes. The returning profile used 101 verified cached ranges and made zero origin media requests on both r10 launches. [Reviewed update result](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-https-open-tab-upgrade.json)
 
+At 15:23 CET the matched Market pickup and scored abandon comparison brought the count to **31 of 1,928 (1.61%)**. The original English PC game and Chromium r10 collected Market Diamond 02 by the tower and palm. Both awarded **1,000 points and 1 of 7 diamonds** and removed the gem from the Market map. Original Quit Arena and Yes returned both to the mode menu. Reopening Harbour returned both to the Start grid with a fresh clock, zero score and 0 of 7 diamonds, and restored the gem in its original place. [Formal pickup and abandon cases](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-market-diamond-and-abandon.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
