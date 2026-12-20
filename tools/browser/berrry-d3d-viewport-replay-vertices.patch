@@ -1,0 +1,62 @@
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -1694,8 +1694,17 @@
+         if (r.linear) this._unsupported(rec, 'linear varyings with a vertex shader');
+         if (r.z_bias || r.slope_bias) this._unsupported(rec, 'z_bias/slope_bias with a vertex shader');
+       }
+-      const bytes = GS.drawBytes(rec, f, (id, kind) => this._get(rec, id, kind === KIND.VBUF ? 'vbuf' : 'ibuf', [kind]).bytes, (m) => this._fail(rec, m));
+-      const prim = GS.assemble(rec, f, (m) => this._fail(rec, m), undefined, bytes.indices);
++      const wide = this._davilexWideRaster;
++      const side = wide?.surface ? wide : null;
++      const direct = f.index_size === 0 && f.prim !== CONST.PRIM_LINESTRIP && f.prim !== CONST.PRIM_TRIANGLESTRIP;
++      const replay = this._davilexDrawReplay;
++      if (replay && replay.record !== rec) replay.bytes = null;
++      const reuseVertices = direct && side && replay?.record === rec && replay.bytes && replay.buffer === this.vbo;
++      const bytes = reuseVertices ? replay.bytes :
++        GS.drawBytes(rec, f, (id, kind) => this._get(rec, id, kind === KIND.VBUF ? 'vbuf' : 'ibuf', [kind]).bytes,
++          (m) => this._fail(rec, m));
++      const prim = reuseVertices ? replay.primitive :
++        GS.assemble(rec, f, (m) => this._fail(rec, m), undefined, bytes.indices);
+       let cubeMask = 0;
+       for (const n of shader.samplers) if (this.binds[n].texture.kind === KIND.CUBE) cubeMask |= 1 << n;
+       const logic = logicMode(r.logic_op);
+@@ -1709,8 +1718,6 @@
+       const linearCoverage = !!r.linear && prim.kind === 3;
+       const { program } = this._program(rec, shader, layout, r, { cubeMask, logic: logic.out, vs: vsh, triangles: prim.kind === 3 });
+       const occ = this.occlusion;
+-      const wide = this._davilexWideRaster;
+-      const side = wide?.surface ? wide : null;
+       const rasterTarget = side?.surface || rt.physical || rt;
+       const scale = rasterTarget.scale || 1;
+       if (side && (occ || logic.out === 'dst' || r.stencil_enable || vsh))
+@@ -1879,7 +1886,7 @@
+       if (count) uniforms(count);
+
+       if (!this.vbo) this.vbo = b.createBuffer();
+-      b.updateBuffer(this.vbo, gl.ARRAY_BUFFER, bytes.vertices, gl.STREAM_DRAW);
++      if (!reuseVertices) b.updateBuffer(this.vbo, gl.ARRAY_BUFFER, bytes.vertices, gl.STREAM_DRAW);
+       const mode = prim.kind === 3 ? gl.TRIANGLES : prim.kind === 2 ? gl.LINES : gl.POINTS;
+       const attributes = this._attributes(rec, vsh, layout);
+       const cmd = { program, vertexBuffer: this.vbo, stride: f.stride, attributes, mode, count: prim.idx.length };
+@@ -1899,10 +1906,19 @@
+       if (!snap && !occ && !linearCoverage) {
+         // Non-indexed lists draw the vertices as given; everything else
+         // (indexed draws, strips) draws the assembled index list.
+-        const direct = f.index_size === 0 && f.prim !== CONST.PRIM_LINESTRIP && f.prim !== CONST.PRIM_TRIANGLESTRIP;
+         if (!direct) indices(prim.idx);
+         b.draw(cmd);
+-        if (!side && !logic.noop) this._markTargetWrite(rt);
++        if (reuseVertices) this._stats.wideGeometryReuses = (this._stats.wideGeometryReuses || 0) + 1;
++        if (!side) {
++          if (direct && replay?.record === rec) {
++            // Only the synchronous widescreen replay of this same direct draw
++            // can reuse these uploaded vertices. Split and indexed draws do not share them.
++            replay.bytes = bytes;
++            replay.primitive = prim;
++            replay.buffer = this.vbo;
++          }
++          if (!logic.noop) this._markTargetWrite(rt);
++        }
+         return;
+       }
+       // Destination-reading logic ops and occlusion counting draw runs of

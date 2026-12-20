@@ -565,6 +565,7 @@
                 };
             }
 
+            const replayGeometry = { record: null, bytes: null, primitive: null, buffer: null };
             ex.execute = function(record) {
                 const present = record.name === 'PRESENT';
                 const eligible = present && supported(record);
@@ -593,23 +594,38 @@
                     const reciprocalWidth = 2 * Math.round(logicalHeight * size.width / size.height / 2);
                     ex._davilexWideRaster = { x: (logicalWidth - reciprocalWidth) / 2, width: reciprocalWidth };
                 }
+                const replayCandidate = current.active && !current.error && isDraw(record) && ex.target?.rt === current.target;
+                if (replayCandidate) {
+                    replayGeometry.record = record;
+                    ex._davilexDrawReplay = replayGeometry;
+                }
                 let value;
                 try {
-                    value = ordinary.call(this, record);
-                } catch (error) {
-                    finish(null, error);
-                    throw error;
-                } finally {
-                    ex._davilexWideRaster = null;
-                    ex._davilexWidePresentation = null;
-                }
-                if (!present) {
                     try {
-                        observe(record);
+                        value = ordinary.call(this, record);
                     } catch (error) {
-                        current.error ||= error.message;
+                        finish(null, error);
+                        throw error;
+                    } finally {
+                        ex._davilexWideRaster = null;
+                        ex._davilexWidePresentation = null;
                     }
-                    return value;
+                    if (!present) {
+                        try {
+                            observe(record);
+                        } catch (error) {
+                            current.error ||= error.message;
+                        }
+                        return value;
+                    }
+                } finally {
+                    if (replayCandidate) {
+                        ex._davilexDrawReplay = null;
+                        replayGeometry.record = null;
+                        replayGeometry.bytes = null;
+                        replayGeometry.primitive = null;
+                        replayGeometry.buffer = null;
+                    }
                 }
                 setAspect(4 / 3);
                 if (stopping) {

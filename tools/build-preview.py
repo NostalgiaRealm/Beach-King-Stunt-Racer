@@ -272,6 +272,8 @@ def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewpo
         javascript_patches += ("berrry-d3d-d16-retry-after-graphics-probe",
                                "berrry-d3d-depth-texture-after-graphics-probe")
     javascript_patches += ("berrry-beach-exit",)
+    if viewport_probe:
+        javascript_patches += ("berrry-d3d-viewport-replay-vertices",)
     for name in javascript_patches:
         patch = ROOT / "tools/browser" / (name + ".patch")
         subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", patch], cwd=out, check=True)
