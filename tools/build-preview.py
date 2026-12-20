@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 
+from release_iso import admitted_entries, project_iso
 from runtime_stack import MEDIA_PATCH, PATCHES, RUNTIME_REV, VIEWPORT_PATCHES, verify_stack
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,7 +76,7 @@ def iso_hashes(image, records):
     return result
 
 
-def shared_iso(store, baseline, newer, match_by_digest, newer_files, size):
+def shared_iso(store, baseline, newer, match_by_digest, newer_files, size, expected_hash=COSMI_ISO_SHA):
     segments = []
 
     def append(source, offset, length):
@@ -109,8 +110,8 @@ def shared_iso(store, baseline, newer, match_by_digest, newer_files, size):
         source = baseline if name == "disc" else Path(store.name)
         for data in chunks(source, offset, length):
             unpacked.update(data)
-    if unpacked.hexdigest() != COSMI_ISO_SHA:
-        raise ValueError("Reconstructed Cosmi media differs from the original disc")
+    if unpacked.hexdigest() != expected_hash:
+        raise ValueError("Reconstructed Cosmi media differs from its verified input")
     return segments
 
 
@@ -134,7 +135,23 @@ def store_installed(store, game, installed, disc_files, stored_files):
     return linked, extras
 
 
-def stage_cosmi(store, index, davilex_iso, disc_paths, stored_files):
+def release_disc(original, filtered, source_files, edition, installed):
+    kept, omitted = admitted_entries(source_files.values(), edition)
+    removed_hashes = {source_files[path]["sha256"] for path in omitted}
+    for path, file in installed.items():
+        if file["sha256"] in removed_hashes:
+            raise ValueError(f"{edition} installation includes an excluded installer file: {path}")
+    proof = project_iso(original, filtered, source_files.values(), edition)
+    actual = iso_hashes(filtered, iso_entries(filtered))
+    if kept != actual:
+        raise ValueError(f"{edition} filtered disc changed an admitted file or extent")
+    digest = sha(filtered)
+    proof.update({"originalSha256": ISO_SHA if edition == "davilex" else COSMI_ISO_SHA, "sha256": digest})
+    print(f"{edition}: kept {len(kept)} exact file extents and omitted {len(omitted)} installer files")
+    return actual, proof
+
+
+def stage_cosmi(store, index, davilex_iso, disc_paths, stored_files, release_media=False):
     iso = ROOT / "work/media/regional/bikini-beach/Bikini Beach.iso"
     prefix = ROOT / "work/reference/bikini-beach/wine/home/prefix"
     title = "Bikini Beach Stunt Racer"
@@ -148,21 +165,37 @@ def stage_cosmi(store, index, davilex_iso, disc_paths, stored_files):
     excluded = VARIABLE | {"bikini beach stunt racer.log"}
     files = {key: file for key, file in files.items() if key not in excluded}
     cosmi_files = iso_hashes(iso, iso_entries(iso))
+    iso_name = iso.name
+    expected_hash = COSMI_ISO_SHA
+    proof = None
+    if release_media:
+        iso_name = "Bikini Beach release media.iso"
+        # The Cosmi image is published as shared ranges and local extras.
+        iso_candidate = Path(store.name).parent.parent / iso_name
+        cosmi_files, proof = release_disc(iso, iso_candidate, cosmi_files, "cosmi", files)
+        iso = iso_candidate
+        expected_hash = proof["sha256"]
     iso_by_digest = {}
     for entry in iso_entries(davilex_iso):
         original = disc_paths.get(entry["path"].replace("\\", "/").casefold())
-        if original and original["bytes"] == entry["length"]:
+        if original and original.get("bytes", original.get("length")) == entry["length"]:
             iso_by_digest[original["sha256"]] = entry
-    segments = shared_iso(store, davilex_iso, iso, iso_by_digest, cosmi_files, iso.stat().st_size)
+    size = iso.stat().st_size
+    segments = shared_iso(store, davilex_iso, iso, iso_by_digest, cosmi_files, size, expected_hash)
     shared_bytes = sum(length for source, _, length in segments if source == "disc")
+    print(f"Cosmi media reconstructed byte-for-byte, sharing {shared_bytes:,} bytes with Davilex")
     linked, extras = store_installed(store, game, files, cosmi_files, stored_files)
-    print(f"Cosmi disc reconstructed byte-for-byte, sharing {shared_bytes:,} bytes with Davilex")
-    return {"disc": {"name": iso.name, "bytes": iso.stat().st_size, "sha256": COSMI_ISO_SHA, "segments": segments},
+    if release_media:
+        iso.unlink()
+    disc = {"name": iso_name, "bytes": size, "sha256": expected_hash, "segments": segments}
+    if proof:
+        disc["releaseMedia"] = proof
+    return {"disc": disc,
             "discFiles": linked, "extraFiles": extras,
             "languages": {"en": {"ini": list(ini), "registry": davilex_registry(prefix / "system.reg", title)}}}
 
 
-def stage_media(out, iso, include_cosmi):
+def stage_media(out, iso, include_cosmi, release_media=False):
     index = runpy.run_path(str(ROOT / "tools/index-media.py"))["index_media"]
     disc_index = json.loads((ROOT / "original-game-decompiled/media-index.json").read_text())["disc"]
     disc_paths = {file["path"].casefold(): file for file in disc_index}
@@ -185,19 +218,29 @@ def stage_media(out, iso, include_cosmi):
 
     if sha(iso) != ISO_SHA:
         raise ValueError("unexpected Davilex disc hash")
-    disc_name = f"davilex-{ISO_SHA}.iso"
-    subprocess.run(["cp", "--reflink=auto", "--", str(iso), str(out / disc_name)], check=True)
     game, common = original
+    disc_name = f"davilex-{ISO_SHA}.iso"
+    proof = None
+    if release_media:
+        derived = out / "davilex-release.iso"
+        disc_paths, proof = release_disc(iso, derived, iso_hashes(iso, iso_entries(iso)), "davilex", common)
+        disc_name = f"davilex-release-{proof['sha256']}.iso"
+        derived.rename(out / disc_name)
+        iso = out / disc_name
+    else:
+        subprocess.run(["cp", "--reflink=auto", "--", str(iso), str(out / disc_name)], check=True)
     packed = {}
     extras = out / "extras.game"
     with extras.open("wb") as store:
         disc_files, extra_files = store_installed(store, game, common, disc_paths, packed)
-        cosmi = stage_cosmi(store, index, iso, disc_paths, packed) if include_cosmi else None
+        cosmi = stage_cosmi(store, index, iso, disc_paths, packed, release_media) if include_cosmi else None
     extra_name = f"extras-{sha(extras)}.game"
     extras.rename(out / extra_name)
     catalog = {"disc": {"file": disc_name, "bytes": iso.stat().st_size},
                "extras": {"file": extra_name, "bytes": (out / extra_name).stat().st_size},
                "discFiles": disc_files, "extraFiles": extra_files, "languages": languages}
+    if proof:
+        catalog["disc"]["releaseMedia"] = proof
     if cosmi:
         catalog["cosmi"] = cosmi
     (out / "catalog.json").write_text(json.dumps(catalog, separators=(",", ":")) + "\n")
@@ -205,9 +248,10 @@ def stage_media(out, iso, include_cosmi):
 
 
 def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewport_probe=False):
-    verify_stack(runtime, movies=movies_probe, viewport=viewport_probe)
+    media_patch = movies_probe or viewport_probe
+    verify_stack(runtime, movies=media_patch, viewport=viewport_probe)
     patches = {patch.name: sha(patch) for patch in PATCHES}
-    if movies_probe:
+    if media_patch:
         patches[MEDIA_PATCH.name] = sha(MEDIA_PATCH)
     if viewport_probe:
         patches.update({patch.name: sha(patch) for patch in VIEWPORT_PATCHES})
@@ -312,9 +356,12 @@ def main():
     parser.add_argument("--graphics-probe", action="store_true", help="Include optional render-scale and MSAA controls.")
     parser.add_argument("--movies-probe", action="store_true", help="Enable original disc movies through the private media runtime.")
     parser.add_argument("--viewport-probe", action="store_true", help="Stage the widescreen and portrait presentation test.")
+    parser.add_argument("--release-media", action="store_true", help="Stage verified game media without the original installer prerequisites.")
     args = parser.parse_args()
-    if args.viewport_probe and not (args.graphics_probe and args.movies_probe):
-        parser.error("--viewport-probe requires --graphics-probe and --movies-probe")
+    if args.release_media and args.movies_probe:
+        parser.error("--release-media excludes the Microsoft installer required by --movies-probe")
+    if args.viewport_probe and not (args.graphics_probe and (args.movies_probe or args.release_media)):
+        parser.error("--viewport-probe requires --graphics-probe and either --movies-probe or --release-media")
     destination = args.destination.resolve()
     if destination.exists():
         parser.error("choose a new destination directory")
@@ -326,7 +373,7 @@ def main():
         name = "berrry-viewport" if args.viewport_probe else "berrry-media" if args.movies_probe else "berrry"
         runtime = ROOT / "work/vendor" / name
         stage_runtime(stage / "runtime", runtime, args.graphics_probe, args.movies_probe, args.viewport_probe)
-        stage_media(stage / "media", ROOT / "work/media/iso/Beach King Stunt Racer Davilex.iso", args.cosmi)
+        stage_media(stage / "media", ROOT / "work/media/iso/Beach King Stunt Racer Davilex.iso", args.cosmi, args.release_media)
         for name in ("index.html", "launcher.css"):
             shutil.copyfile(ROOT / "web" / name, stage / name)
         if args.cosmi:
