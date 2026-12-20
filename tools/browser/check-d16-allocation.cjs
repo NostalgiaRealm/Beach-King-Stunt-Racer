@@ -12,14 +12,24 @@ const { CONST } = require(path.join(library, 'gpu-stream.js'));
 function allocate({ errors, version = 2, valid = true, stencil = false, lost = false }) {
     const buffer = {};
     const calls = [];
+    const operations = [];
     let deleted = 0;
     const pending = errors.slice();
     const gl = {
         createRenderbuffer: () => buffer,
         bindRenderbuffer: () => {},
-        renderbufferStorage: (...args) => calls.push(args),
-        getParameter: () => valid ? buffer : null,
-        isRenderbuffer: () => valid,
+        renderbufferStorage(...args) {
+            operations.push('storage');
+            calls.push(args);
+        },
+        getParameter() {
+            operations.push('binding');
+            return valid ? buffer : null;
+        },
+        isRenderbuffer() {
+            operations.push('renderbuffer');
+            return valid;
+        },
         isContextLost: () => lost,
         deleteRenderbuffer: value => {
             assert.equal(value, buffer);
@@ -61,7 +71,7 @@ function allocate({ errors, version = 2, valid = true, stencil = false, lost = f
     } catch (error) {
         failure = error.message;
     }
-    return { calls, deleted, retries: executor._stats.d16AllocationRetries || 0,
+    return { calls, operations, deleted, retries: executor._stats.d16AllocationRetries || 0,
         fallback: executor._stats.d24AllocationFallbacks || 0,
         depth: executor.res.get(2), failure };
 }
@@ -70,6 +80,7 @@ const pass = allocate({ errors: [0] });
 assert.equal(pass.depth.bits, 16);
 assert.equal(pass.calls.length, 1);
 assert.equal(pass.retries, 0);
+assert.deepEqual(pass.operations, ['binding', 'renderbuffer', 'storage']);
 
 const recovered = allocate({ errors: [0x502, 0] });
 const d16 = [0x8d41, 0x81a5, 640, 480];
@@ -79,15 +90,15 @@ assert.equal(recovered.retries, 1);
 assert.equal(recovered.deleted, 0);
 
 const testFailures = [
-    { errors: [0x502], valid: false },
-    { errors: [0x505] },
-    { errors: [0x502], version: 1 },
-    { errors: [0x502], stencil: true },
-    { errors: [0x502], lost: true },
+    [{ errors: [0x502], valid: false }, 0],
+    [{ errors: [0x505] }, 1],
+    [{ errors: [0x502], version: 1 }, 1],
+    [{ errors: [0x502], stencil: true }, 1],
+    [{ errors: [0x502], lost: true }, 1],
 ];
-for (const options of testFailures) {
+for (const [options, storageCalls] of testFailures) {
     const result = allocate(options);
-    assert.equal(result.calls.length, 1);
+    assert.equal(result.calls.length, storageCalls);
     assert.equal(result.deleted, 1);
     assert.match(result.failure, /allocation failed/);
 }

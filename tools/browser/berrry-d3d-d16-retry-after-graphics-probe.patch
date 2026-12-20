@@ -11,16 +11,20 @@ diff --git a/lib/gpu-stream-webgl.js b/lib/gpu-stream-webgl.js
          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE ||
              gl.getParameter(gl.SAMPLES) !== samples) throw new Error('framebuffer sample count');
          // The next clear replaces both attachments. Test the same-size resolve
-@@ -619,6 +620,33 @@
+@@ -619,6 +620,37 @@
        if (rt.physical) rt.physical.dirty = true;
      }
 
 +    _allocateDepthStorage(rb, format, width, height) {
 +      const gl = this.gl;
++      const webgl2D16 = format === gl.DEPTH_COMPONENT16 && this.backend.version === 2;
++      if (webgl2D16 && !gl.isContextLost() &&
++          (gl.getParameter(gl.RENDERBUFFER_BINDING) !== rb || !gl.isRenderbuffer(rb))) {
++        return { format, error: gl.INVALID_OPERATION };
++      }
 +      gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
 +      let error = this._glError();
-+      if (format !== gl.DEPTH_COMPONENT16 || this.backend.version !== 2 ||
-+          error !== gl.INVALID_OPERATION || gl.isContextLost() ||
++      if (!webgl2D16 || error !== gl.INVALID_OPERATION || gl.isContextLost() ||
 +          gl.getParameter(gl.RENDERBUFFER_BINDING) !== rb || !gl.isRenderbuffer(rb)) return { format, error };
 +
 +      // Retry the exact D16 request while the original renderbuffer is bound.
@@ -45,7 +49,7 @@ diff --git a/lib/gpu-stream-webgl.js b/lib/gpu-stream-webgl.js
      _create(rec) {
        const f = rec.fields, gl = this.gl, b = this.backend;
        this._define(rec, f.id, f.kind);
-@@ -662,11 +690,13 @@
+@@ -662,11 +694,13 @@
          const stale = this._staleErrors(rec);
          const internal = !stencil ? gl.DEPTH_COMPONENT16 : this.backend.version === 2 ? gl.DEPTH24_STENCIL8 : gl.DEPTH_STENCIL;
          const scale = this._targetScale(w, h);
