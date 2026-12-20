@@ -1,6 +1,8 @@
 # Beach King Stunt Racer compatibility port
 
-**The [A2 Racer 4 bulk build](docs/translation.md#browser-gameplay) runs the original Davilex game as compiled WebAssembly.** Chromium, Firefox and WebKitGTK reached English Harbour through the original movies and menus. All three drove, jumped, paused and resumed with game audio. Chromium banked 600 points from a Left Ski with Perfect Landing. Release testing is open, including the first arena clear, saves, other editions, graphics settings, mobile, desktop and the 8× CPU benchmark.
+**The [A2 Racer 4 bulk build](docs/translation.md#browser-gameplay) runs both original PC executables as compiled WebAssembly.** Davilex Games developed the game. The European release offers English, Dutch, German and French. The US English edition was published by Cosmi as *Bikini Beach Stunt Racer* and uses its [own program and save profile](docs/translation.md#cosmi-english-and-the-five-choice-player).
+
+**Testing is in progress.** Chromium reached Harbour with controls and sound in all five choices. Firefox and WebKitGTK also drove the European English version. The [compiled browser checks](docs/functional-parity.md#compiled-browser-checks) include a scored Left Ski, full-width Pause, display settings and a clean-profile Save, Exit, reopen and Load. The first earned clear and its restored progress, failure and retry, Android, offline players, the quiet 8× performance measurement and release verification remain open.
 
 The following results refer to the earlier compatibility previews.
 
@@ -10,6 +12,7 @@ The project runs the original Win32 program and its game data. The first referen
 
 - [PC media and executable index](original-game-decompiled/LLM_GUIDE.md)
 - [Build-time translation, startup checks and compiler coverage](docs/translation.md)
+- [Pinned compiler inputs](docs/a2-compiler.md) and [offline player builds](desktop/README.md)
 - [Original gameplay and hidden-content checklist](docs/pc-play-checklist.md)
 - [Earned campaign checkpoints](docs/earned-progression.md) and [Harbour diamond route](docs/harbour-route.md)
 - [Cosmi English reference](docs/bikini-beach-reference.md) and [Novy Disk Russian reference](docs/novy-disk-reference.md)

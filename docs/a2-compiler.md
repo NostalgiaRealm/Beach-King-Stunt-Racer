@@ -2,7 +2,7 @@
 
 The Davilex and Cosmi builds use five Python modules from A2 Racer 4 revision `54abd211306a87c1f1a49c9bcc632fa8cef68e65`. The bootstrap verifies each module against the SHA-256 values recorded in the verified build's `link.json` before the build imports any of them. A fresh checkout obtains the five individual source files from the exact upstream revision. An existing sibling A2 Git checkout is also accepted when it contains that commit. [Official upstream project](https://github.com/NostalgiaRealm/A2-Racer-4) · [Bootstrap and expected hashes](../tools/translation/bootstrap_a2.py)
 
-The local cached public branches were behind the pin at verification time. Until the exact revision is published, a fresh checkout needs an authorized compiler-only archive or a Git checkout that already holds the commit. The bootstrap fails if the revision is unavailable or any file hash differs.
+On December 21 the GitHub commit lookup returned HTTP 422 for the pin. The local A2 checkout held the commit. Until that revision is available upstream, compiling the original x86 executables again needs the verified compiler-only archive or a checkout that already holds the commit. The bootstrap fails if the revision is unavailable or any file hash differs. Keep the two compiled modules and trimmed link metadata with the versioned release inputs so that building the browser and personal desktop players from those inputs is independent of the historical x86 toolchain.
 
 To check official availability, an existing Git checkout or a compiler-only archive before building:
 
