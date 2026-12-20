@@ -1,5 +1,7 @@
 # Berrry AOT review for Harbour
 
+This is the historical private Berrry experiment. The release plan uses [build-time translation of the original PC program](translation.md). Treat the original-gameplay timings and render observations in this report as reference evidence.
+
 Pinned Berrry revision `e03d9bee1cc24d4f66e1a823eb49d02607732f2d` has the pieces for a private Harbour AOT experiment. Both r2 browser Wasm artifacts export histogram and per-µop controls, layout and liveness queries, and `set_uop_jit`. The shipped 07k mode 1 calls the ordinary interpreter. Berrry’s Node preload uses `worker_threads`, `process.cpuUsage()` and `fs`. The browser needs a small adapter around the existing Wasm exports. Evidence here covers the pinned source and actual r2 export tables. [Capture preload](../work/vendor/berrry/tools/uop-prog-dump-preload.cjs) · [07j hooks](../work/vendor/berrry/src/07j-uop-jit.wat) · [07k stub](../work/vendor/berrry/src/07k-uop-jit-gen.wat)
 
 ## Capture scope
