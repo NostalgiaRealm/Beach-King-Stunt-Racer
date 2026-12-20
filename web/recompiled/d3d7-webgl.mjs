@@ -200,9 +200,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     const video = program(gl, VIDEO_VERTEX, VIDEO_FRAGMENT);
     const target = createSceneTarget(gl);
     let sceneOpen = false, drawingNative = false;
-    const vertices = gl.createBuffer(), indices = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    const geometry = new Map();
     const textures = new Map();
     const primitiveTypes = [null, gl.POINTS, gl.LINES, gl.LINE_STRIP, gl.TRIANGLES, gl.TRIANGLE_STRIP, gl.TRIANGLE_FAN];
     const tests = [null, gl.NEVER, gl.LESS, gl.EQUAL, gl.LEQUAL, gl.GREATER, gl.NOTEQUAL, gl.GEQUAL, gl.ALWAYS];
@@ -210,7 +208,8 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         gl.ONE_MINUS_SRC_ALPHA, gl.DST_ALPHA, gl.ONE_MINUS_DST_ALPHA, gl.DST_COLOR, gl.ONE_MINUS_DST_COLOR, gl.SRC_ALPHA_SATURATE];
     const wrap = [null, gl.REPEAT, gl.MIRRORED_REPEAT, gl.CLAMP_TO_EDGE];
     const stats = { frames: 0, scenes: 0, draws: 0, movieFrames: 0, uploads: 0, width: 0, height: 0, samples: 0,
-        arenaFrames: 0, arena: false, lastDraws: 0, hud: false, menu: false, paused: false, car: null };
+        arenaFrames: 0, arena: false, lastDraws: 0, hud: false, menu: false, paused: false, car: null,
+        vertexUploads: 0, indexUploads: 0, buffers: 0 };
     const white = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, white);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
@@ -220,7 +219,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     // D3D7 copies each transform on SetTransform. Reference identity is valid
     // until the device receives a replacement, including a camera restore.
     let activeView, activeProjection, activeWorld, activeTexMatrix;
-    let colorOp = -1, alphaOp = -1, alphaTest = -1, alphaRef = -1, arrayFormat = 0;
+    let colorOp = -1, alphaOp = -1, alphaTest = -1, alphaRef = -1;
     let factor, lighting = -1, coords = -1, fog = false, aspect;
     let culling, blending, depthFunction, depthWrite;
     const lightData = new Float32Array(8 * 24);
@@ -362,7 +361,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         menu = hud = loading = false;
         return 0;
     }
-    function drawIndexed({ device, primitive, vertices: data, stride, fvf, indices: order, indexCount }) {
+    function drawIndexed({ device, primitive, vertices: data, stride, fvf, indices: order, indexCount, vertexBuffer, indexStamp }) {
         if ((fvf & 14) !== 2) throw new Error('Unexpected original vertex format ' + fvf.toString(16));
         const { renderStates: rs, stages: [stage], transforms } = device;
         const { u } = scene;
@@ -399,7 +398,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
                 // Cover the viewport without distorting the source picture. Keep the
                 // character's head in view at the top and left of the original sheet.
                 const x = Math.max(1, 1 / ratio), y = Math.max(1, ratio);
-                gl.uniform4f(u.framing, x, y, (x - 1) * 0.48, 1 - y);
+                gl.uniform4f(u.framing, x, y, (x - 1) * 0.62, 1 - y);
             } else gl.uniform4f(u.framing, Math.min(1, 1 / aspect), Math.min(1, aspect), 0, 0);
         }
         const uvMatrix = stage.get(24) ? transforms.get(16) : null;
@@ -485,11 +484,31 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
                 texture.sampler = sampler;
             }
         }
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STREAM_DRAW);
-        if (arrayFormat !== fvf) {
+        // A D3D7 buffer can be drawn repeatedly between writable locks. Use
+        // the lifetime of the COM object, since its address can be recycled.
+        let entry = geometry.get(vertexBuffer);
+        if (!entry) {
+            entry = { vao: gl.createVertexArray(), vertices: gl.createBuffer(), indices: gl.createBuffer() };
+            geometry.set(vertexBuffer, entry);
+            stats.buffers = geometry.size;
+            gl.bindVertexArray(entry.vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, entry.vertices);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, entry.indices);
             setArrays(fvf, stride);
-            arrayFormat = fvf;
+        } else gl.bindVertexArray(entry.vao);
+        if (vertexBuffer.revision === undefined || entry.revision !== vertexBuffer.revision ||
+            entry.offset !== data.byteOffset || entry.length !== data.byteLength) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, entry.vertices);
+            gl.bufferData(gl.ARRAY_BUFFER, data, entry.length ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+            entry.revision = vertexBuffer.revision;
+            entry.offset = data.byteOffset;
+            entry.length = data.byteLength;
+            stats.vertexUploads++;
+        }
+        if (!indexStamp || indexStamp !== entry.indicesVersion) {
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
+            entry.indicesVersion = indexStamp;
+            stats.indexUploads++;
         }
         gl.drawElements(primitiveTypes[primitive], indexCount, gl.UNSIGNED_SHORT, 0);
         frameDraws++;
@@ -526,5 +545,22 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
             gl.vertexAttrib2f(3, 0, 0);
         }
     }
-    return { gl, stats, onTexture, drawIndexed, present, clear, configure: target.configure, dispose: target.dispose };
+    function onBufferRelease(storage) {
+        const entry = geometry.get(storage);
+        if (!entry) return;
+        gl.deleteVertexArray(entry.vao);
+        gl.deleteBuffer(entry.vertices);
+        gl.deleteBuffer(entry.indices);
+        geometry.delete(storage);
+        stats.buffers = geometry.size;
+    }
+    function dispose() {
+        for (const storage of geometry.keys()) onBufferRelease(storage);
+        for (const handle of textures.keys()) onTexture(handle, null);
+        gl.deleteTexture(white);
+        gl.deleteProgram(scene.handle);
+        gl.deleteProgram(video.handle);
+        target.dispose();
+    }
+    return { gl, stats, onTexture, onBufferRelease, drawIndexed, present, clear, configure: target.configure, dispose };
 }

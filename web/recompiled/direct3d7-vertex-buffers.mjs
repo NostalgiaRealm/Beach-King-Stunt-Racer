@@ -29,12 +29,14 @@ export class Direct3D7VertexBuffers {
     #pool = 0;
     #vtable = 0;
     #thunks;
+    #onRelease;
     #buffers = new Map();
     #disposed = false;
 
-    constructor(machine, { heap }) {
+    constructor(machine, { heap, onRelease }) {
         this.#machine = machine;
         this.#heap = heap;
+        this.#onRelease = onRelease;
         const methods = [
             ['QueryInterface', 3, this.#queryInterface],
             ['AddRef', 1, this.#addRef],
@@ -81,7 +83,7 @@ export class Direct3D7VertexBuffers {
         const receiver = this.#heap.alloc(this.#pool, HEAP_ZERO_MEMORY, allocationBytes);
         if (!receiver) return E_OUTOFMEMORY;
 
-        const storage = Object.freeze({ address: receiver + OBJECT_BYTES, byteLength, fvf, stride });
+        const storage = Object.seal({ address: receiver + OBJECT_BYTES, byteLength, fvf, stride, revision: 0 });
         this.#buffers.set(receiver, { storage, vertexCount, caps, refs: 1, locked: false });
         view.setUint32(receiver, this.#vtable, true);
         view.setUint32(output, receiver, true);
@@ -97,7 +99,10 @@ export class Direct3D7VertexBuffers {
         if (this.#disposed) return;
         this.#disposed = true;
         const view = this.#machine.view;
-        for (const receiver of this.#buffers.keys()) view.setUint32(receiver, 0, true);
+        for (const [receiver, buffer] of this.#buffers) {
+            this.#onRelease?.(buffer.storage);
+            view.setUint32(receiver, 0, true);
+        }
         this.#buffers.clear();
         if (this.#pool) this.#heap.destroy(this.#pool);
     }
@@ -142,6 +147,7 @@ export class Direct3D7VertexBuffers {
         if (!buffer) return 0;
         if (--buffer.refs) return buffer.refs;
         this.#buffers.delete(receiver);
+        this.#onRelease?.(buffer.storage);
         this.#machine.view.setUint32(receiver, 0, true);
         this.#heap.free(this.#pool, 0, receiver);
         return 0;
@@ -160,6 +166,7 @@ export class Direct3D7VertexBuffers {
         // NetImmerse fully rewrites 0x2021 locks. A 0x21 lock updates the same backing bytes in place.
         if (flags & LOCK_DISCARD) new Uint8Array(view.buffer, view.byteOffset + address, byteLength).fill(0);
         buffer.locked = true;
+        if (!(flags & LOCK_READONLY)) buffer.storage.revision++;
         view.setUint32(output, address, true);
         if (byteSize) view.setUint32(byteSize, byteLength, true);
         return S_OK;

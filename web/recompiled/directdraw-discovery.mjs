@@ -50,7 +50,7 @@ export class DirectDrawDiscovery {
     #devices = new Map();
     #exclusive;
 
-    constructor(machine, { scratchBase, findWindow, heap, present, clear, drawIndexed, onTexture, displayModes = DEFAULT_MODES }) {
+    constructor(machine, { scratchBase, findWindow, heap, present, clear, drawIndexed, onTexture, onBufferRelease, displayModes = DEFAULT_MODES }) {
         const { STACK_LOW, STACK_TOP } = machine.layout;
         this.#machine = machine;
         this.#view = machine.view;
@@ -85,7 +85,7 @@ export class DirectDrawDiscovery {
 
         if (findWindow) {
             this.#surfaces = new DirectDrawSurfaces(machine, { scratchBase: scratchBase + WORKSPACE_BYTES, findWindow, heap, present, onTexture });
-            if (heap) this.#vertexBuffers = new Direct3D7VertexBuffers(machine, { heap });
+            if (heap) this.#vertexBuffers = new Direct3D7VertexBuffers(machine, { heap, onRelease: onBufferRelease });
             this.#renderer = new Direct3D7Host(() => machine.view, drawIndexed, {
                 clear, findVertexBuffer: receiver => this.#vertexBuffers?.findVertexBuffer(receiver),
             });

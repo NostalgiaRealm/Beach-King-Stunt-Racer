@@ -55,6 +55,7 @@ export class Direct3D7Host {
     #devices = new Map();
     #vertexBuffers = new Map();
     #findVertexBuffer;
+    #indexSnapshots = new WeakMap();
 
     constructor(memory, drawIndexed, { clear, findVertexBuffer } = {}) {
         this.#memory = memory;
@@ -277,18 +278,35 @@ export class Direct3D7Host {
         if (indexAddress === 0 || indexAddress + indexBytes > buffer.byteLength ||
             (start + vertexCount) * stride > byteLength) return E_INVALIDARG;
         const indices = new DataView(buffer, indexAddress, indexBytes);
-        for (let index = 0; index < indexBytes; index += 2) {
-            if (indices.getUint16(index, true) >= vertexCount) return E_INVALIDARG;
+        // D3D7 supplies a raw index pointer which the application can rewrite
+        // without warning. Reuse an upload only if the bytes still agree.
+        let snapshot = this.#indexSnapshots.get(vertexBuffer);
+        if (!snapshot || snapshot.vertexCount !== vertexCount || !identicalIndices(indices, snapshot.bytes)) {
+            for (let index = 0; index < indexBytes; index += 2) {
+                if (indices.getUint16(index, true) >= vertexCount) return E_INVALIDARG;
+            }
+            snapshot = { vertexCount, bytes: new DataView(buffer.slice(indexAddress, indexAddress + indexBytes)) };
+            this.#indexSnapshots.set(vertexBuffer, snapshot);
         }
         const vertices = new DataView(buffer, address + start * stride, vertexCount * stride);
 
         // The backend consumes these views synchronously. Deferred queues take a copy.
         if (!this.#drawIndexed) return E_NOTIMPL;
         return this.#drawIndexed({ device, primitive, vertices, vertexCount, stride, fvf, indices, indexCount,
-            flags, provenance }) ?? S_OK;
+            flags, provenance, vertexBuffer, indexStamp: snapshot }) ?? S_OK;
     }
 
     #stack(esp, words) {
         return new DataView(this.#memory().buffer, esp >>> 0, words * 4);
     }
+}
+
+function identicalIndices(a, b) {
+    if (a.byteLength !== b.byteLength) return false;
+    const end = a.byteLength;
+    let offset = 0;
+    for (; offset + 4 <= end; offset += 4) {
+        if (a.getUint32(offset, true) !== b.getUint32(offset, true)) return false;
+    }
+    return offset === end || a.getUint16(offset, true) === b.getUint16(offset, true);
 }
