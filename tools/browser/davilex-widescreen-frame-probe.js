@@ -10,13 +10,14 @@
     const hudLeft = (width - hudWidth) / 2;
     const fixed = { width, height, hudWidth, hudHeight: height, hudLeft, hudTop: 0,
         sceneWidth: width, sceneHeight: height, worldViewportWidth: width, worldViewportLeft: 0 };
-    const roles = { world: 1, sky: 2, hud: 3, auxiliary: 6 };
+    const roles = { world: 1, sky: 2, hud: 3, screen: 4, auxiliary: 6 };
     const activeCaptures = new WeakSet();
 
     function frame() {
         return { role: 0, target: null, targetId: 0, ds: null, sceneCleared: false, auxiliary: false, auxiliaryId: 0,
             skyDraws: 0, worldDraws: 0, hudDraws: 0, copies: 0, depthRects: [], stage: 'scene',
-            error: null, active: false, replayedWorld: false, replayedHud: false, measured: {}, marks: [] };
+            error: null, active: false, replayedWorld: false, replayedHud: false, measured: {}, marks: [],
+            flareProbe: null, flareDraws: 0 };
     }
 
     function contains(outer, inner) {
@@ -33,6 +34,110 @@
             right: Math.min(r.scissor_right, vp ? vp.x + vp.w : logicalWidth, logicalWidth),
             bottom: Math.min(r.scissor_bottom, vp ? vp.y + vp.h : logicalHeight, logicalHeight),
         };
+    }
+
+    function sceneFlare(ex, record, gs) {
+        const f = record.fields, r = ex.raster;
+        if (record.name !== 'DRAW_UP' || f.prim !== gs.CONST.PRIM_TRIANGLELIST ||
+            f.vs || f.index_size || f.count !== 6 || f.vcount !== 6 || f.stride !== 32 ||
+            ex.viewport || ex.occlusion || !r || r.depth_mode !== gs.CONST.DEPTH_Z || r.zfunc !== 4 || r.zwrite ||
+            r.stencil_enable || r.logic_op || r.fog_mode || r.depth_bias || r.z_bias || r.slope_bias ||
+            !r.blend || r.blend_op !== 1 || r.blend_op_alpha !== 1 || r.colormask !== 15 ||
+            r.scissor_left || r.scissor_top || r.scissor_right !== logicalWidth || r.scissor_bottom !== logicalHeight) return null;
+        const layout = ex.res.get(f.layout);
+        const shader = ex.res.get(f.ps);
+        const diffuse = layout?.attrs.find(attribute => attribute.name === 'gps_c0' && attribute.color);
+        if (layout?.pos?.offset !== 0 || !diffuse || !shader?.samplers) return null;
+        const inverse = r.src_rgb === 10 && r.dst_rgb === 1 && r.src_alpha === 10 && r.dst_alpha === 1 &&
+            r.alpha_func === 8 && shader.samplers.length === 0;
+        const texture = ex.binds[0]?.texture;
+        const visible = r.src_rgb === 5 && r.dst_rgb === 2 && r.src_alpha === 5 && r.dst_alpha === 2 &&
+            r.alpha_func === 5 && r.alpha_ref === 0 && shader.samplers.length === 1 && shader.samplers[0] === 0 &&
+            texture?.w === 64 && texture?.h === 64;
+        if (!inverse && !visible) return null;
+
+        const bytes = record.arena(f.voff, f.vcount * f.stride);
+        const input = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const points = [];
+        const depth = input.getFloat32(8, true), rhw = input.getFloat32(12, true);
+        if (!(depth >= 0 && depth <= 1 && Number.isFinite(rhw) && rhw > 0)) return null;
+        for (let i = 0; i < f.vcount; i++) {
+            const o = i * f.stride;
+            const x = input.getFloat32(o, true), y = input.getFloat32(o + 4, true);
+            if (!Number.isFinite(x) || !Number.isFinite(y) || input.getFloat32(o + 8, true) !== depth ||
+                input.getFloat32(o + 12, true) !== rhw || (inverse && input.getUint32(o + diffuse.offset, true) !== 0xFFFFFFFF)) return null;
+            points.push([x, y]);
+        }
+        const xs = new Set(points.map(point => point[0])), ys = new Set(points.map(point => point[1]));
+        if (visible && xs.size === 1 && ys.size === 1) return { type: 'visible' };
+        const corners = new Set(points.map(point => point.join(',')));
+        const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+        if (xs.size !== 2 || ys.size !== 2 || corners.size !== 4 || !same(points[0], points[3]) ||
+            !same(points[2], points[4]) || points[0][0] === points[2][0] || points[0][1] === points[2][1]) return null;
+        if (visible) return { type: 'visible' };
+        const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+        if (Math.abs(right - left - 10) > 0.01 || Math.abs(bottom - top - 7.5) > 0.01) return null;
+        return { type: 'probe', shader, raster: JSON.stringify(r), bytes,
+            readRect: { left: Math.max(0, Math.floor(left) - 2), top: Math.max(0, Math.floor(top) - 2),
+                right: Math.min(logicalWidth, Math.floor(right) + 3), bottom: Math.min(logicalHeight, Math.floor(bottom) + 3) } };
+    }
+
+    function flareReadback(current, f, gs) {
+        const probe = current.flareProbe;
+        if (!current.worldDraws || current.stage !== 'scene' || f.rt !== current.targetId ||
+            f.fmt !== gs.FMT.A8B8G8R8 || f.slot !== 0 || f.pitch !== 4 * f.w) return false;
+        if (!probe && current.role === roles.world && !f.x && !f.y && f.w === logicalWidth && f.h === logicalHeight) {
+            current.flareProbe = { phase: 'invert' };
+            return true;
+        }
+        if (probe?.phase !== 'read' || current.role !== roles.screen) return false;
+        const rect = probe.draw.readRect;
+        if (f.x !== rect.left || f.y !== rect.top || f.x + f.w !== rect.right || f.y + f.h !== rect.bottom) return false;
+        probe.phase = 'restore';
+        return true;
+    }
+
+    function incompleteFlareProbe(current) {
+        return current.flareProbe && current.flareProbe.phase !== 'done';
+    }
+
+    function flareDraw(current, draw) {
+        const probe = current.flareProbe;
+        if (draw?.type === 'visible' && !incompleteFlareProbe(current)) {
+            current.flareDraws++;
+            return 'replay';
+        }
+        if (draw?.type !== 'probe') return null;
+        if (probe?.phase === 'invert') {
+            probe.draw = { ...draw, bytes: draw.bytes.slice() };
+            probe.phase = 'read';
+            return 'logical';
+        }
+        if (probe?.phase === 'restore' && draw.shader === probe.draw.shader && draw.raster === probe.draw.raster &&
+            draw.bytes.every((byte, i) => byte === probe.draw.bytes[i])) {
+            probe.phase = 'done';
+            return 'logical';
+        }
+        return null;
+    }
+
+    function flareForScene(record, size) {
+        // The temporary original camera uses the stock 4:3 lens. Preserve
+        // its centers and quad widths against objects drawn with the wider
+        // world lens, with clipping at the actual scene edges.
+        if (size.portrait) return record;
+        const scale = size.sceneHeight * logicalWidth / (logicalHeight * size.worldViewportWidth);
+        if (scale === 1) return record;
+        const f = record.fields;
+        const length = f.vcount * f.stride;
+        const vertices = record.arena(f.voff, length).slice();
+        const data = new DataView(vertices.buffer, vertices.byteOffset, vertices.byteLength);
+        const center = logicalWidth / 2;
+        for (let i = 0; i < f.vcount; i++) {
+            const offset = i * f.stride;
+            data.setFloat32(offset, center + (data.getFloat32(offset, true) - center) * scale, true);
+        }
+        return { ...record, arena: (pos, len) => pos === f.voff && len === length ? vertices : record.arena(pos, len) };
     }
 
     function allocate(ex, size, prior) {
@@ -120,7 +225,8 @@
         const ordinaryClose = ex.close;
         const waitForFrame = !!(options?.automatic || options?.waitForFrame);
         const measure = options?.measure ?? !options?.automatic;
-        const { CLEAR_COLOR, CLEAR_DEPTH, COPY_RGB565 } = window.GpuStream.CONST;
+        const gs = window.GpuStream;
+        const { CLEAR_COLOR, CLEAR_DEPTH, COPY_RGB565 } = gs.CONST;
         const isDraw = rec => rec.name === 'DRAW' || rec.name === 'DRAW_UP';
         let live;
         let size;
@@ -246,7 +352,7 @@
                 return !!surfaces;
             }
 
-            function replay(rec, hud) {
+            function replay(rec, hud, flare = false) {
                 const surface = hud ? surfaces.composition : surfaces.scene;
                 ex._davilexWideRaster = hud
                     ? { surface, x: size.hudLeft, y: size.hudTop, width: size.hudWidth, height: size.hudHeight }
@@ -254,7 +360,7 @@
                         height: size.sceneHeight, useMultisampling: true };
                 try {
                     if (isDraw(rec)) {
-                        ex._draw(rec);
+                        ex._draw(flare ? flareForScene(rec, size) : rec);
                         if (hud) current.replayedHud = true;
                         else current.replayedWorld = true;
                         const key = hud ? 'hud' : 'world';
@@ -308,6 +414,7 @@
                     current.auxiliary = true;
                 }
                 if (!current.target || current.error) return;
+                if (rec.name === 'READBACK' && flareReadback(current, f, gs)) return;
                 if (rec.name === 'READBACK' || (rec.name === 'UPLOAD' && f.id === current.targetId) ||
                     (rec.name === 'RELEASE' && f.id === current.targetId)) {
                     current.error = `unsupported ${rec.name} during the frame`;
@@ -316,7 +423,7 @@
                 if (rec.name === 'COPY') {
                     // This is the original 128 × 128 auxiliary camera's texture.
                     // The RGB565 conversion is done by the ordinary executor.
-                    if (current.auxiliary && f.src === current.auxiliaryId && f.filter === (COPY_RGB565 | 1)
+                    if (!incompleteFlareProbe(current) && current.auxiliary && f.src === current.auxiliaryId && f.filter === (COPY_RGB565 | 1)
                         && !f.sx && !f.sy && !f.dx && !f.dy && f.sw === 128 && f.sh === 128
                         && f.dw === 128 && f.dh === 128 && current.stage === 'scene') current.copies++;
                     else current.error = `unclassified copy from ${f.src} to ${f.dst} with filter ${f.filter}`;
@@ -324,6 +431,10 @@
                 }
                 if (target !== current.target) return;
                 if (rec.name === 'CLEAR') {
+                    if (incompleteFlareProbe(current)) {
+                        current.error = `incomplete original flare probe before clear (${current.flareProbe.phase})`;
+                        return;
+                    }
                     if (f.mask === (CLEAR_COLOR | CLEAR_DEPTH) &&
                         !current.worldDraws && !current.skyDraws && f.colormask === 15 &&
                         contains(f, { left: 0, top: 0, right: logicalWidth, bottom: logicalHeight })) {
@@ -344,7 +455,13 @@
                     return;
                 }
                 if (!isDraw(rec)) return;
-                if (current.sceneCleared && current.stage === 'scene'
+                if (current.sceneCleared && current.stage === 'scene' && current.worldDraws && current.role === roles.screen) {
+                    const action = flareDraw(current, sceneFlare(ex, rec, gs));
+                    if (!action) current.error = `unverified screen draw in scene (${current.flareProbe?.phase || 'none'})`;
+                    else if (action === 'replay' && current.active) replay(rec, false, true);
+                } else if (incompleteFlareProbe(current)) {
+                    current.error = `unexpected draw while original flare probe is ${current.flareProbe.phase}`;
+                } else if (current.sceneCleared && current.stage === 'scene'
                     && (current.role === roles.world || current.role === roles.sky)) {
                     if (current.role === roles.world) current.worldDraws++;
                     else current.skyDraws++;
@@ -361,7 +478,7 @@
 
             function supported(rec) {
                 const f = rec.fields;
-                return !current.error && current.auxiliary && current.sceneCleared && current.skyDraws
+                return !current.error && !incompleteFlareProbe(current) && current.auxiliary && current.sceneCleared && current.skyDraws
                     && current.worldDraws && current.hudDraws && current.depthRects.length && f.rt === current.targetId
                     && !f.x && !f.y && !f.dst_x && !f.dst_y && f.w === logicalWidth && f.h === logicalHeight;
             }
@@ -375,6 +492,7 @@
                     hud: [size.hudLeft, size.hudTop, size.hudWidth, size.hudHeight],
                     portrait: !!size.portrait, lensAspect: size.portrait ? 4 / 3 : size.width / size.height,
                     presentSeq: record.seq, samples: surfaces.scene.viewportMsaa?.samples || 0,
+                    originalFlareDraws: current.flareDraws, originalFlareProbe: current.flareProbe?.phase === 'done',
                     ...(measure ? { viewport: current.measured, depthClears: current.depthRects,
                         worldDraws: current.worldDraws, skyDraws: current.skyDraws, hudDraws: current.hudDraws,
                         feedbackCopies: current.copies, marks: current.marks } : {}),
