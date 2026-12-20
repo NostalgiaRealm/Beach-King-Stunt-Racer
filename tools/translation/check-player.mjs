@@ -6,7 +6,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const [url, directory, engine = 'chromium', route = 'title', ...extra] = process.argv.slice(2);
 assert(url && directory && extra.length === 0);
-assert(['title','main','character','location','arena','loading','harbour','drive','ski'].includes(route));
+assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','benchmark'].includes(route));
+if (route === 'benchmark') assert.equal(engine, 'chromium');
 const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const address = new URL(url);
@@ -19,8 +20,8 @@ const evidence = { engine, version: browser.version(), route, console: [], error
 let page;
 async function capture(name) {
     const state = await page.evaluate(() => {
-        const { glError, audioPeak, ...rest } = window.beachKingReport ?? {};
-        return { ...rest, glError: glError?.(), audioPeak: audioPeak?.() };
+        const { glError, audioPeak, heap, ...rest } = window.beachKingReport ?? {};
+        return { ...rest, glError: glError?.(), audioPeak: audioPeak?.(), heap: heap?.() };
     });
     const item = { name, ...state };
     evidence.states.push(item);
@@ -42,7 +43,9 @@ async function press(code) {
 try {
     const width = Number(process.env.BK_TEST_WIDTH ?? 640);
     const height = Number(process.env.BK_TEST_HEIGHT ?? 480);
-    page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.BK_DPR ?? 1) });
+    page = await browser.newPage(route === 'benchmark'
+        ? { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2 }
+        : { viewport: { width, height }, deviceScaleFactor: Number(process.env.BK_DPR ?? 1) });
     page.on('console', message => {
         if (evidence.console.length < 50) evidence.console.push([message.type(), message.text().slice(0,600)]);
     });
@@ -80,7 +83,15 @@ try {
         if (['harbour', 'drive', 'ski'].includes(route)) {
             assert(evidence.states.at(-1).graphics.arena, 'Expected the original Harbour world projection');
         }
-        if (route === 'drive' || route === 'ski') {
+        if (route === 'benchmark') {
+            const { measureHarbour } = await import('./measure-harbour.mjs');
+            await press('Escape');
+            await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
+            await sleep(4750);
+            evidence.timing = await measureHarbour(page, directory, capture);
+            console.log(evidence.timing);
+        }
+        if (['drive','ski','display'].includes(route)) {
             await press('Escape');
             await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
             for (const [label, delay] of [['10-after-skip', 900], ['11-grid', 1500], ['12-ready', 1600]]) {
@@ -135,6 +146,10 @@ try {
                 || (window.beachKingReport.graphics.paused && window.beachKingReport.graphics.frames >= start + 40),
                 frames, { timeout: 11000 });
             assert((await capture('16-pause')).graphics.paused);
+            if (route === 'display') {
+                const { checkDisplay } = await import('./check-display.mjs');
+                evidence.display = await checkDisplay(page, capture);
+            }
             await press('Enter');
             await page.waitForFunction(() => window.beachKingReport.phase === 'error'
                 || window.beachKingReport.graphics.hud, null, { timeout: 8500 });

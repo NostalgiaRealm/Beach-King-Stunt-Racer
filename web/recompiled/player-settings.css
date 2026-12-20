@@ -1,0 +1,46 @@
+#beach-graphics-button {
+    position: fixed;
+    z-index: 3;
+    right: max(8px, env(safe-area-inset-right));
+    top: max(8px, env(safe-area-inset-top));
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgb(225 237 249 / 45%);
+    border-radius: 7px;
+    color: #fff;
+    background: rgb(15 23 35 / 83%);
+    font: 22px/1 system-ui, sans-serif;
+    touch-action: manipulation;
+}
+
+#beach-graphics-button[data-gear-hidden] { font-size: 19px; }
+#beach-graphics-button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+
+#beach-graphics-dialog {
+    box-sizing: border-box;
+    color-scheme: dark;
+    inline-size: min(390px, calc(100vw - 24px));
+    max-block-size: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid #637886;
+    border-radius: 8px;
+    padding: 16px;
+    background: #172335;
+    color: #fff;
+    font: 16px/1.35 system-ui, sans-serif;
+}
+
+#beach-graphics-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+#beach-graphics-dialog h2 { font-size: 19px; margin: 0 0 12px; }
+#beach-graphics-dialog form, #beach-graphics-dialog label { display: grid; gap: 7px; }
+#beach-graphics-dialog input { inline-size: 100%; margin: 0; min-height: 36px; accent-color: #ffdb58; }
+#beach-graphics-dialog output { font-variant-numeric: tabular-nums; }
+#beach-graphics-dialog p { margin: 0; font-size: 14px; }
+#beach-graphics-dialog button, #beach-graphics-dialog select { min-block-size: 44px; padding: 6px 10px; }
+#beach-graphics-dialog select { color: #fff; background: #25364a; }
+#beach-graphics-dialog button { min-inline-size: 44px; border: 1px solid #637886; color: #fff; background: #25364a; }
+#beach-graphics-dialog button:disabled { opacity: .65; cursor: default; }
+#beach-graphics-dialog :focus-visible { outline: 2px solid #ffdb58; outline-offset: 1px; }
+.bk-settings-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-block-start: 2px; }

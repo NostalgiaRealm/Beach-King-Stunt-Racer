@@ -1,14 +1,30 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { open, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 
-import { mountDavilexDisc } from '../../web/recompiled/disc-install.mjs';
+import { mountBeachKingDisc, mountDavilexDisc } from '../../web/recompiled/disc-install.mjs';
+import { openNodeDiscMovie } from './node-disc-movie.mjs';
 
-const [stage, mode, ...extra] = process.argv.slice(2);
-assert(stage && (mode === undefined || mode === '--harbour-audio') && !extra.length,
-    'Usage: node tools/translation/check-disc-install.mjs ORIGINAL_ISO_STAGE [--harbour-audio]');
+const [stage, ...options] = process.argv.slice(2);
+assert(stage && options.length === new Set(options).size
+    && options.every(option => ['--cosmi', '--harbour-audio', '--decode-intro'].includes(option)),
+    'Usage: node tools/translation/check-disc-install.mjs ORIGINAL_ISO_STAGE [--cosmi] [--harbour-audio] [--decode-intro]');
+const edition = options.includes('--cosmi') ? 'cosmi' : 'davilex';
 const catalog = JSON.parse(await readFile(join(stage, 'media/catalog.json'), 'utf8'));
+const media = edition === 'cosmi' ? catalog.cosmi : catalog;
+assert(media, `Stage is missing ${edition} media`);
+const expected = edition === 'cosmi' ? {
+    installPath: 'C:\\Program Files (x86)\\Bikini Beach Stunt Racer\\', label: 'BIKINI_BEACH', serial: 0xba182129,
+    imageBytes: 56139733, indexBytes: 49568, introBytes: 16240640, introAudio: 2,
+    introHeader: 'd6c28830d553c71afe83343ff297e52e20013521ad609b4aed798dd331c982cc',
+} : {
+    installPath: 'C:\\Program Files (x86)\\Davilex\\Beach King\\', label: 'DAVILEX', serial: 0x72baf9db,
+    imageBytes: 55622815, indexBytes: 49512, introBytes: 13457408, introAudio: 1,
+    introHeader: '924f38522c299d45813cb696140747be33733ce076eaa460ca5144e76ec4e477',
+};
+const LOGO_HEADER = '3db4b110f1e6d637e7b0b056c67930fc5783309cc3069776c39581e7eec57605';
 const baseURL = new URL('http://127.0.0.1:8082/media/');
 const requests = [];
 const handles = new Map();
@@ -28,12 +44,64 @@ function readResident(vfs, path, count) {
     }
 }
 
-for (const pack of [catalog.disc, catalog.extras]) {
-    assert.equal(pack.file, basename(pack.file));
-    handles.set(new URL(pack.file, baseURL).href, { file: await open(join(stage, 'media', pack.file)), size: pack.bytes });
+function moviePackRanges(movie) {
+    const segments = edition === 'cosmi' ? media.disc.segments : [['disc', 0, media.disc.bytes]];
+    let cursor = 0;
+    const ranges = [];
+    for (const [source, start, length] of segments) {
+        const from = Math.max(cursor, movie.offset);
+        const to = Math.min(cursor + length, movie.offset + movie.length);
+        if (to > from) ranges.push({ pack: catalog[source].file, start: start + from - cursor, length: to - from });
+        cursor += length;
+    }
+    assert.equal(ranges.reduce((size, range) => size + range.length, 0), movie.length);
+    return ranges;
+}
+
+async function movieHeader(discProvider, movie, bytes, expectedDigest, expectedAudio) {
+    assert.equal(movie.length, bytes);
+    const header = Buffer.from(await discProvider.readRange(movie.offset, 16_384));
+    assert.equal(header.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(header.subarray(8, 12).toString('ascii'), 'AVI ');
+    const digest = createHash('sha256').update(header).digest('hex');
+    assert.equal(digest, expectedDigest, 'Exact original AVI header');
+    const stream = header.indexOf('auds');
+    const format = stream < 0 ? -1 : header.indexOf('strf', stream);
+    assert(format >= 0 && format + 10 <= header.length);
+    const audioTag = header.readUInt16LE(format + 8);
+    assert.equal(audioTag, expectedAudio, 'Original AVI audio format');
+    return { offset: movie.offset, length: movie.length, headerSha256: digest, audioTag };
+}
+
+async function decodeIntro(discProvider, intro) {
+    const decoder = await openNodeDiscMovie(discProvider, intro, new AbortController().signal);
+    const pictures = new Set();
+    let pcmPackets = 0;
+    try {
+        assert.deepEqual([decoder.width, decoder.height], [640, 480]);
+        for (let batch = 0; batch < 6 && (pictures.size < 3 || !pcmPackets); batch++) {
+            const samples = await decoder.read();
+            for (const { pixels } of samples.video) {
+                assert.equal(pixels.byteLength, 640 * 480 * 2);
+                pictures.add(createHash('sha256').update(pixels).digest('hex'));
+            }
+            for (const { rate, planes } of samples.audio) {
+                assert.deepEqual([rate, planes.length], [44100, 2]);
+                if (planes.some(channel => channel.some(sample => sample !== 0))) pcmPackets++;
+            }
+        }
+        assert(pictures.size >= 3 && pcmPackets > 0, 'Original intro decodes to changing video and stereo PCM');
+        return { uniquePictures: pictures.size, nonzeroPcmPackets: pcmPackets, firstPictures: [...pictures].slice(0, 3) };
+    } finally {
+        await decoder.close();
+    }
 }
 let mounted;
 try {
+    for (const pack of [catalog.disc, catalog.extras]) {
+        assert.equal(pack.file, basename(pack.file));
+        handles.set(new URL(pack.file, baseURL).href, { file: await open(join(stage, 'media', pack.file)), size: pack.bytes });
+    }
     // Load the four real standalone UMD scripts with their browser globals.
     // Network responses are backed directly by local staged disc extents.
     const context = createContext({ ArrayBuffer, Uint8Array, TextDecoder, TextEncoder, AbortController,
@@ -60,7 +128,9 @@ try {
         });
     };
     const progress = new Map();
-    mounted = await mountDavilexDisc({ baseURL, catalog, language: 'en', onProgress(event) {
+    const mount = edition === 'davilex' ? mountDavilexDisc : mountBeachKingDisc;
+    const selection = edition === 'davilex' ? {} : { edition };
+    mounted = await mount({ baseURL, catalog, ...selection, language: 'en', onProgress(event) {
         const previousEvent = progress.get(event.phase);
         assert(event.loaded <= event.total);
         if (previousEvent) assert(previousEvent.loaded <= event.loaded);
@@ -69,13 +139,17 @@ try {
     const { vfs, discProvider, entries, installPath } = mounted;
     const bootRequests = requests.length;
     const bootBytes = requests.reduce((sum, item) => sum + item.length, 0);
-    assert.equal(vfs.cwd, installPath);
+    assert.equal(mounted.edition, edition);
+    assert.equal(installPath, expected.installPath);
+    assert.equal(vfs.cwd, expected.installPath);
     assert.equal(vfs.driveTypes.get('d'), 5);
-    assert.equal(vfs.getFileAttributesEx('BK_PC.IMG').size, 55622815);
-    assert.equal(vfs.getFileAttributesEx('D:\\BK_PC.IDX').size, 49512);
+    assert.equal(vfs.volumeLabels.get('d'), expected.label);
+    assert.equal(vfs.volumeSerials.get('d'), expected.serial);
+    assert.equal(vfs.getFileAttributesEx('BK_PC.IMG').size, expected.imageBytes);
+    assert.equal(vfs.getFileAttributesEx('D:\\BK_PC.IDX').size, expected.indexBytes);
     assert.deepEqual(readResident(vfs, 'BK_PC.IDX'), readResident(vfs, 'D:\\BK_PC.IDX'));
     assert.deepEqual(readResident(vfs, 'BK_PC.IMG', 64), readResident(vfs, 'D:\\BK_PC.IMG', 64));
-    assert.deepEqual(readResident(vfs, 'Data\\Common\\Language.ini'), Uint8Array.from(catalog.languages.en.ini));
+    assert.deepEqual(readResident(vfs, 'Data\\Common\\Language.ini'), Uint8Array.from(media.languages.en.ini));
     for (const name of [
         'Data\\Music\\Music_Theme_01.wav', 'Data\\Sound\\Menu_Select_Item.wav',
         'Data\\Sound\\FX_GetReadyGO.wav', 'Data\\Sound\\CarFX_Motor_Loop_01.wav',
@@ -87,13 +161,17 @@ try {
     const logo = entries.get('data\\video\\davilead.avi');
     const intro = entries.get('data\\video\\intro.avi');
     assert(logo && intro);
+    assert.deepEqual(mounted.moviePaths, [logo, intro].map(movie => 'D:\\' + movie.path));
     for (const movie of [logo, intro]) {
         assert.equal(vfs.getFileAttributesEx('D:\\' + movie.path).size, movie.length);
         assert(vfs.getFileAttributesEx(installPath + movie.path).error);
-        assert(!requests.some(({ start, length }) => start < movie.offset + movie.length && start + length > movie.offset));
+        for (const extent of moviePackRanges(movie)) {
+            assert(!requests.some(({ pack, start, length }) => pack === extent.pack
+                && start < extent.start + extent.length && start + length > extent.start), 'Startup file preloading leaves original AVIs on disc');
+        }
     }
 
-    if (mode === '--harbour-audio') {
+    if (options.includes('--harbour-audio')) {
         await mounted.prepareArenaAudio('harbour');
         const count = requests.length;
         assert(count > bootRequests);
@@ -105,18 +183,28 @@ try {
         await mounted.prepareArenaAudio('harbour');
         assert.equal(requests.length, count, 'Prepared arena audio stays resident');
     }
-    const header = await discProvider.readRange(logo.offset, 4);
-    assert.equal(new TextDecoder().decode(header), 'RIFF');
+    const movies = {
+        logo: await movieHeader(discProvider, logo, 1960192, LOGO_HEADER, 1),
+        intro: await movieHeader(discProvider, intro, expected.introBytes, expected.introHeader, expected.introAudio),
+    };
+    if (options.includes('--decode-intro')) movies.intro.decoded = await decodeIntro(discProvider, intro);
     mounted.provider.close();
     await assert.rejects(discProvider.readRange(intro.offset, 4), /closed/i);
+    if (edition === 'cosmi') {
+        const invalid = { ...catalog, cosmi: { ...media, disc: { ...media.disc, segments: [['disc', 0, catalog.disc.bytes + 1]] } } };
+        await assert.rejects(mountBeachKingDisc({ baseURL, catalog: invalid, edition, language: 'en' }), /Invalid original Cosmi disc segment/);
+        const davilexOnly = { ...catalog, cosmi: undefined };
+        await assert.rejects(mountBeachKingDisc({ baseURL, catalog: davilexOnly, edition, language: 'en' }), /Cosmi media is missing/);
+    }
 
     let cancelled = false;
     globalThis.fetch = async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 200 });
-    await assert.rejects(mountDavilexDisc({ baseURL, catalog, language: 'en' }), /range request returned HTTP 200/);
+    await assert.rejects(mount({ baseURL, catalog, ...selection, language: 'en' }), /range request returned HTTP 200/);
     assert(cancelled, 'A refused range must retire the whole-body response');
-    console.log(JSON.stringify({ bootRequests, bootBytes, requests: requests.length,
+    console.log(JSON.stringify({ edition, installPath, discIdentity: { label: expected.label, serial: expected.serial },
+        bootRequests, bootBytes, requests: requests.length,
         bytes: requests.reduce((sum, item) => sum + item.length, 0),
-        logo: { offset: logo.offset, length: logo.length }, progress: Object.fromEntries(progress) }, null, 2));
+        logo: movies.logo, intro: movies.intro, progress: Object.fromEntries(progress) }, null, 2));
 } finally {
     mounted?.provider.close();
     globalThis.fetch = previous.fetch;

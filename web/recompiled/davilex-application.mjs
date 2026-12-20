@@ -26,8 +26,8 @@ export async function createDavilexApplication(link, program, vfs, {
     onCursorVisibility, onMessage, onTexture, onInputCall, drawIndexed, clear, present, trace, audioContext, destination,
     openMovie, onMovieChange, onMovieError, profile,
 } = {}) {
-    if (link.edition !== 'davilex' || link.procedures[APPLICATION_ENTRY] !== 'startOriginalApplicationAndWindows') {
-        throw new Error('Expected the compiled Davilex application entry');
+    if (!['davilex', 'cosmi'].includes(link.edition) || link.procedures[APPLICATION_ENTRY] !== 'startOriginalApplicationAndWindows') {
+        throw new Error('Expected a compiled Beach King application entry');
     }
     const machine = await new GuestMachine(link).instantiate(program, { trace });
     const lastError = { value: 0 };
@@ -85,7 +85,7 @@ export async function createDavilexApplication(link, program, vfs, {
     const files = bindWin32Files(machine, link.imports, vfs, { lastError, profile });
     let started = false, disposed = false;
     return {
-        machine, windows, graphics, input, messages, pump, movies,
+        machine, windows, graphics, input, messages, pump, movies, heap,
         get address() { return machine.view.getUint32(ACTIVE_GAME, true); },
         start() {
             if (started || disposed) throw new Error('Application startup requires a fresh address space');
@@ -113,6 +113,7 @@ export async function createDavilexApplication(link, program, vfs, {
                 graphics.dispose();
                 sound.dispose();
                 files.dispose();
+                heap.dispose();
             }
             disposed = true;
         },

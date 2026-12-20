@@ -1,10 +1,22 @@
-const INSTALL_PATH = 'C:\\Program Files (x86)\\Davilex\\Beach King\\';
 const RANGE_BYTES = 4 * 1024 * 1024;
 const MERGE_GAP = 32 * 1024;
-const ARCHIVES = new Map([
-    ['bk_pc.idx', [49512, '38accc7b4129dc3a39400b76366bc3878b3f88e88ba61bc633a2e5703f80cba2']],
-    ['bk_pc.img', [55622815, 'b47f2fb4244fe96dc3f47688d2f2e99e58376f3a4fd300843cd9eb5391c8c8c9']],
-]);
+const EDITIONS = {
+    davilex: {
+        installPath: 'C:\\Program Files (x86)\\Davilex\\Beach King\\', discLabel: 'DAVILEX', discSerial: 0x72baf9db,
+        archives: {
+            'bk_pc.idx': [49512, '38accc7b4129dc3a39400b76366bc3878b3f88e88ba61bc633a2e5703f80cba2'],
+            'bk_pc.img': [55622815, 'b47f2fb4244fe96dc3f47688d2f2e99e58376f3a4fd300843cd9eb5391c8c8c9'],
+        },
+    },
+    cosmi: {
+        installPath: 'C:\\Program Files (x86)\\Bikini Beach Stunt Racer\\', discLabel: 'BIKINI_BEACH', discSerial: 0xba182129,
+        archives: {
+            'bk_pc.idx': [49568, 'e601f7346bfe23bdbad1cf51dfd4b7ab9e571d9c1b03190c66deb43a984a7ccf'],
+            'bk_pc.img': [56139733, '47960b49f60c04d71e4f7c5e5f244aca52fd23abfbb89ded3f164ae6cf5f09a0'],
+        },
+    },
+};
+const STARTUP_MOVIES = ['data\\video\\davilead.avi', 'data\\video\\intro.avi'];
 const ARENA_TRACKS = { harbour: 'StTropez', bali: 'Bali', rio: 'Rio', daytona: 'Daytona' };
 const MENU_THEME = 'Data\\Music\\Music_Theme_01.wav';
 const BOOT_SOUND_TYPES = /\\(?:Sound(?:Menu|Stunt|Bonus|Surface|Overlay|Track01|Character0[1-4]|Vehicle0[1-4]))\.ini$/i;
@@ -64,11 +76,29 @@ function soundFiles(ini, all) {
     return files;
 }
 
-/** Mount the staged Davilex installation for the standalone AOT guest. */
-export async function mountDavilexDisc({ baseURL, catalog, language, onProgress }) {
+function composeCosmi({ SliceProvider, ConcatProvider }, disc, packs) {
+    if (!Array.isArray(disc.segments) || !disc.segments.length) throw new Error('Missing original Cosmi disc segments');
+    const segments = disc.segments.map(([source, offset, length]) => {
+        const pack = Object.hasOwn(packs, source) ? packs[source] : null;
+        if (!pack || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length <= 0
+            || offset > pack.size - length) throw new Error('Invalid original Cosmi disc segment');
+        return new SliceProvider(pack, offset, length);
+    });
+    const image = new ConcatProvider(segments, disc.name);
+    if (image.size !== disc.bytes) throw new Error('Unexpected original Cosmi disc size');
+    return image;
+}
+
+/** Mount the selected original PC installation and its matching read-only CD. */
+export async function mountBeachKingDisc({ baseURL, catalog, edition = 'davilex', language, onProgress }) {
     const base = new URL(baseURL);
     if (!base.pathname.endsWith('/') || base.search || base.hash) throw new Error('Expected the media directory URL');
-    if (!Object.hasOwn(catalog.languages, language)) throw new Error(`Unknown Davilex language: ${language}`);
+    if (!Object.hasOwn(EDITIONS, edition)) throw new Error(`Unknown Beach King edition: ${edition}`);
+    const media = edition === 'cosmi' ? catalog.cosmi : catalog;
+    const editionName = edition === 'cosmi' ? 'Cosmi' : 'Davilex';
+    if (!media) throw new Error('Cosmi media is missing from this build');
+    if (!Object.hasOwn(media.languages, language)) throw new Error(`Unknown ${editionName} language: ${language}`);
+    const { installPath, discLabel, discSerial, archives } = EDITIONS[edition];
     const { byteProvider, Iso9660, FilesystemImports } = window;
     if (!byteProvider || !Iso9660 || !window.ZipMount || !FilesystemImports?.VirtualFS) {
         throw new Error('The standalone disc reader scripts have not loaded');
@@ -78,53 +108,62 @@ export async function mountDavilexDisc({ baseURL, catalog, language, onProgress 
         if (!Number.isSafeInteger(pack.bytes) || pack.bytes <= 0) throw new Error('Invalid original media pack size');
         return new HttpByteRangeProvider(mediaFile(base, pack.file), pack.bytes, { name: pack.file, fetch: fetchRange });
     }
-    const disc = openPack(catalog.disc);
-    const cache = cached(disc, { readAhead: 0, prefetch: 0 });
-    let extraCache;
+    const cacheOptions = { readAhead: 0, prefetch: 0 };
+    let disc, extras, extraCache, image, cache;
     let closed = false;
     const provider = {
         close() {
             if (closed) return;
             closed = true;
-            cache.close();
-            extraCache?.close();
+            cache?.close();
+            if (!cache || image !== disc) disc?.close();
+            (extraCache ?? extras)?.close();
         },
     };
     const onStage = (phase, loaded, total) => onProgress?.({ phase, loaded, total });
     try {
+        disc = openPack(catalog.disc);
+        if (edition === 'cosmi' || media.extraFiles.length) {
+            extras = openPack(catalog.extras);
+            extraCache = cached(extras, cacheOptions);
+        }
+        image = edition === 'cosmi' ? composeCosmi(byteProvider, media.disc, { disc, extras }) : disc;
+        cache = cached(image, cacheOptions);
         const vfs = new FilesystemImports.VirtualFS();
-        vfs.cwd = INSTALL_PATH;
-        vfs.ensureParentDirs(INSTALL_PATH + 'Data\\Common\\Language.ini');
+        vfs.cwd = installPath;
+        vfs.ensureParentDirs(installPath + 'Data\\Common\\Language.ini');
         onStage('disc', 0, 1);
         const { iso, provider: discProvider } = await Iso9660.parseIsoAsync(cache);
+        if (iso.volumeLabel !== discLabel || iso.volumeSerial !== discSerial) throw new Error(`Unexpected original ${editionName} disc identity`);
         Iso9660.mountIso(vfs, cache, { parsed: iso, provider: discProvider });
         onStage('disc', 1, 1);
         const entries = new Map(iso.files.map(entry => [entry.path.toLowerCase(), entry]));
+        const moviePaths = STARTUP_MOVIES.map(path => {
+            const entry = entries.get(path);
+            if (!entry || entry.isDirectory) throw new Error(`Original movie is missing: ${path}`);
+            return `D:\\${entry.path}`;
+        });
         const files = new Map();
         const ready = new Set();
         function install(name, record, backing) {
             const key = name.toLowerCase();
             if (files.has(key)) throw new Error(`Duplicate original installed file: ${name}`);
-            vfs.setProviderFile(INSTALL_PATH + name, { provider: backing, offset: record.offset, length: record.length });
+            vfs.setProviderFile(installPath + name, { provider: backing, offset: record.offset, length: record.length });
             files.set(key, { name, ...record });
         }
         function installDiscFile(name, entry) {
             if (!entry || entry.isDirectory) throw new Error(`Original disc file is missing: ${name}`);
             const { path, offset, length, hidden } = entry;
-            install(name, { source: disc, discPath: path, attrs: hidden ? 3 : 1, offset, length }, discProvider);
+            install(name, { source: image, discPath: path, attrs: hidden ? 3 : 1, offset, length }, discProvider);
         }
-        for (const [installed, source] of catalog.discFiles) installDiscFile(installed, entries.get(source.toLowerCase()));
+        for (const [installed, source] of media.discFiles) installDiscFile(installed, entries.get(source.toLowerCase()));
         // The original installer leaves the movies on the disc. Additional C:
         // aliases change the paths selected by the game's movie player.
-        if (catalog.extraFiles.length) {
-            const extras = openPack(catalog.extras);
-            extraCache = cached(extras, { readAhead: 0, prefetch: 0 });
-            for (const [name, offset, length] of catalog.extraFiles) {
-                install(name, { source: extras, offset, length }, extraCache);
-            }
+        for (const [name, offset, length] of media.extraFiles) {
+            install(name, { source: extras, offset, length }, extraCache);
         }
-        const languageIni = Uint8Array.from(catalog.languages[language].ini);
-        vfs.setLazyFile(INSTALL_PATH + 'Data\\Common\\Language.ini', {
+        const languageIni = Uint8Array.from(media.languages[language].ini);
+        vfs.setLazyFile(installPath + 'Data\\Common\\Language.ini', {
             size: languageIni.length, load: () => languageIni,
         });
 
@@ -159,7 +198,7 @@ export async function mountDavilexDisc({ baseURL, catalog, language, onProgress 
                         await afterFile?.(record.name, data);
                         if (closed) throw new Error('Original game media is closed');
                         const local = residentProvider(BytesProvider, data, record.name);
-                        vfs.setProviderFile(INSTALL_PATH + record.name, { provider: local });
+                        vfs.setProviderFile(installPath + record.name, { provider: local });
                         if (record.discPath) {
                             vfs.setProviderFile('D:\\' + record.discPath, { provider: local, attrs: record.attrs });
                         }
@@ -171,8 +210,8 @@ export async function mountDavilexDisc({ baseURL, catalog, language, onProgress 
             }
         }
 
-        await preload([...ARCHIVES.keys()], 'archives', async (name, data) => {
-            const [size, expected] = ARCHIVES.get(name.toLowerCase());
+        await preload(Object.keys(archives), 'archives', async (name, data) => {
+            const [size, expected] = archives[name.toLowerCase()];
             if (data.length !== size) throw new Error(`Unexpected original archive size: ${name}`);
             // Web Crypto is available on release HTTPS and local secure contexts.
             if (globalThis.crypto?.subtle) {
@@ -194,7 +233,7 @@ export async function mountDavilexDisc({ baseURL, catalog, language, onProgress 
 
         let queue = Promise.resolve();
         function prepareArenaAudio(arena) {
-            if (!Object.hasOwn(ARENA_TRACKS, arena)) return Promise.reject(new Error(`Unknown Davilex arena: ${arena}`));
+            if (!Object.hasOwn(ARENA_TRACKS, arena)) return Promise.reject(new Error(`Unknown ${editionName} arena: ${arena}`));
             const track = ARENA_TRACKS[arena];
             // Every arena can select different drivers, crowd reactions and
             // stunt callouts. Keep the shared effects once requested.
@@ -204,9 +243,11 @@ export async function mountDavilexDisc({ baseURL, catalog, language, onProgress 
             queue = operation.catch(() => {});
             return operation;
         }
-        return { vfs, provider, entries, discProvider, installPath: INSTALL_PATH, prepareArenaAudio };
+        return { vfs, provider, entries, discProvider, edition, installPath, moviePaths, prepareArenaAudio };
     } catch (error) {
         provider.close();
         throw error;
     }
 }
+
+export const mountDavilexDisc = mountBeachKingDisc;

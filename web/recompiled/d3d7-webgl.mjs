@@ -1,3 +1,5 @@
+import { createSceneTarget } from './scene-target.mjs';
+
 // Direct3D 7's matrices are row-major, with positions multiplied on the left.
 // Uploading those bytes to GLSL as columns transposes each matrix.
 const VERTEX = `#version 300 es
@@ -191,11 +193,13 @@ function convert(texture) {
 }
 
 /** Draw the original device's indexed triangle lists, movie samples and back-buffer flips. */
-export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } = {}) {
+export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('Beach King requires WebGL 2');
     const scene = program(gl, VERTEX, FRAGMENT);
     const video = program(gl, VIDEO_VERTEX, VIDEO_FRAGMENT);
+    const target = createSceneTarget(gl);
+    let sceneOpen = false, drawingNative = false;
     const vertices = gl.createBuffer(), indices = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
@@ -205,7 +209,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
     const blend = [null, gl.ZERO, gl.ONE, gl.SRC_COLOR, gl.ONE_MINUS_SRC_COLOR, gl.SRC_ALPHA,
         gl.ONE_MINUS_SRC_ALPHA, gl.DST_ALPHA, gl.ONE_MINUS_DST_ALPHA, gl.DST_COLOR, gl.ONE_MINUS_DST_COLOR, gl.SRC_ALPHA_SATURATE];
     const wrap = [null, gl.REPEAT, gl.MIRRORED_REPEAT, gl.CLAMP_TO_EDGE];
-    const stats = { frames: 0, scenes: 0, draws: 0, movieFrames: 0, uploads: 0, width: 0, height: 0,
+    const stats = { frames: 0, scenes: 0, draws: 0, movieFrames: 0, uploads: 0, width: 0, height: 0, samples: 0,
         arenaFrames: 0, arena: false, lastDraws: 0, hud: false, menu: false, paused: false, car: null };
     const white = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, white);
@@ -213,6 +217,12 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     let frameDraws = 0, movie = false, world = false, menu = false, hud = false;
+    // D3D7 copies each transform on SetTransform. Reference identity is valid
+    // until the device receives a replacement, including a camera restore.
+    let activeView, activeProjection, activeWorld, activeTexMatrix;
+    let colorOp = -1, alphaOp = -1, alphaTest = -1, alphaRef = -1, arrayFormat = 0;
+    let factor, lighting = -1, coords = -1, fog = false, aspect;
+    let culling, blending, depthFunction, depthWrite;
     const lightData = new Float32Array(8 * 24);
     let lightRevision = -1, lightDevice;
     function bindLights(device, u) {
@@ -237,17 +247,30 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
         gl.uniform1i(u.numLights, device.enabledLights.size);
     }
     function resize() {
-        const factor = scale * (window.devicePixelRatio || 1);
+        const factor = window.devicePixelRatio || 1;
         const width = Math.max(1, Math.round(canvas.clientWidth * factor));
         const height = Math.max(1, Math.round(canvas.clientHeight * factor));
         if (width !== canvas.width || height !== canvas.height) {
             canvas.width = width;
             canvas.height = height;
         }
-        stats.width = gl.drawingBufferWidth;
-        stats.height = gl.drawingBufferHeight;
+        stats.screenWidth = gl.drawingBufferWidth;
+        stats.screenHeight = gl.drawingBufferHeight;
     }
     resize();
+    function beginScene() {
+        if (sceneOpen) return;
+        resize();
+        if (!target.begin()) throw new Error('Unable to allocate game render target');
+        Object.assign(stats, target.stats);
+        drawingNative = stats.width === stats.screenWidth && stats.height === stats.screenHeight && !stats.samples;
+        sceneOpen = true;
+    }
+    function resolve() {
+        if (!sceneOpen || drawingNative) return;
+        if (!target.resolve()) throw new Error('Unable to present game render target');
+        drawingNative = true;
+    }
     function onTexture(handle, value) {
         const cached = textures.get(handle);
         if (!cached) return;
@@ -268,10 +291,10 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
             textures.set(handle, cached);
         }
         gl.bindTexture(gl.TEXTURE_2D, cached.texture);
-        if (!stream && cached.revision >= 0) return;
+        if (!stream && cached.revision >= 0) return cached;
         const source = getTexture(handle);
         if (!source) throw new Error('Invalid original texture ' + handle.toString(16));
-        if (cached.revision === source.revision) return;
+        if (cached.revision === source.revision) return cached;
         cached.revision = source.revision;
         if (source.format[4] === 0xf800 && source.pitch === source.width * 2) {
             const data = new Uint16Array(source.bytes.buffer, source.bytes.byteOffset, source.bytes.length / 2);
@@ -280,29 +303,37 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, source.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, convert(source));
         }
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        cached.sampler = -1;
         stats.uploads++;
+        return cached;
     }
     function clear({ flags, rectangles, depth, color: value }) {
-        resize();
+        beginScene();
+        const width = drawingNative ? stats.screenWidth : stats.width;
+        const height = drawingNative ? stats.screenHeight : stats.height;
         gl.depthMask(true);
+        depthWrite = true;
         gl.clearColor((value >> 16 & 255) / 255, (value >> 8 & 255) / 255, (value & 255) / 255, 1);
         gl.clearDepth(depth);
         gl.enable(gl.SCISSOR_TEST);
         for (const { left, top, right, bottom } of rectangles) {
-            gl.scissor(Math.round(left * stats.width / 640), Math.round((480 - bottom) * stats.height / 480),
-                Math.round((right - left) * stats.width / 640), Math.round((bottom - top) * stats.height / 480));
+            gl.scissor(Math.round(left * width / 640), Math.round((480 - bottom) * height / 480),
+                Math.round((right - left) * width / 640), Math.round((bottom - top) * height / 480));
             gl.clear(((flags & 1) ? gl.COLOR_BUFFER_BIT : 0) | ((flags & 2) ? gl.DEPTH_BUFFER_BIT : 0));
         }
         gl.disable(gl.SCISSOR_TEST);
     }
     function present(op) {
         if (op.method === 'Blt' && op.provenance === 0x4fc53f) {
+            beginScene();
+            resolve();
             gl.disable(gl.DEPTH_TEST);
             gl.disable(gl.BLEND);
             gl.disable(gl.CULL_FACE);
-            gl.viewport(0, 0, stats.width, stats.height);
+            culling = blending = depthFunction = undefined;
+            gl.viewport(0, 0, stats.screenWidth, stats.screenHeight);
             gl.useProgram(video.handle);
-            const ratio = stats.width / stats.height / (4 / 3);
+            const ratio = stats.screenWidth / stats.screenHeight / (4 / 3);
             gl.uniform2f(video.u.aspectScale, Math.min(1, 1 / ratio), Math.min(1, ratio));
             bindTexture(op.source, true);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -312,6 +343,8 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
             return 0;
         }
         if (op.method !== 'Flip') throw new Error('Unknown presentation site 0x' + op.provenance.toString(16));
+        resolve();
+        sceneOpen = false;
         stats.frames++;
         if (frameDraws) stats.scenes++;
         if (movie) stats.movieFrames++;
@@ -332,11 +365,17 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
         if ((fvf & 14) !== 2) throw new Error('Unexpected original vertex format ' + fvf.toString(16));
         const { renderStates: rs, stages: [stage], transforms } = device;
         const { u } = scene;
-        gl.useProgram(scene.handle);
-        gl.viewport(0, 0, stats.width, stats.height);
-        gl.uniformMatrix4fv(u.world, false, matrix(transforms.get(1)));
-        gl.uniformMatrix4fv(u.view, false, matrix(transforms.get(2)));
-        const proj = matrix(transforms.get(3));
+        if (!frameDraws) {
+            beginScene();
+            gl.useProgram(scene.handle);
+        }
+        // The game renders a second camera after the world in both play and Pause.
+        // Composite that camera at native size, independent of world render scale.
+        if (world && (device.camera === 'hud' || device.camera === 'menu')) resolve();
+        const model = transforms.get(1), view = transforms.get(2), projection = transforms.get(3);
+        if (activeWorld !== model) gl.uniformMatrix4fv(u.world, false, matrix(activeWorld = model));
+        if (activeView !== view) gl.uniformMatrix4fv(u.view, false, matrix(activeView = view));
+        if (activeProjection !== projection) gl.uniformMatrix4fv(u.projection, false, matrix(activeProjection = projection));
         if (device.camera === 'world') {
             world = true;
             if (indexCount === 1698 && data.byteLength === 676 * 36) {
@@ -344,13 +383,25 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
             }
         } else if (device.camera === 'menu') menu = true;
         else if (device.camera === 'hud') hud = true;
-        gl.uniformMatrix4fv(u.projection, false, proj);
-        const ratio = stats.width / stats.height / (4 / 3);
-        gl.uniform2f(u.aspectScale, Math.min(1, 1 / ratio), Math.min(1, ratio));
-        gl.uniformMatrix4fv(u.texMatrix, false, stage.get(24) ? matrix(transforms.get(16)) : IDENTITY);
-        gl.uniform1i(u.coords, (stage.get(11) || 0) >>> 16);
-        gl.uniform1i(u.lighting, rs.get(137) ? 1 : 0);
-        if (rs.get(137) && device.material) {
+        const ratio = stats.screenWidth / stats.screenHeight / (4 / 3);
+        // The beach backdrop has a finite sky and ground. Its original camera
+        // is separate from the logo, character and menu text. The load picture
+        // is an opaque pair of textured quads behind a separate progress bar.
+        const background = device.camera === 'menu' && !world && fvf === 322 &&
+            (Math.abs(matrix(view)[14] - 34.255905) < 0.0002 ||
+                (!frameDraws && indexCount === 12 && data.byteLength === 8 * 24 && !rs.get(27)));
+        const frameAspect = background ? 1 : ratio;
+        if (aspect !== frameAspect) {
+            aspect = frameAspect;
+            gl.uniform2f(u.aspectScale, Math.min(1, 1 / aspect), Math.min(1, aspect));
+        }
+        const uvMatrix = stage.get(24) ? transforms.get(16) : null;
+        if (activeTexMatrix !== uvMatrix) gl.uniformMatrix4fv(u.texMatrix, false, matrix(activeTexMatrix = uvMatrix));
+        const coordinateType = (stage.get(11) || 0) >>> 16;
+        if (coordinateType !== coords) gl.uniform1i(u.coords, coords = coordinateType);
+        const lit = rs.get(137) ? 1 : 0;
+        if (lit !== lighting) gl.uniform1i(u.lighting, lighting = lit);
+        if (lit && device.material) {
             // Start with emissive and global ambient. Alpha comes from diffuse.
             const m = new Float32Array(device.material.buffer, device.material.byteOffset, 16);
             const ambient = rs.get(139) ?? 0;
@@ -362,40 +413,83 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
             gl.uniform4f(u.material, Math.min(1, m[12] + m[4] * (ambient >> 16 & 255) / 255),
                 Math.min(1, m[13] + m[5] * (ambient >> 8 & 255) / 255),
                 Math.min(1, m[14] + m[6] * (ambient & 255) / 255), m[3]);
-        } else if (rs.get(137)) gl.uniform4f(u.material, 0, 0, 0, 1);
-        gl.uniform4i(u.colorMode, stage.get(1) ?? 4, stage.get(2) ?? 2, stage.get(3) ?? 1, 0);
-        gl.uniform4i(u.alphaMode, stage.get(4) ?? 2, stage.get(5) ?? 2, stage.get(6) ?? 1, 0);
-        color(gl, u.factor, rs.get(60) ?? 0xffffffff);
-        gl.uniform1i(u.alphaTest, rs.get(15) ? (rs.get(25) ?? 8) : 0);
-        gl.uniform1f(u.alphaRef, rs.get(24) ?? 0);
+        } else if (lit) gl.uniform4f(u.material, 0, 0, 0, 1);
+        const rgb = (stage.get(1) ?? 4) | ((stage.get(2) ?? 2) << 8) | ((stage.get(3) ?? 1) << 16);
+        const alpha = (stage.get(4) ?? 2) | ((stage.get(5) ?? 2) << 8) | ((stage.get(6) ?? 1) << 16);
+        if (rgb !== colorOp) {
+            gl.uniform4i(u.colorMode, rgb & 255, (rgb >> 8) & 255, rgb >> 16, 0);
+            colorOp = rgb;
+        }
+        if (alpha !== alphaOp) {
+            gl.uniform4i(u.alphaMode, alpha & 255, (alpha >> 8) & 255, alpha >> 16, 0);
+            alphaOp = alpha;
+        }
+        const tf = rs.get(60) ?? 0xffffffff;
+        if (tf !== factor) color(gl, u.factor, factor = tf);
+        const test = rs.get(15) ? (rs.get(25) ?? 8) : 0;
+        const reference = rs.get(24) ?? 0;
+        if (test !== alphaTest) gl.uniform1i(u.alphaTest, alphaTest = test);
+        if (reference !== alphaRef) gl.uniform1f(u.alphaRef, alphaRef = reference);
         if (rs.get(28)) {
+            fog = true;
             gl.uniform2f(u.fogRange, asFloat(rs.get(36)), asFloat(rs.get(37)));
             color(gl, u.fogColor, rs.get(34) || 0);
-        } else gl.uniform2f(u.fogRange, 0, 0);
-        const cull = rs.get(22) ?? 3;
-        if (cull === 1) gl.disable(gl.CULL_FACE);
-        else {
-            gl.enable(gl.CULL_FACE);
-            gl.cullFace(cull === 2 ? gl.BACK : gl.FRONT);
+        } else if (fog) {
+            fog = false;
+            gl.uniform2f(u.fogRange, 0, 0);
         }
-        if (rs.get(7)) {
-            gl.enable(gl.DEPTH_TEST);
-            gl.depthFunc(tests[rs.get(23) ?? 4]);
-        } else gl.disable(gl.DEPTH_TEST);
-        gl.depthMask(Boolean(rs.get(14)));
-        if (rs.get(27)) {
-            gl.enable(gl.BLEND);
-            gl.blendFunc(blend[rs.get(19) ?? 2], blend[rs.get(20) ?? 1]);
-        } else gl.disable(gl.BLEND);
-        bindTexture(device.textures[0]);
-        if (device.textures[0]) {
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap[stage.get(13) ?? stage.get(12)] ?? gl.REPEAT);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap[stage.get(14) ?? stage.get(12)] ?? gl.REPEAT);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, stage.get(17) === 1 ? gl.NEAREST : gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, stage.get(16) === 1 ? gl.NEAREST : gl.LINEAR);
+        const cull = rs.get(22) ?? 3;
+        if (cull !== culling) {
+            if (cull === 1) gl.disable(gl.CULL_FACE);
+            else {
+                gl.enable(gl.CULL_FACE);
+                gl.cullFace(cull === 2 ? gl.BACK : gl.FRONT);
+            }
+            culling = cull;
+        }
+        const depth = rs.get(7) ? rs.get(23) ?? 4 : 0;
+        if (depth !== depthFunction) {
+            if (depth) {
+                gl.enable(gl.DEPTH_TEST);
+                gl.depthFunc(tests[depth]);
+            } else gl.disable(gl.DEPTH_TEST);
+            depthFunction = depth;
+        }
+        const write = Boolean(rs.get(14));
+        if (write !== depthWrite) gl.depthMask(depthWrite = write);
+        const blendMode = rs.get(27) ? (rs.get(19) ?? 2) | ((rs.get(20) ?? 1) << 8) : 0;
+        if (blendMode !== blending) {
+            if (blendMode) {
+                gl.enable(gl.BLEND);
+                gl.blendFunc(blend[blendMode & 255], blend[blendMode >> 8]);
+            } else gl.disable(gl.BLEND);
+            blending = blendMode;
+        }
+        const texture = bindTexture(device.textures[0]);
+        if (texture) {
+            const s = stage.get(13) ?? stage.get(12) ?? 1, t = stage.get(14) ?? stage.get(12) ?? 1;
+            const min = stage.get(17) === 1, mag = stage.get(16) === 1;
+            const sampler = s | (t << 4) | (min << 8) | (mag << 9);
+            if (texture.sampler !== sampler) {
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap[s] ?? gl.REPEAT);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap[t] ?? gl.REPEAT);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min ? gl.NEAREST : gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag ? gl.NEAREST : gl.LINEAR);
+                texture.sampler = sampler;
+            }
         }
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STREAM_DRAW);
+        if (arrayFormat !== fvf) {
+            setArrays(fvf, stride);
+            arrayFormat = fvf;
+        }
+        gl.drawElements(primitiveTypes[primitive], indexCount, gl.UNSIGNED_SHORT, 0);
+        frameDraws++;
+        stats.draws++;
+        return 0;
+    }
+    function setArrays(fvf, stride) {
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
         let offset = 12;
@@ -424,10 +518,6 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent, scale = 1 } 
             gl.disableVertexAttribArray(3);
             gl.vertexAttrib2f(3, 0, 0);
         }
-        gl.drawElements(primitiveTypes[primitive], indexCount, gl.UNSIGNED_SHORT, 0);
-        frameDraws++;
-        stats.draws++;
-        return 0;
     }
-    return { gl, stats, onTexture, drawIndexed, present, clear };
+    return { gl, stats, onTexture, drawIndexed, present, clear, configure: target.configure, dispose: target.dispose };
 }

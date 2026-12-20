@@ -1,8 +1,9 @@
 import { createDavilexApplication } from './davilex-application.mjs';
 import { createD3D7Renderer } from './d3d7-webgl.mjs';
-import { mountDavilexDisc } from './disc-install.mjs';
+import { mountBeachKingDisc } from './disc-install.mjs';
 import { bindPlayerInput } from './player-input.mjs';
 import { openDavilexProfile } from './profile.mjs';
+import { createPlayerSettings } from './player-settings.mjs';
 import { openDiscMovie } from '../disc-movie-decoder.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -12,12 +13,14 @@ const status = document.querySelector('output');
 const diagnostics = new URLSearchParams(location.search).has('diagnostics');
 const report = { phase: 'choice', movie: null, turns: 0 };
 if (diagnostics) window.beachKingReport = report;
-let audioContext, install, game, renderer, disposeInput, profile;
+let audioContext, install, game, renderer, disposeInput, profile, settings;
 let animation, active = false;
 function shutdown() {
     active = false;
     cancelAnimationFrame(animation);
     disposeInput?.();
+    settings?.dispose();
+    renderer?.dispose?.();
     game?.dispose();
     install?.provider.close?.();
     if (audioContext?.state !== 'closed') audioContext?.close();
@@ -53,7 +56,14 @@ async function request(path) {
     if (!response.ok) throw new Error('Unable to read ' + path + ' (' + response.status + ')');
     return response;
 }
-async function play(language) {
+async function play(choice) {
+    const edition = choice === 'cosmi-en' ? 'cosmi' : 'davilex';
+    const language = edition === 'cosmi' ? 'en' : choice;
+    const folder = edition === 'cosmi' ? 'cosmi/' : '';
+    document.documentElement.lang = language;
+    if (edition === 'cosmi') document.title = 'Bikini Beach Stunt Racer';
+    report.edition = edition;
+    report.language = language;
     audioContext = new AudioContext();
     const resuming = audioContext.resume();
     const destination = audioContext.createGain();
@@ -71,15 +81,16 @@ async function play(language) {
         };
     }
     const [link, program, catalog] = await Promise.all([
-        request('link.json').then(r => r.json()),
-        request('program.wasm').then(r => WebAssembly.compileStreaming(r)),
+        request(folder + 'link.json').then(r => r.json()),
+        request(folder + 'program.wasm').then(r => WebAssembly.compileStreaming(r)),
         request('media/catalog.json').then(r => r.json()), resuming,
     ]);
+    if (link.edition !== edition) throw new Error('Wrong program for selected edition');
     report.wasm = link.wasmSha256;
     report.phase = 'disc';
-    install = await mountDavilexDisc({ baseURL: new URL('media/', document.baseURI).href, catalog, language });
+    install = await mountBeachKingDisc({ baseURL: new URL('media/', document.baseURI).href, catalog, edition, language });
     const { discProvider, entries, vfs } = install;
-    profile = await openDavilexProfile(vfs, { installPath: install.installPath, language, onError: fail });
+    profile = await openDavilexProfile(vfs, { installPath: install.installPath, edition, language, onError: fail });
     report.saveRestored = profile.restored;
     renderer = createD3D7Renderer(canvas, {
         getTexture: handle => game.graphics.texture(handle),
@@ -108,9 +119,13 @@ async function play(language) {
         onMovieError: fail,
         onCursorVisibility(visible) { canvas.style.cursor = visible ? 'auto' : 'none'; },
     });
-    disposeInput = bindPlayerInput(game, window, { canvas, language });
+    if (diagnostics) report.heap = () => game.heap.stats();
+    settings = createPlayerSettings({
+        canvas, language, onChange: options => renderer.configure?.(options), getEffective: () => renderer.stats,
+    });
+    disposeInput = bindPlayerInput(game, window, { canvas, language, handleGamepad: settings.handleGamepad });
     report.phase = 'opening';
-    await Promise.all(['davilead','intro'].map(name => game.movies.prepare('D:\\data\\video\\' + name + '.avi')));
+    await Promise.all(install.moviePaths.map(path => game.movies.prepare(path)));
     if (!game.start()) throw new Error('Original game startup failed');
     overlay.hidden = true;
     canvas.focus();

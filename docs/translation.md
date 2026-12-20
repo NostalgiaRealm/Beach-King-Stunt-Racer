@@ -64,6 +64,23 @@ The [player](../web/recompiled/player.mjs) links the compiled application to the
 
 The CPU audio check and the browser screenshots cover separate things. The [audio receipt](../work/translation/miles-menu-audio/harbour-qhull-drive.json) contains the original music, voice, engine and sea samples, positive gains and 188.1 world units of travel under throttle. [Browser evidence](functional-parity.md#compiled-browser-checks) covers display, input and Web Audio. Keep the 8× performance result separate from these functional replays.
 
+### Cosmi English and the five-choice player
+
+The US disc uses its own English executable, [Ghidra export](../original-game-decompiled/LLM_GUIDE.md#cosmi-compiler-inventory), disc layout, program directory and save profile. The [comparison](../tools/translation/compare_cosmi_a2.py) checked 660 code ranges, 271 data ranges and 161 import slots. Two ranges ended after the original return instructions. The [Cosmi manifest](../tools/translation/cosmi_specification.py) limits those comparisons to the shared function bodies. The compiler still reads the complete original Cosmi PE.
+
+Use the two-edition media stage from [release media](release-media.md) and a fresh destination. The last argument enables the US choice alongside the four Davilex languages.
+
+```bash
+export PYTHON="$HOME/.local/share/reverse-engineering/python-analysis/bin/python"
+"$PYTHON" -B tools/translation/compare_cosmi_a2.py --archives
+tools/translation/build-cosmi.sh work/translation/cosmi-retest original-game-decompiled/cosmi
+node tools/translation/stage-player.mjs "$out" work/web-two-editions-retry \
+  work/translation/player-both work/movie-codec work/translation/cosmi-retest
+node tools/serve-preview.mjs work/translation/player-both 8232
+```
+
+In the browser test terminal, use `BK_LANGUAGE=cosmi-en`, `en`, `fr`, `nl` or `de`. The test defaults to English on Davilex. The Cosmi module built on December 21 has SHA-256 `a401cd6d1b77b37ff37cdcee920f3fc4bfbae86ca4d786dd074728c5c6285a4f`. It includes 10,088 compiled procedures. Its 29 unsupported candidates still report an error if reached. See the [live checks](functional-parity.md#compiled-browser-checks).
+
 ## Build-time translation of original Beach King code
 
 Rick selected the A2 Racer 4 build-time approach for the release. On December 20 the RedCat PE loader and A2-derived lifter compiled the complete original Davilex renderer transform helper at `0x005DA8F0–0x005DA9BB` (end exclusive). The helper contains 57 x86 instructions and makes no calls. It is a conditional callee of an observed Harbour draw path. Its live frequency remains unmeasured. [Original Harbour draw ranges](../work/reference/harbour-uop/r9-gameplay-head-spans.json) · [Counted call-path evidence](../work/reference/harbour-uop/davilex-r9-reviewed-heads-1/result.json)

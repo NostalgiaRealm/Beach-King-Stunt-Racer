@@ -10,6 +10,9 @@ The scoped checks on the playable [A2 build](translation.md#browser-gameplay) st
 
 - Playwright WebKitGTK reached the [jump](../work/translation/web-a2-tests/wk2/out/14-jump.png) but a timed Enter press arrived before Pause finished opening. The revised test waits for the menu animation, checks movement of the original buggy and nonzero game audio, and requires a return to the HUD. The [fresh WebKitGTK run](../work/translation/web-a2-tests/wk3/out/report.json) passed and [returned to driving](../work/translation/web-a2-tests/wk3/out/17-resume.png). This was a Linux container with a private X display.
 
+- The [Cosmi Chromium replay](../work/translation/web-a2-tests/cosmi1/report.json) used its separate A2 module, original movies and [Bikini Beach title](../work/translation/web-a2-tests/cosmi1/03-title.png). It passed throttle, jump, nonzero audio, [Pause](../work/translation/web-a2-tests/cosmi1/16-pause.png) and Resume. The [standalone decoder test](../work/translation/disc-install-cosmi/cosmi-full-decoder.json) produced seven distinct intro pictures and 13 non-silent stereo packets from the composed disc.
+- The [Dutch Chromium display check](../work/translation/web-a2-tests/scaled3/report.json) covered all 20 scale stops, four resolution presets and Auto. Hardware reported 2×, 4×, 8× and Off as requested. The test reopens the settings after fullscreen changes because the dialog closes on success. [Landscape Pause](../work/translation/web-a2-tests/scaled3/16b-landscape.png), [portrait Pause](../work/translation/web-a2-tests/scaled3/16c-portrait.png) and [portrait Resume](../work/translation/web-a2-tests/scaled3/17-resume.png) filled the viewport at 0.75× and 4× MSAA. This was a desktop resize test. Real Android Chrome remains open.
+
 These are functional development checks. Release acceptance remains open under [the project guide](../AGENTS.md#testing-scope).
 
 ## Earlier builds and reference results

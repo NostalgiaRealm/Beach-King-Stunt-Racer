@@ -54,13 +54,14 @@ function restoreSave(vfs, path, bytes) {
 
 /** Restore one language's standalone Davilex save before starting the original application. */
 export async function openDavilexProfile(vfs, {
-    installPath, language, onError, store = browserProfileStore(globalThis.indexedDB),
+    installPath, language, edition = 'davilex', onError, store = browserProfileStore(globalThis.indexedDB),
 }) {
     if (!/^C:[\\/]/i.test(installPath) || !/^[a-z]{2}$/.test(language)) {
         throw new Error('Expected the Davilex installation path and a profile language');
     }
     const path = vfs._resolvePath(installPath.replace(/[\\/]+$/, '') + '\\' + SAVE_NAME);
-    const key = `davilex-${language}`;
+    if (edition !== 'davilex' && !(edition === 'cosmi' && language === 'en')) throw new Error('Unexpected game edition');
+    const key = `${edition}-${language}`;
     const restored = await store.get(key);
     if (restored != null) {
         if (!(restored instanceof Uint8Array) || restored.byteLength > MAX_SAVE_BYTES) {
