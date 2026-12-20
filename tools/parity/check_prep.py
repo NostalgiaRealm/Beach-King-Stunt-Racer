@@ -18,6 +18,7 @@ from unittest.mock import patch
 import generate
 from generate import HERE, PARITY, PROJECT, REGIONS, make_plan, regional
 import run_case as adapter
+import webkit_podman
 
 
 def get(path):
@@ -56,7 +57,7 @@ def check_controller(root, local_controller):
     dump(matrix_path, rows)
     # This file exists only in the temporary fixture directory.
     dump(root / "release.json", plan)
-    assert {row["scenario"] for row in rows if "scenario" in row} == set(adapter.SCENARIOS)
+    assert {row["scenario"] for row in rows if "scenario" in row} == set(adapter.SCENARIOS) - {"webkit-save-load"}
     assert sum("scenario" in row for row in rows) == 12
     assert all(row["developer_reason"] for row in rows if "scenario" not in row)
     assert all(row["release_id"] == plan["release_id"] for row in rows)
@@ -113,6 +114,38 @@ def check_receipt_freshness(root):
     else:
         raise AssertionError("A retained receipt from before this invocation must stay unverified")
     assert adapter.fresh_receipt(retained, 0) == {"synthetic": "older run"}
+
+
+def check_webkit_contract(root):
+    with patch.object(generate, "authored_cases", synthetic_authored):
+        plans = [make_plan("webkit-self-test", root / "inputs.json", root / "matrix.json", owned_webkit=owned)
+                 for owned in (False, True)]
+    cases = [{row["id"]: row for row in plan["cases"]} for plan in plans]
+    assert cases[0].keys() == cases[1].keys()
+    assert [key for key, row in cases[0].items() if row != cases[1][key]] == ["host-browser-webkit-davilex-en-reopen"]
+    assert [sum("scenario" in row for row in rows.values()) for rows in cases] == [12, 13]
+    suffix = hashlib.sha256(os.fsencode(PROJECT)).hexdigest()[:10]
+    assert adapter.own_webkit_service(f"0::/user.slice/beach-king-parity-{suffix}.service\n", "a" * 32, PROJECT)
+    assert not adapter.own_webkit_service("0::/user.slice/libpod-test.scope\n", "a" * 32, PROJECT)
+    bundle = root / "webkit-tools"
+    hashes = {}
+    for name in sorted(webkit_podman.REQUIRED):
+        tool = bundle / name
+        tool.parent.mkdir(parents=True, exist_ok=True)
+        tool.write_text("synthetic WebKit tooling", encoding="utf-8")
+        hashes[name] = webkit_podman.file_digest(tool)
+    (bundle / "node").chmod(0o700)
+    manifest = bundle / "tooling.json"
+    dump(manifest, hashes)
+    pin = webkit_podman.file_digest(manifest)
+    webkit_podman.verify_tooling(bundle, pin)
+    (bundle / "witness/run.cjs").write_text("changed synthetic WebKit tooling", encoding="utf-8")
+    try:
+        webkit_podman.verify_tooling(bundle, pin)
+    except ValueError as error:
+        assert "content changed" in str(error)
+    else:
+        raise AssertionError("A changed witness must fail its manifest pin")
 
 
 def check_pins(root, case):
@@ -186,6 +219,17 @@ def check_known_receipt_shapes(root):
         done = adapter.firefox_save_load({}, ReadOnlyRelease(), save_attempt)
         assert "2,428 bytes" in done and route.call_count == 2
 
+    owned_webkit = root / "owned-webkit-receipt-shape"
+    prefix_webkit = "work/parity/webkit-owned-draft/live-r9.7frza9lt"
+    owned_webkit.mkdir()
+    phases = [get(f"{prefix_webkit}/{phase}/result.json") for phase in ("save", "load")]
+    for receipt in phases:
+        receipt["profile"] = str(owned_webkit / "browser-profile")
+    assert phases[0]["hostPid"] == phases[1]["hostPid"]
+    route = iter(phases)
+    done = adapter.original_save_load(ReadOnlyRelease(), owned_webkit, lambda *_args: next(route), "WebKitGTK")
+    assert "2,428 bytes" in done
+
     for terminal, source in ((True, "cM3VjC"), (False, "jTrvrC")):
         receipt = get(f"work/evidence/web-request-limit-{source}/result.json")
         with patch.object(adapter, "import_evidence", return_value=receipt):
@@ -203,6 +247,7 @@ def main():
         rows = check_controller(root, args.local_controller)
         check_pins(root, next(row for row in rows if row.get("scenario")))
         check_receipt_freshness(root)
+        check_webkit_contract(root)
         if args.historical:
             check_authored_inventory(root)
             check_known_receipt_shapes(root)

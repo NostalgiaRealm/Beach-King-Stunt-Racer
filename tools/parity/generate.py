@@ -134,11 +134,13 @@ def authored_cases():
                    reason=AUTHORED_DEVELOPER[group], setup=item["setup"], reference=item["reference"])
 
 
-def host_cases(hosts):
+def host_cases(hosts, owned_webkit=False):
     for platform, label in hosts.items():
         for region, (regional_name, *_) in REGIONS.items():
             for step, (name, verify) in HOST_STEPS.items():
                 scenario, limit = HOST_SCENARIOS.get((platform, step), (None, None))
+                if owned_webkit and (platform, region, step) == ("browser-webkit", "davilex-en", "reopen"):
+                    scenario, limit = "webkit-save-load", 180
                 if scenario in EN_ONLY and region != "davilex-en":
                     scenario, limit = None, None
                 if scenario == "chromium-harbour":
@@ -147,6 +149,8 @@ def host_cases(hosts):
                     verify = "Reach the original active Harbour via its menus and confirm World/draw/pixel work, decreasing original clock and scenery movement under throttle."
                 elif scenario == "firefox-save-load":
                     verify = "Verify original English default campaign Save and Load in distinct Firefox processes using one owned profile. Compare newly persisted player bytes with the reopened guest read."
+                elif scenario == "webkit-save-load":
+                    verify = "Verify original English default campaign Save and Load in distinct owned WebKitGTK processes. Compare persisted player bytes with the reopened guest read."
                 yield case(f"host-{platform}-{region}-{step}", f"{label} · {regional_name} · {name}",
                            "platform-and-controls", "host", platform, verify, region, scenario,
                            f"Provision {label} and collect this specific {regional_name} result; no adapter is validated for this exact route.", limit)
@@ -210,9 +214,9 @@ def focused_cases():
                    "Needs independently provisioned final release inputs, platform evidence or an agreed quiet benchmark window.", max_s)
 
 
-def make_plan(release, config_path, matrix_path, extra_hosts=()):
+def make_plan(release, config_path, matrix_path, extra_hosts=(), owned_webkit=False):
     hosts = HOSTS | dict(extra_hosts)
-    rows = [*authored_cases(), *host_cases(hosts), *focused_cases()]
+    rows = [*authored_cases(), *host_cases(hosts, owned_webkit), *focused_cases()]
     ids = {row["id"] for row in rows}
     assert len(rows) == len(ids), "Duplicate stable case ids"
     assert all(RELEASE_ID.fullmatch(key) for key in ids), "Invalid stable case id"
@@ -225,13 +229,14 @@ def make_plan(release, config_path, matrix_path, extra_hosts=()):
     for row in rows:
         row["release_id"] = release
     rows.sort(key=lambda row: "scenario" not in row)
+    optional = [str(HERE / name) for name in ("webkit_ocr.py", "webkit_podman.py")] if owned_webkit else []
     return {"release_id": release,
             "matrix": str(matrix_path),
             "runner": [sys.executable, str(HERE / "run_case.py"), "--inputs", str(config_path)],
             "required_paths": [str(HERE / "run_case.py"), str(config_path),
                                "docs/pc-play-checklist.md", "tools/check-preview-edition.mjs",
                                "tools/check-web-request-limit.mjs", "work/reference/firefox-combined/run.cjs",
-                               "work/reference/browser-amstream/independent-release-smoke.cjs"],
+                               "work/reference/browser-amstream/independent-release-smoke.cjs", *optional],
             "cases": rows}
 
 
@@ -241,6 +246,7 @@ def main():
     parser.add_argument("--inputs", type=Path, required=True, help="Local runner input JSON")
     parser.add_argument("--output-dir", type=Path, required=True, help="New directory for the candidate controller JSON and matrix")
     parser.add_argument("--extra-host", action="append", default=[], metavar="PLATFORM=LABEL")
+    parser.add_argument("--with-owned-webkit", action="store_true", help="Enable only a provisioned same-cgroup WebKitGTK witness")
     args = parser.parse_args()
     if not RELEASE_ID.fullmatch(args.release_id) or len(args.release_id) > 96:
         parser.error("release id must contain only letters, digits, dot, underscore or hyphen")
@@ -250,8 +256,16 @@ def main():
     extras = dict(item.partition("=")[::2] for item in args.extra_host)
     if any(not RELEASE_ID.fullmatch(key) or key in HOSTS or not name for key, name in extras.items()):
         parser.error("each extra host needs a distinct PLATFORM=LABEL")
+    if args.with_owned_webkit:
+        try:
+            inputs = json.loads(args.inputs.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            parser.error(f"Read pinned WebKitGTK runner inputs: {error}")
+        if (not isinstance(inputs, dict) or inputs.get("release_id") != args.release_id or
+                inputs.get("webkit_owned") is not True or not isinstance(inputs.get("webkit_runtime"), dict)):
+            parser.error("Use pinned runner inputs from --webkit-runtime for this release")
     matrix_path = output / "matrix.json"
-    plan = make_plan(args.release_id, args.inputs.resolve(), matrix_path, extras.items())
+    plan = make_plan(args.release_id, args.inputs.resolve(), matrix_path, extras.items(), args.with_owned_webkit)
     rows = plan.pop("cases")
     output.mkdir()
     for path, data in ((matrix_path, rows), (output / "controller-candidate.json", plan)):

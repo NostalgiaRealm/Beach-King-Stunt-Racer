@@ -5,9 +5,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from subprocess import SubprocessError
 
-from generate import PARITY, RELEASE_ID
+from generate import PARITY, PROJECT, RELEASE_ID
 from run_case import Developer, MAX_PIN_BYTES, PINNED_ARTIFACTS, RELEASE_MARKER, origin_check
+from webkit_podman import PAIR_LIMIT, validate_runtime
 
 
 def digest(path):
@@ -25,6 +27,7 @@ def main():
     parser.add_argument("--node", type=Path, required=True)
     parser.add_argument("--playwright-module", type=Path, required=True)
     parser.add_argument("--tls-ca", type=Path)
+    parser.add_argument("--webkit-runtime", type=Path, help="Reviewed local WebKitGTK OCI and tooling pin JSON")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     output = args.output.resolve()
@@ -48,6 +51,13 @@ def main():
     info = {"release_id": args.release_id, "origin": origin, "runtime_build": marker[1].decode(),
             "node": str(args.node.resolve()), "playwright_module": str(args.playwright_module.resolve()),
             "tls_ca": str(args.tls_ca.resolve()) if args.tls_ca else None, "artifact_sha256": artifacts}
+    if args.webkit_runtime:
+        try:
+            webkit_runtime = json.loads(args.webkit_runtime.read_text(encoding="utf-8"))
+            validate_runtime(webkit_runtime, PROJECT, PAIR_LIMIT)
+            info.update(webkit_owned=True, webkit_runtime=webkit_runtime)
+        except (OSError, ValueError, SubprocessError) as error:
+            parser.error(f"WebKitGTK runtime pins: {error}")
     with output.open("x", encoding="utf-8") as stream:
         json.dump(info, stream, indent=2)
         stream.write("\n")

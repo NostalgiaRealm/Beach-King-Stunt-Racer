@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from urllib.request import build_opener, HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request
 
 from generate import HERE, PROJECT, REGIONS, regional
+import webkit_podman
 
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 RELEASE_MARKER = re.compile(rb'window\.WINE_BUILD\s*=\s*"([a-f0-9]{64})"\s*;')
@@ -121,6 +122,8 @@ class Release:
         self.playwright = local_path(data.get("playwright_module"))
         need((self.playwright / "package.json").is_file(), f"Playwright module missing: {self.playwright}")
         self.ca = local_path(data["tls_ca"]) if data.get("tls_ca") else None
+        self.webkit_owned = data.get("webkit_owned") is True
+        self.webkit_runtime = data.get("webkit_runtime")
 
     def bytes(self, relative):
         context = ssl.create_default_context(cafile=str(self.ca) if self.ca else None)
@@ -144,9 +147,9 @@ class Release:
         mismatch = [name for name, digest in self.artifacts.items() if received[name] != digest]
         need(not mismatch, f"Release staging changed or mismatches the accepted files: {', '.join(mismatch)}")
 
-    def run(self, script, args, output, tag, env=None):
+    def run(self, script, args, output, tag, env=None, command=None):
         need(script.is_file(), f"Required parity witness is missing: {script}")
-        if script in (FOX_CHECK, MOVIE_CHECK):
+        if command is None and script in (FOX_CHECK, MOVIE_CHECK):
             need((PINNED_ROUTE_MODULES / "playwright/package.json").is_file() and
                  (PINNED_ROUTE_MODULES / "playwright-core/lib/utilsBundle.js").is_file(),
                  f"The retained route uses Playwright under {PINNED_ROUTE_MODULES}")
@@ -160,7 +163,7 @@ class Release:
         # The real controller has its own process group and hard limit. Its pause must stop these descendants too.
         started = time.time_ns()
         with log.open("x", encoding="utf-8") as stream:
-            child = subprocess.run([self.node, script, *args], cwd=PROJECT, env=child_env,
+            child = subprocess.run(command or [self.node, script, *args], cwd=PROJECT, env=child_env,
                                    stdout=stream, stderr=subprocess.STDOUT, check=False)
         if child.returncode < 0:
             os.kill(os.getpid(), -child.returncode)
@@ -286,29 +289,83 @@ def firefox_harbour(_case, release, output):
     return f"Original Harbour clock counted from {idle} to {end} seconds and scenery advanced under normal driving."
 
 
-def firefox_save_load(_case, release, output):
+def original_save_load(release, output, route, engine):
     profile = output / "browser-profile"
     profile.mkdir()
     base = {"BEACH_FF_PROFILE": str(profile), "BEACH_FF_DRIVE_MS": "72000"}
     flags = ["--skip-logo", "--intro-picture"]
-    save = firefox_route(release, output, "save", [*flags, "--save-only"], base)
+    save = route(release, output, "save", [*flags, "--save-only"], base)
     verify(save.get("savePassed") is True, "No successful original Save receipt")
-    load = firefox_route(release, output, "load", [*flags, "--load-only"],
+    load = route(release, output, "load", [*flags, "--load-only"],
                          {**base, "BEACH_FF_SAVE_RECEIPT": str(output / "save/result.json")})
     first, second = (row.get("afterFileAction", {}) for row in (save, load))
     saved, loaded = (row.get("persisted", {}) for row in (first, second))
     transfers = [sum(call.get("transferred", 0) for call in row.get("guestSaveCalls", []) if call.get("ok"))
                  for row in (save, load)]
     digest = first.get("sha256", "")
-    verify(load.get("loadPassed") is True and save.get("hostPid") != load.get("hostPid") and
+    if engine == "WebKitGTK":
+        namespaces = [row.get("pidNamespace", "") for row in (save, load)]
+        separate_processes = all(isinstance(value, str) and re.fullmatch(r"pid:\[\d+\]", value)
+                                 for value in namespaces) and namespaces[0] != namespaces[1]
+    else:
+        separate_processes = save.get("hostPid") != load.get("hostPid")
+    verify(load.get("loadPassed") is True and separate_processes and
            save.get("profile") == load.get("profile") == str(profile) and
            save.get("beforeFileAction", {}).get("restores") == [] and
            load.get("beforeFileAction", {}).get("restores") == ["Restored 1 saved file(s)"] and
+           load.get("beforeFileAction", {}).get("sha256") == digest and
            transfers == [2428, 2428] and first.get("bytes") == second.get("bytes") == 2428 and
            SHA.fullmatch(digest) and digest == second.get("sha256") == saved.get("sha256") == loaded.get("sha256") and
            saved.get("key") == loaded.get("key") and ":beach-en:" in saved.get("key", ""),
            "Fresh original Save and independent Load did not read and persist the same 2,428 guest bytes")
-    return f"Original Save wrote and a separate Firefox process restored and read 2,428 bytes, SHA-256 {digest}."
+    return f"Original Save wrote and a separate {engine} process restored and read 2,428 bytes, SHA-256 {digest}."
+
+def firefox_save_load(_case, release, output):
+    return original_save_load(release, output, firefox_route, "Firefox")
+
+
+def own_webkit_service(cgroup_text, invocation, project):
+    unit = f'beach-king-parity-{hashlib.sha256(os.fsencode(project)).hexdigest()[:10]}.service'
+    entries = [line.removeprefix("0::") for line in cgroup_text.splitlines() if line.startswith("0::/")]
+    return bool(re.fullmatch(r"[0-9a-f]{32}", invocation or "") and
+                len(entries) == 1 and Path(entries[0]).name == unit)
+
+
+def webkit_route(release, output, tag, flags, extra, runtime, ocr):
+    target = output / tag
+    target.mkdir()
+    variables = {"BEACH_FF_ORIGIN": release.origin, "BEACH_FF_OUT": str(target),
+                 "BEACH_FF_ENGINE": "webkit", "BEACH_FF_EXPECT_BUILD": release.build,
+                 **extra, "BEACH_FF_HOST_OCR": ocr, "BEACH_FF_DRIVE_MS": "66000"}
+    profile = Path(extra["BEACH_FF_PROFILE"])
+    save_receipt = Path(extra["BEACH_FF_SAVE_RECEIPT"]) if "BEACH_FF_SAVE_RECEIPT" in extra else None
+    launch = webkit_podman.command(runtime, profile, target, tag, variables, save_receipt)
+    code, log, started = release.run(runtime["tooling"] / "witness/run.cjs", flags, output, tag, command=launch)
+    record = fresh_receipt(target / "result.json", started)
+    if record.get("executable"):
+        verify(record["executable"] == regional("davilex-en")["disc"]["executable_sha256"],
+               "WebKitGTK mounted a different executable from the original Davilex PC release")
+    require_healthy(record)
+    require_exit(code, log, record)
+    verify(record.get("build") == release.build and record.get("engine") == "webkit" and
+           record.get("origin") == release.origin and record.get("independentMedia") is True and
+           record.get("executable") and record.get("errors") == [], "Current WebKitGTK receipt does not identify the accepted live guest")
+    return record
+
+
+def webkit_save_load(case, release, output):
+    need(release.webkit_owned, "Provision and explicitly enable the same-cgroup WebKitGTK image")
+    membership = Path("/proc/self/cgroup").read_text()
+    need(own_webkit_service(membership, os.environ.get("INVOCATION_ID"), PROJECT),
+         "WebKitGTK must run as a foreground child of the owned parity service")
+    try:
+        runtime = webkit_podman.validate_runtime(release.webkit_runtime, PROJECT, case.get("timeout_seconds"))
+        with webkit_podman.host_ocr(output) as ocr:
+            def route(release, output, tag, flags, extra):
+                return webkit_route(release, output, tag, flags, extra, runtime, ocr)
+            return original_save_load(release, output, route, "WebKitGTK")
+    except (ValueError, subprocess.SubprocessError) as error:
+        raise Developer(str(error)) from error
 
 
 def firefox_movies(_case, release, output):
@@ -387,6 +444,7 @@ SCENARIOS = {
     "chromium-harbour": chromium_harbour,
     "firefox-harbour": firefox_harbour,
     "firefox-save-load": firefox_save_load,
+    "webkit-save-load": webkit_save_load,
     "firefox-movies": firefox_movies,
     "independent-movies": independent_movies,
     "http-recovery": http_case,
@@ -406,6 +464,9 @@ def worker(case, inputs, output):
     if route.startswith("firefox-"):
         need(region == "davilex-en" and case.get("platform") == "browser-firefox",
              "Retained Firefox routes cover Davilex English only")
+    if route == "webkit-save-load":
+        need(region == "davilex-en" and case.get("platform") == "browser-webkit",
+             "Retained WebKitGTK Save/Load covers Davilex English only")
     if route in {"chromium-harbour", "independent-movies"}:
         need(case.get("platform") == "browser-chromium", "Retained route uses Chromium")
     if route == "independent-movies":
