@@ -1,4 +1,4 @@
-import { DirectDrawSurfaces, SURFACE_DESC_BYTES, writeDepthFormat, writeSurfaceDescription } from './directdraw-surfaces.mjs';
+import { DirectDrawSurfaces, SURFACE_DESC_BYTES, TEXTURE_FORMATS, writeDepthFormat, writeSurfaceDescription } from './directdraw-surfaces.mjs';
 import { Direct3D7Host } from './direct3d7.mjs';
 
 const S_OK = 0;
@@ -17,15 +17,6 @@ const DEVICE_VTABLE = 0xa00;
 const DEPTH_FORMAT = 0xb00;
 const TEXTURE_FORMAT = 0xb20;
 const GRAPHICS_BYTES = 0xb40;
-const TEXTURE_FORMATS = [
-    // DDPIXELFORMAT flags, bit count and channel masks. The original enumeration callback selects each layout.
-    [0x40, 16, 0x7c00, 0x03e0, 0x001f, 0],
-    [0x40, 16, 0xf800, 0x07e0, 0x001f, 0],
-    [0x40, 32, 0xff0000, 0x00ff00, 0x0000ff, 0],
-    [0x41, 16, 0x7c00, 0x03e0, 0x001f, 0x8000],
-    [0x41, 16, 0x0f00, 0x00f0, 0x000f, 0xf000],
-    [0x41, 32, 0xff0000, 0x00ff00, 0x0000ff, 0xff000000],
-];
 const D3D_CAPS_BYTES = 236;
 const OBJECT_BYTES = 0x20;
 const OBJECT_COUNT = 8;
@@ -37,7 +28,8 @@ const UNKNOWN_IID = '0000000000000000c000000000000046'; // IID_IUnknown
 const NORMAL_COOPERATIVE = 0x8;
 const EXCLUSIVE_FULLSCREEN = 0x11;
 const COOPERATIVE_FLAGS = 0x129b;
-const DEFAULT_MODES = [{ width: 640, height: 480, bits: 32, refreshRate: 60 }];
+// Keep a 32-bit desktop and offer the RGB565 mode the original fullscreen chooser requests.
+const DEFAULT_MODES = [32, 16].map(bits => ({ width: 640, height: 480, bits, refreshRate: 60 }));
 const textEncoder = new TextEncoder();
 
 /** Resident DirectDraw library and COM discovery for the browser's Direct3D 7 backend. */
@@ -56,7 +48,7 @@ export class DirectDrawDiscovery {
     #devices = new Map();
     #exclusive;
 
-    constructor(machine, { scratchBase, findWindow, present, clear, drawIndexed, displayModes = DEFAULT_MODES }) {
+    constructor(machine, { scratchBase, findWindow, heap, present, clear, drawIndexed, onTexture, displayModes = DEFAULT_MODES }) {
         const { STACK_LOW, STACK_TOP } = machine.layout;
         this.#machine = machine;
         this.#view = machine.view;
@@ -90,7 +82,7 @@ export class DirectDrawDiscovery {
         writeSurfaceDescription(this.#view, scratchBase + 0x180, this.#modes[0]);
 
         if (findWindow) {
-            this.#surfaces = new DirectDrawSurfaces(machine, { scratchBase: scratchBase + WORKSPACE_BYTES, findWindow, present });
+            this.#surfaces = new DirectDrawSurfaces(machine, { scratchBase: scratchBase + WORKSPACE_BYTES, findWindow, heap, present, onTexture });
             this.#renderer = new Direct3D7Host(() => machine.view, drawIndexed, { clear });
             this.#put(descriptor + 0x58, 8); // D3DPSHADECAPS_COLORGOURAUDRGB
             this.#put(descriptor + 0x5c, 1); // D3DPTEXTURECAPS_PERSPECTIVE
@@ -105,7 +97,8 @@ export class DirectDrawDiscovery {
             [0x4c, 'RestoreDisplayMode', 1, this.#restoreDisplayMode],
             [0x50, 'SetCooperativeLevel', 3, this.#setCooperativeLevel], [0x54, 'SetDisplayMode', 6, this.#setDisplayMode],
             [0x6c, 'GetDeviceIdentifier', 3, this.#identify],
-            ...(this.#surfaces ? [[0x10, 'CreateClipper', 4, this.#createClipper], [0x18, 'CreateSurface', 4, this.#createSurface]] : []),
+            ...(this.#surfaces ? [[0x10, 'CreateClipper', 4, this.#createClipper],
+                [0x14, 'CreatePalette', 5, this.#createPalette], [0x18, 'CreateSurface', 4, this.#createSurface]] : []),
         ]);
         this.#bindMethods(this.#d3dVtable, 'IDirect3D7', [
             [0x00, 'QueryInterface', 3, this.#query], [0x04, 'AddRef', 1, this.#addRef],
@@ -127,6 +120,7 @@ export class DirectDrawDiscovery {
     }
 
     surface(address) { return this.#surfaces?.surface(address) ?? null; }
+    texture(address) { return this.#surfaces?.texture(address) ?? null; }
     device(address) { return this.#devices.get(address)?.state ?? null; }
     get renderer() { return this.#renderer; }
 
@@ -270,6 +264,11 @@ export class DirectDrawDiscovery {
         return object ? this.#surfaces.createSurface(object, descriptor, output, outer) : E_INVALIDARG;
     }
 
+    #createPalette(receiver, flags, entries, output, outer) {
+        if (!this.#objects.has(receiver)) return E_INVALIDARG;
+        return this.#surfaces.createPalette(flags, entries, output, outer);
+    }
+
     #createClipper(receiver, flags, output, outer) {
         if (!this.#objects.has(receiver)) return E_INVALIDARG;
         return this.#surfaces.createClipper(flags, output, outer);
@@ -307,12 +306,13 @@ export class DirectDrawDiscovery {
         this.#bindMethods(vtable, 'IDirect3DDevice7', [
             [0x00, 'QueryInterface', 3, this.#queryDevice], [0x04, 'AddRef', 1, this.#retainDevice],
             [0x08, 'Release', 1, this.#releaseDevice], [0x0c, 'GetCaps', 2, this.#deviceCaps],
-            [0x10, 'EnumTextureFormats', 3, this.#enumTextures],
+            [0x10, 'EnumTextureFormats', 3, this.#enumTextures], [0x1c, 'GetDirect3D', 2, this.#getParent],
         ]);
         for (const [offset, method, count] of [
             [0x14, 'BeginScene', 1], [0x18, 'EndScene', 1], [0x28, 'Clear', 7], [0x2c, 'SetTransform', 3],
             [0x34, 'SetViewport', 2], [0x50, 'SetRenderState', 3], [0x80, 'DrawIndexedPrimitiveVB', 8],
             [0x8c, 'SetTexture', 3], [0x94, 'SetTextureStageState', 4],
+            [0x98, 'ValidateDevice', 2],
         ]) {
             const handler = this.#renderer[method[0].toLowerCase() + method.slice(1)].bind(this.#renderer);
             this.#put(vtable + offset, this.#machine.makeThunk('IDirect3DDevice7.' + method, count * 4, handler));
@@ -344,6 +344,14 @@ export class DirectDrawDiscovery {
         this.#surfaces.releaseRenderTarget(device.target);
         this.#release(device.parent);
         return 0;
+    }
+
+    #getParent(receiver, output) {
+        const device = this.#devices.get(receiver);
+        if (!device || !this.#valid(output, 4)) return E_INVALIDARG;
+        this.#addRef(device.parent);
+        this.#put(output, device.parent);
+        return S_OK;
     }
 
     #deviceCaps(receiver, output) {

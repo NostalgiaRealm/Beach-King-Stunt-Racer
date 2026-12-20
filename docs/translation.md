@@ -1,4 +1,27 @@
-# Win32 x86-to-WebAssembly feasibility
+# Win32 x86-to-WebAssembly translation
+
+## Davilex bulk build and startup
+
+The current build uses [A2 Racer 4](https://github.com/NostalgiaRealm/A2-Racer-4) at `f2f81fb43596a23707fd10d6697617cef83e371c`. [The adapter](../tools/translation/a2_bulk.py) runs A2's PE loader, compiler, function discovery, x87 and flag analyses, lifter and Wasm writer directly. The five compiler file hashes are recorded in `link.json`. The inputs are the original Davilex disc executable, [the Ghidra inventory](../original-game-decompiled/LLM_GUIDE.md#davilex-compiler-inventory) and the [reviewed entry ranges](../tools/translation/davilex-harbour-link.json). Keep the A2 installation unmodified. The earlier RedCat build below is useful for focused comparisons.
+
+Run from the Beach King project root with Python and Capstone, Node, WABT and a staged Davilex disc in `work/web-preview`. Use a new directory for the output. The Node check uses only the staging area's filesystem, ISO reader and media.
+
+```bash
+set -e
+out=work/translation/davilex-a2-retest
+~/.local/share/reverse-engineering/python-analysis/bin/python -B tools/translation/link_davilex.py \
+  --reference '../A2 Racer 4' --inventory original-game-decompiled/davilex \
+  --executable 'work/media/disc/Beach King.exe' --output "$out"
+wasm-validate "$out/program.wasm"
+node tools/translation/check-linked-startup.mjs "$out" work/web-preview > "$out/startup-full.json"
+node tools/translation/check-win32-locale.mjs
+```
+
+The December 20 untraced build starts from 6,843 Ghidra entries. It follows calls, virtual tables, 72 NetImmerse object factory registrations and 453 additional callback candidates. It emitted 10,079 Wasm procedure bodies. Another 58 candidates trap explicitly if called. The [link report](../work/translation/davilex-a2-original-startup/link.json) lists 60 direct edges to those entries and seven distinct decode overlaps. Indirect call targets still require live checks. Some discovered addresses may be data. These counts cannot establish a completion percentage.
+
+The adapter keeps Beach King's original image addresses, uses a heap base of `0x01800000`, supplies the scalar x87 CPU profile queried by NetImmerse and binds the two verified one-input, one-output x87 intrinsics to A2's implementations. The browser regains control at the original message loop. [The Win32 application host](../web/recompiled/davilex-application.mjs) enters the CRT heap and initializer routines and invokes the game's own application startup at `0x0049C8F0`.
+
+The [startup check](../work/translation/davilex-a2-original-startup/startup-full.json) verified the English disc configuration, successful startup, the first message-loop turn, the original 640×480 RGB565 flip chain with D16 depth, 14 texture uploads including both font atlases, and the 106-entry keyboard mapping. Up and Right were pressed together and released through the original keyboard poller. The check used no audio device. The next live call requests Windows movie playback at `0x004FC1EF`. Title, Harbour, sound, play and Pause layout, the 8× frame rate and other editions still require live checks.
 
 ## Build-time translation of original Beach King code
 
@@ -260,7 +283,7 @@ node tools/translation/check-linked-directdraw-discovery.mjs "$build" "$build/ap
 
 build=work/translation/verify-factory
 "$python_translation" -B tools/translation/link_davilex.py --reference "$ref" --executable "$original" \
-  --trace 0x559790 --trace 0x559900 --trace 0x55A360 --output "$build"
+  --trace 0x4C3FA0 --trace 0x559790 --trace 0x559900 --trace 0x55A360 --output "$build"
 "$python_translation" -B tools/translation/harbour_app_construction_reference.py --alias-boundary > "$build/app.json"
 node tools/translation/check-linked-app-construction.mjs "$build" "$build/app.json"
 node tools/translation/check-linked-factory-archive.mjs "$build" work/web-release-independent-movies-r10

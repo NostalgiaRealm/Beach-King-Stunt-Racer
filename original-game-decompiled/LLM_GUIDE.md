@@ -1,5 +1,21 @@
 # Original PC runtime index
 
+## Davilex compiler inventory
+
+[The function inventory](davilex/functions.csv) and [non-returning entries](davilex/noreturn_functions.csv) feed the [A2 Racer 4 bulk build](../docs/translation.md#davilex-bulk-build-and-startup). These are Ghidra analysis results for the Davilex disc executable only. They describe addresses and body ranges. Additional callback discovery and original execution checks are necessary.
+
+To reproduce the inventory with Ghidra 12.1.4, use a temporary script path without commas. Compare the output before updating the tracked CSV files.
+
+```bash
+scratch=$(mktemp -d)
+cp original-game-decompiled/ExportFunctions.java "$scratch/"
+mkdir "$scratch/project" "$scratch/export"
+ghidra-headless "$scratch/project" BeachKingInventory \
+  -import "$PWD/work/media/disc/Beach King.exe" -max-cpu 1 \
+  -scriptPath "$scratch" -postScript ExportFunctions.java "$scratch/export"
+diff -ru original-game-decompiled/davilex "$scratch/export"
+```
+
 ## Sources and installed identity
 
 The immutable input directory is `/mnt/Storage/Cloud/YouTube/Games/Beach King Stunt Racer (2003, PC)/`. The source collections are the `Separate Davilex CD image.7z` and `Dutch setup file collection.7z` archives with the game name prefixed. Extract them separately. The ISO and expanded collection are held locally under `work/media/iso/` and `work/media/loose/`. `work/media/disc/` is the expanded ISO. The sibling Source records archive attributes the upstream loose material to the Archive.org item `beach-king-stunt-racer.-7z`. It does not establish how the executable variant was produced.

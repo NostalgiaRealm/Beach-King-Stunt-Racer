@@ -2,7 +2,7 @@
 
 Run the original 2003 Win32 PC program and its original data. The full specification is [docs/request.txt](docs/request.txt). The PC releases set the acceptance baseline. Keep the original media and both supplied variants intact. Use normal installation and launch paths with access protections unchanged.
 
-Rick requires [A2 Racer 4-style build-time translation to WebAssembly](</home/rick/Documents/Work/Ports/preferences/20261202T221613Z-game-port-native-recompilation.md>) for the browser and desktop builds. Use the existing Berrry build for reference during the migration. Keep runtime x86 interpretation out of player builds. Verify actual translated gameplay at the requested low-end CPU setting before release.
+Use [A2 Racer 4’s compiler and bulk build](</home/rick/Documents/Work/Ports/preferences/20261202T221613Z-game-port-native-recompilation.md>) for the browser and desktop builds. Compile the original game to WebAssembly at build time. Use the existing Berrry build for reference during the migration. Keep runtime x86 interpretation out of player builds. Verify actual translated gameplay at the requested low-end CPU setting early.
 
 ## Public source builds and independent hosting
 
@@ -13,7 +13,7 @@ Document how to serve the complete browser export on a separate website. Record 
 ## Layout and local checks
 
 - `original-game-decompiled/LLM_GUIDE.md` identifies the inputs, artifacts, renderer and runtime dependencies. `media-index.json` maps every original disc and collection path to byte count and SHA-256. Regenerate it with `python3 tools/index-media.py work/media/disc work/media/loose` after extracting the supplied archives into working copies.
-- `docs/translation.md` and `tools/translation/` record the original x86-to-Wasm work. `harbour_transform.py` builds and verifies the first complete original Davilex renderer helper. Use the exact reference paths and revisions in the report.
+- Follow [the bulk build and startup check](docs/translation.md#davilex-bulk-build-and-startup) using `link_davilex.py --inventory original-game-decompiled/davilex` with the A2 Racer 4 checkout. The bounded RedCat builds are regression fixtures. Use the bulk report and the first failing live call to prioritize fixes.
 - `tools/wine-reference.sh work/media/disc work/reference/wine-en setup` runs the original installer in a private Wine prefix and Xvfb display. Use separate directories for languages. Run `WINE_DESKTOP=800x600 tools/wine-reference.sh work/media/disc work/reference/wine-en play` for the working desktop mode. See [the reference evidence](docs/functional-parity.md) for reproduction and the observed fixes.
 - `./play-linux [en|nl|fr|de]` starts a local player profile with stock Wine. See [docs/linux-launcher.md](docs/linux-launcher.md) for prerequisites and save paths.
 - `web/` and `tools/build-preview.py` assemble a local multilingual browser preview around the pinned Berrry Wine runtime. Run `node tools/serve-preview.mjs work/web-preview 8091` after assembly. See [docs/web-preview.md](docs/web-preview.md) for the runtime pin, inputs and remaining release work.

@@ -131,8 +131,9 @@ function startSource(stream, frame) {
  * The mounted VFS must have the selected file resident before a synchronous
  * AIL_open_stream. AudioContext ownership and gesture resume stay with the host.
  */
-export function bindMilesStreams(machine, imports, vfs, { audioContext, destination } = {}) {
+export function bindMilesStreams(machine, imports, vfs, { audioContext, destination, findWindow } = {}) {
     const drivers = new Map();
+    const driverWindows = new Map();
     const streams = new Map();
     const voices = new Map();
     const hasStartup = imports.some(({ name }) => name.toUpperCase() === 'MSS32.DLL!_AIL_STARTUP@0');
@@ -182,6 +183,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
 
     function closeDigitalDriver(handle) {
         if (!drivers.delete(handle)) return 0;
+        driverWindows.delete(handle);
         if (fast2D?.driver === handle) closeFast2D(FAST_2D_PROVIDER);
         for (const [streamHandle, stream] of streams) {
             if (stream.driver === handle) closeStream(streamHandle);
@@ -423,6 +425,11 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         // The Web Audio implementation supplies its provider directly.
         ['_AIL_set_redist_directory@4', [1, () => 0]],
         ['_AIL_set_file_callbacks@16', [4, setFileCallbacks]],
+        ['_AIL_set_DirectSound_HWND@8', [2, (driver, hwnd) => {
+            if (!drivers.has(driver) || !findWindow?.(hwnd)) return 0;
+            driverWindows.set(driver, hwnd);
+            return 1;
+        }]],
         ['_AIL_startup@0', [0, startup]],
         ['_AIL_shutdown@0', [0, shutdown]],
         ['_AIL_open_digital_driver@16', [4, openGuestDigitalDriver]],

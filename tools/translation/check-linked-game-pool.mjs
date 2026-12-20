@@ -36,7 +36,7 @@ function accessMemory(machine) {
     return { bytes, word, put, hex };
 }
 
-export function bindObservedHeapAndVersion(machine, link, word) {
+export function bindObservedHeapAndVersion(machine, link, word, services = {}) {
     const calls = [];
     const lastError = { value: 0 };
     const host = { view: machine.view, layout: machine.layout, bindImport(name, stackBytes, implementation) {
@@ -51,7 +51,7 @@ export function bindObservedHeapAndVersion(machine, link, word) {
             return result;
         });
     } };
-    new Win32Heap(host, { lastError }).bind(link.imports);
+    services.heap = new Win32Heap(host, { lastError }).bind(link.imports);
     bindWin32Version(host, { major: 5, minor: 1, build: 2600, platform: 2, servicePack: 'Service Pack 3', lastError });
     return calls;
 }
@@ -241,7 +241,8 @@ export async function verifyLinkedGamePool(directory, nativeFixture, {
     assert.equal(link.layout.STACK_TOP, 0x3e0000);
     const machine = await new GuestMachine(link).instantiate(program, { trace });
     const { bytes, word, put, hex } = accessMemory(machine);
-    const calls = bindObservedHeapAndVersion(machine, link, word);
+    const services = {};
+    const calls = bindObservedHeapAndVersion(machine, link, word, services);
     const actions = [];
 
     function invoke(name, entry, args, ecx = 0) {
@@ -334,7 +335,7 @@ export async function verifyLinkedGamePool(directory, nativeFixture, {
         ...(original.fullApp ? { globalApp: extra.globalApp, registry: extra.registry, registryReady: extra.registryReady } : {}),
         ...(windowPair ? { windowPair: verifyWindowPair(machine, link, extra.descriptor, original.fullApp) } : {}),
         ...(registered ? { registration: registered.result } : {}),
-        ...(afterRegistration ? { afterRegistration: afterRegistration(machine, link, nativeRegistration, registered, calls) } : {}),
+        ...(afterRegistration ? { afterRegistration: afterRegistration(machine, link, nativeRegistration, registered, calls, services) } : {}),
     };
 }
 

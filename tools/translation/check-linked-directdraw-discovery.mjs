@@ -10,20 +10,26 @@ const HEAD = 0x67794c;
 const ADAPTER_SELECTIONS = [0x677950, 0x677954, 0x677958];
 const NEXT_CONFIGURATION = 0x4b9990;
 const READ_ROOT_CONFIGURATION = 0x4c4140;
+const ENUMERATE_TEXTURE_FORMATS = 0x5d3190;
+const UPLOAD_TEXTURE_MIPS = 0x5d57b0;
+const DISPLAY_MODE = { width: 640, height: 480, bits: 32, refreshRate: 60 };
 const APP = 0x21000;
-const [build, application, registration, nativeDiscovery, ...extra] = process.argv.slice(2);
-assert(build && application && registration && nativeDiscovery && !extra.length,
-    'Usage: node check-linked-directdraw-discovery.mjs BUILD_DIR APP_X86_JSON WINDOW_X86_JSON DISCOVERY_X86_JSON');
+const [build, application, registration, nativeDiscovery, mode, ...extra] = process.argv.slice(2);
+const completeRenderer = mode === '--complete-renderer';
+assert(build && application && registration && nativeDiscovery && (mode === undefined || completeRenderer) && !extra.length,
+    'Usage: node check-linked-directdraw-discovery.mjs BUILD_DIR APP_X86_JSON WINDOW_X86_JSON DISCOVERY_X86_JSON [--complete-renderer]');
 const native = JSON.parse(await readFile(nativeDiscovery, 'utf8'));
+if (completeRenderer) assert.equal(native.result.windowSurfaces?.boundary.target, ENUMERATE_TEXTURE_FORMATS,
+    '--complete-renderer requires the native --through-window-surfaces receipt');
 
 const traces = [];
-let stopAt;
+const boundaryObservers = new Map();
 function trace(registers) {
     traces.push(registers);
-    if (registers.target === stopAt) throw registers;
+    boundaryObservers.get(registers.target)?.(registers);
 }
 
-function bindObservedDiscovery(machine, scratchBase, { windows, calls }) {
+function bindObservedDiscovery(machine, scratchBase, { windows, calls }, { heap }) {
     const hex = (address, count) => Buffer.from(machine.view.buffer, address, count).toString('hex');
     const active = [];
     const word = address => machine.view.getUint32(address, true);
@@ -49,6 +55,12 @@ function bindObservedDiscovery(machine, scratchBase, { windows, calls }) {
                 call.adapterGuidHex = hex(args[1], 16);
             } else if (name === 'IDirect3DDevice7.GetCaps') {
                 call.capsHex = hex(args[1], 236);
+            } else if (completeRenderer && name === 'IDirectDrawSurface7.Lock' && call.result === 0) {
+                const descriptor = args[2];
+                call.descriptorHex = hex(descriptor, 124);
+                call.pixels = word(descriptor + 0x24);
+            } else if (completeRenderer && name === 'IDirect3DDevice7.ValidateDevice' && call.result === 0) {
+                call.passes = word(args[1]);
             }
             return call.result;
         } finally {
@@ -75,9 +87,16 @@ function bindObservedDiscovery(machine, scratchBase, { windows, calls }) {
             return result;
         },
     };
-    const draw = new DirectDrawDiscovery(host, { scratchBase, findWindow: hwnd => windows.window(hwnd) });
+    const uploads = [];
+    const draw = new DirectDrawDiscovery(host, {
+        scratchBase, heap, displayModes: [DISPLAY_MODE], findWindow: hwnd => windows.window(hwnd),
+        ...(completeRenderer ? { onTexture(address, texture) {
+            const { bytes, ...layout } = texture;
+            uploads.push({ address, ...layout, pixelsHex: Buffer.from(bytes).toString('hex') });
+        } } : {}),
+    });
     bindWin32Modules(host, { 'DDRAW.DLL': draw.bind() });
-    return { calls, draw };
+    return { calls, draw, uploads };
 }
 
 function compareCalls(calls, reference, nativeModule) {
@@ -124,7 +143,75 @@ function displayOptions(view, bytes) {
     };
 }
 
-function verifyDiscovery(machine, link, windowOracle, registered, heapCalls) {
+function originalTextureSource(registers, word, hex) {
+    assert.equal(word(registers.esp), 0x5d5407, 'Initial texture upload from the original texture constructor');
+    const source = word(registers.esp + 4);
+    const surface = word(registers.ecx + 0x44);
+    assert(surface);
+    const width = word(word(source + 0x30));
+    const height = word(word(source + 0x34));
+    const offsets = word(source + 0x38);
+    const levels = word(source + 0x3c);
+    const bytesPerPixel = word(source + 0x40);
+    assert.deepEqual([width, height, levels, bytesPerPixel], [2, 1, 1, 2]);
+    assert.deepEqual([word(offsets), word(offsets + 4)], [0, 4]);
+    // The original stage constructor writes a black texel and a white texel.
+    const pixelsHex = hex(word(source + 0x2c), 4);
+    assert.equal(pixelsHex, '0000ffff');
+    return { source, surface, pixelsHex };
+}
+
+function verifyCompleteRenderer({ result, entryRegisters, expected, calls, uploads, sources, draw, word }) {
+    assert.equal(result.eax, expected.renderer, 'Original windowed factory returned its live renderer');
+    assert.equal(result.esp, entryRegisters.esp + 4, 'Factory returns without cleaning its seven cdecl arguments');
+    for (const register of ['ebx', 'ebp', 'esi', 'edi']) assert.equal(result[register], entryRegisters[register], register);
+    assert.equal(word(result.eax), 0x62c4e8, 'Original renderer vtable');
+    assert.equal(word(result.eax + 0x40), expected.framebuffer);
+    assert.equal(word(result.eax + 0x28), expected.device);
+    const device = draw.device(expected.device);
+    assert.equal(device.renderTarget, expected.back);
+    assert.equal(draw.surface(expected.back).depthBuffer, expected.depth);
+
+    const [source] = sources;
+    const [upload] = uploads;
+    assert.equal(sources.length, 1);
+    assert.equal(uploads.length, 1);
+    const format = [32, 0x40, 0, 16, 0xf800, 0x07e0, 0x001f, 0];
+    assert.deepEqual(upload, {
+        address: source.surface, width: 2, height: 1, pitch: 4, bits: 16, format,
+        revision: 1, level: 0, attached: 0, pixelsHex: source.pixelsHex,
+    });
+    const textureCalls = calls.filter(call => call.surface === source.surface || call.args[0] === source.surface);
+    assert.deepEqual(textureCalls.map(({ name, returnVa, result }) => [name, returnVa, result]), [
+        ['IDirectDraw7.CreateSurface', 0x5d5786, 0],
+        ['IDirectDrawSurface7.AddRef', 0x5d5800, 2],
+        ['IDirectDrawSurface7.Lock', 0x5d5862, 0],
+        ['IDirectDrawSurface7.Unlock', 0x5d58f4, 0],
+        ['IDirectDrawSurface7.GetAttachedSurface', 0x5d5904, 0x887600ff],
+        ['IDirectDrawSurface7.Release', 0x5d5939, 1],
+    ]);
+    assert.deepEqual(textureCalls[0].requestedDimensions, [2, 1]);
+    assert.equal(textureCalls[0].flags, 0x1007);
+    assert.equal(textureCalls[0].caps, 0x1800);
+    const lock = textureCalls[2];
+    const desc = Buffer.from(lock.descriptorHex, 'hex');
+    assert(lock.pixels > 0);
+    assert.equal(desc.readUInt32LE(4) & 0x808, 0x808, 'Lock returned writable pixels and pitch');
+    assert.equal(desc.readUInt32LE(0x10), 4);
+    assert.deepEqual(format.map((_, i) => desc.readUInt32LE(0x48 + i * 4)), format);
+    const validations = calls.filter(call => call.name === 'IDirect3DDevice7.ValidateDevice');
+    const baseline = validations.filter(call => call.returnVa === 0x5d98f7);
+    assert(baseline.length > 0, 'Original device validation call');
+    for (const validation of baseline) {
+        assert.equal(validation.args[0], expected.device);
+        assert.equal(validation.result, 0);
+        assert.equal(validation.passes, 1);
+    }
+    assert.deepEqual(device.stages.slice(0, 2).map(stage => [stage.get(1), stage.get(4)]), [[2, 2], [1, 1]]);
+    return { result, source, upload, textureCalls, validations, callCount: calls.length };
+}
+
+function verifyDiscovery(machine, link, windowOracle, registered, heapCalls, services) {
     const { view } = machine;
     const word = address => view.getUint32(address, true);
     const bytes = new Uint8Array(view.buffer);
@@ -137,7 +224,7 @@ function verifyDiscovery(machine, link, windowOracle, registered, heapCalls) {
     assert.equal(native.schema, 1);
     assert.equal(native.peSha256, link.imageSha256);
     assert.deepEqual(native.priorWindow, windowOracle.output);
-    const { calls, draw } = bindObservedDiscovery(machine, native.profile.scratchBase, registered);
+    const { calls, draw, uploads } = bindObservedDiscovery(machine, native.profile.scratchBase, registered, services);
     const discoveryStart = calls.length;
     assert.equal(word(HEAD), 0);
     assert.equal(word(0x67795c), 0);
@@ -251,67 +338,105 @@ function verifyDiscovery(machine, link, windowOracle, registered, heapCalls) {
         const entryStack = 0x381fe0;
         [0, ...args].forEach((value, i) => view.setUint32(entryStack + 4 * i, value, true));
         const { target, esp, returnVa, ecx } = expected.boundary;
-        if (linked(target)) {
-            assert(link.tracedEntries?.includes(target), 'For the intermediate boundary build with --trace 0x' + target.toString(16));
-            stopAt = target;
+        const entryRegisters = { esp: entryStack, eax: 0x76543210, edx: 0x23456789,
+            ebx: 0x13572468, ebp: 0x24681357, esi: 0x1234abcd, edi: 0xabcdef12 };
+        function requireTrace(address) {
+            assert(link.tracedEntries?.includes(address),
+                'For the renderer boundary build with --trace 0x' + address.toString(16));
         }
         // The native fixture uses an independent stack for this call. Compare it before any initialization
         // changes its owner, both render-state tables or the retained IDirect3D7 pointer.
-        assert.throws(() => machine.invoke(expected.entry, { esp: entryStack, eax: 0x76543210, edx: 0x23456789,
-            ebx: 0x13572468, ebp: 0x24681357, esi: 0x1234abcd, edi: 0xabcdef12 }), error => {
-            if (error.target !== target || error.esp !== esp) return false;
-            if (linked(target)) assert.equal(error.ecx, ecx);
-            else assert.equal(error.returnVa, returnVa);
-            return true;
-        });
-        assert.equal(word(esp), returnVa);
-        if (expected.boundary.args) {
-            assert.deepEqual(expected.boundary.args.map((_, i) => word(esp + 4 * (i + 1))), expected.boundary.args);
-        }
-        const observed = calls.slice(start);
-        compareCalls(observed, expected.calls);
-        assert.deepEqual(heapCalls.slice(heapStart), expected.heapCalls);
-        const address = observed[2].args[2] - 0x24;
-        assert.equal(address, expected.renderer);
-        assert.equal(hex(address, 0x2d8), expected.rendererHex);
-        if (native.result.windowSurfaces) {
-            const framebuffer = word(address + 0x40);
-            assert.equal(framebuffer, expected.framebuffer);
-            assert.equal(hex(framebuffer, 0xbc), expected.framebufferHex);
-            const state = word(address + 0x110);
-            assert.equal(state, expected.deviceState);
-            assert.equal(hex(state, 0x2c), expected.deviceStateHex);
-            assert.equal(hex(word(state + 0x18), 37 * 4), '00'.repeat(37 * 4));
-            assert.equal(word(address + 0x28), expected.device);
-            assert.equal(draw.device(expected.device).renderTarget, expected.back);
-            assert.equal(draw.surface(expected.back).depthBuffer, expected.depth);
-            assert.equal(word(framebuffer + 0x44), expected.clipper);
-            owner = compareOwner(expected.owner, word(framebuffer), observed.slice(0, 2));
-            const surfaces = {};
-            for (const [handle, caps] of Object.entries(expected.caps)) {
-                const surface = draw.surface(Number(handle));
-                assert.deepEqual([surface.width, surface.height, surface.caps, surface.window, surface.bits],
-                    [expected.width, expected.height, caps, expected.coopWindow, Number(handle) === expected.depth ? 16 : 32]);
-                surfaces[handle] = surface;
+        function comparePrefix() {
+            assert.equal(word(esp), returnVa);
+            if (expected.boundary.args) {
+                assert.deepEqual(expected.boundary.args.map((_, i) => word(esp + 4 * (i + 1))), expected.boundary.args);
             }
-            for (const [i, original] of expected.calls.entries()) {
-                const { callbackEsp, callbackReturnEsp, ...fields } = original;
-                if (callbackEsp !== undefined) assert.equal(callbackReturnEsp - callbackEsp, 4 + fields.callbackArgs.length * 4);
-                for (const [name, value] of Object.entries(fields)) {
-                    assert.deepEqual(observed[i][name], value, fields.name + ' ' + name);
+            const observed = calls.slice(start);
+            compareCalls(observed, expected.calls);
+            assert.deepEqual(heapCalls.slice(heapStart), expected.heapCalls);
+            const address = observed[2].args[2] - 0x24;
+            assert.equal(address, expected.renderer);
+            assert.equal(hex(address, 0x2d8), expected.rendererHex);
+            if (native.result.windowSurfaces) {
+                const framebuffer = word(address + 0x40);
+                assert.equal(framebuffer, expected.framebuffer);
+                assert.equal(hex(framebuffer, 0xbc), expected.framebufferHex);
+                const state = word(address + 0x110);
+                assert.equal(state, expected.deviceState);
+                assert.equal(hex(state, 0x2c), expected.deviceStateHex);
+                assert.equal(hex(word(state + 0x18), 37 * 4), '00'.repeat(37 * 4));
+                assert.equal(word(address + 0x28), expected.device);
+                assert.equal(draw.device(expected.device).renderTarget, expected.back);
+                assert.equal(draw.surface(expected.back).depthBuffer, expected.depth);
+                assert.equal(word(framebuffer + 0x44), expected.clipper);
+                owner = compareOwner(expected.owner, word(framebuffer), observed.slice(0, 2));
+                const surfaces = {};
+                for (const [handle, caps] of Object.entries(expected.caps)) {
+                    const surface = draw.surface(Number(handle));
+                    assert.deepEqual([surface.width, surface.height, surface.caps, surface.window, surface.bits],
+                        [expected.width, expected.height, caps, expected.coopWindow, Number(handle) === expected.depth ? 16 : 32]);
+                    surfaces[handle] = surface;
                 }
+                for (const [i, original] of expected.calls.entries()) {
+                    const { callbackEsp, callbackReturnEsp, ...fields } = original;
+                    if (callbackEsp !== undefined) assert.equal(callbackReturnEsp - callbackEsp, 4 + fields.callbackArgs.length * 4);
+                    for (const [name, value] of Object.entries(fields)) {
+                        assert.deepEqual(observed[i][name], value, fields.name + ' ' + name);
+                    }
+                }
+                renderer = { address, bytes: 0x2d8, framebuffer, surfaces, device: expected.device, calls: observed,
+                    ...(completeRenderer ? { nativeBoundary: target } : { stoppedAt: target }) };
+            } else {
+                assert.equal(address, ecx);
+                assert.equal(word(address + 0x24), expected.interface);
+                const tables = [0x38, 0x120].map(offset => ({
+                    address: word(address + offset), slots: word(address + offset - 4),
+                }));
+                assert.deepEqual(tables, expected.stateTables);
+                for (const table of tables) assert.equal(hex(table.address, table.slots * 4), '00'.repeat(table.slots * 4));
+                owner = compareOwner(expected.owner, word(esp + 4), observed.slice(0, 2));
+                renderer = { address, bytes: 0x2d8, tables, interface: word(address + 0x24), calls: observed, stoppedAt: target };
             }
-            renderer = { address, bytes: 0x2d8, framebuffer, surfaces, device: expected.device, calls: observed, stoppedAt: target };
+        }
+
+        if (completeRenderer) {
+            requireTrace(target);
+            requireTrace(UPLOAD_TEXTURE_MIPS);
+            const sources = [];
+            boundaryObservers.set(target, registers => {
+                assert.equal(renderer, undefined, 'Original windowed factory enters the native boundary once');
+                assert.deepEqual([registers.esp, registers.ecx], [esp, ecx]);
+                comparePrefix();
+            });
+            boundaryObservers.set(UPLOAD_TEXTURE_MIPS, registers => {
+                assert(renderer, 'The native prefix must match before the original upload');
+                sources.push(originalTextureSource(registers, word, hex));
+            });
+            try {
+                const result = machine.invoke(expected.entry, entryRegisters);
+                assert(renderer, 'Completed factory must reach the native renderer boundary');
+                renderer.complete = verifyCompleteRenderer({ result, entryRegisters, expected,
+                    calls: calls.slice(start + expected.calls.length), uploads, sources, draw, word });
+            } finally {
+                boundaryObservers.delete(target);
+                boundaryObservers.delete(UPLOAD_TEXTURE_MIPS);
+            }
         } else {
-            assert.equal(address, ecx);
-            assert.equal(word(address + 0x24), expected.interface);
-            const tables = [0x38, 0x120].map(offset => ({
-                address: word(address + offset), slots: word(address + offset - 4),
-            }));
-            assert.deepEqual(tables, expected.stateTables);
-            for (const table of tables) assert.equal(hex(table.address, table.slots * 4), '00'.repeat(table.slots * 4));
-            owner = compareOwner(expected.owner, word(esp + 4), observed.slice(0, 2));
-            renderer = { address, bytes: 0x2d8, tables, interface: word(address + 0x24), calls: observed, stoppedAt: target };
+            if (linked(target)) {
+                requireTrace(target);
+                boundaryObservers.set(target, registers => { throw registers; });
+            }
+            try {
+                assert.throws(() => machine.invoke(expected.entry, entryRegisters), error => {
+                    if (error.target !== target || error.esp !== esp) return false;
+                    if (linked(target)) assert.equal(error.ecx, ecx);
+                    else assert.equal(error.returnVa, returnVa);
+                    return true;
+                });
+            } finally {
+                boundaryObservers.delete(target);
+            }
+            comparePrefix();
         }
     }
     return { postWindow, head, dimensions, display, ...(options ? { options } : {}), ...(owner ? { owner } : {}),

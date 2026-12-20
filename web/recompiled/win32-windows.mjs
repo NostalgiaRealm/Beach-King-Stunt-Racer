@@ -58,9 +58,11 @@ export class Win32Windows {
     #nextWindow = 0x10001;
     #nextPaintDC = 0x30001;
     #active = 0;
+    #cursorCount = 0;
+    #onCursorVisibility;
 
     constructor(machine, {
-        scratchBase, scratchBytes, nonClientInsets = originalFrame, onMessage, lastError = { value: 0 },
+        scratchBase, scratchBytes, nonClientInsets = originalFrame, onMessage, onCursorVisibility, lastError = { value: 0 },
     } = {}) {
         const end = scratchBase + scratchBytes;
         if (!Number.isSafeInteger(scratchBase) || scratchBase <= 0 || scratchBase % 4
@@ -74,6 +76,7 @@ export class Win32Windows {
         this.#scratchLimit = end;
         this.#frame = nonClientInsets;
         this.#onMessage = onMessage;
+        this.#onCursorVisibility = onCursorVisibility;
         this.#lastError = lastError;
     }
 
@@ -83,6 +86,7 @@ export class Win32Windows {
             [USER32 + 'CreateWindowExA', [12, this.#createWindow]],
             [USER32 + 'AdjustWindowRect', [3, this.#adjustRect]],
             [USER32 + 'ShowWindow', [2, this.#showWindow]],
+            [USER32 + 'ShowCursor', [1, this.#showCursor]],
             [USER32 + 'UpdateWindow', [1, this.#updateWindow]],
             [USER32 + 'DefWindowProcA', [4, this.#defaultProc]],
             [USER32 + 'BeginPaint', [2, this.#beginPaint]],
@@ -103,6 +107,18 @@ export class Win32Windows {
             this.#machine.bindImport(name, words * 4, esp => implementation.apply(this, this.#words(esp + 4, words)));
         }
         return this;
+    }
+
+    get cursorVisible() {
+        return this.#cursorCount >= 0;
+    }
+
+    #showCursor(show) {
+        // The game repeats ShowCursor until the returned signed count crosses zero.
+        const previous = this.cursorVisible;
+        this.#cursorCount += show ? 1 : -1;
+        if (previous !== this.cursorVisible) this.#onCursorVisibility?.(this.cursorVisible);
+        return this.#cursorCount;
     }
 
     window(hwnd) {

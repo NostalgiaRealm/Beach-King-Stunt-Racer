@@ -19,12 +19,21 @@ const ROOM_BYTES = 0x400;
 const OBJECT_BYTES = 0x10;
 const SURFACE_VTABLE_OFFSET = 0x200;
 const CLIPPER_VTABLE_OFFSET = 0x300;
+const PALETTE_VTABLE_OFFSET = 0x340;
+const PALETTE_IID = '84db146c33a7ce11a5210020af0be560';
 const DESC_CAPS = 0x1;
 const DESC_HEIGHT = 0x2;
 const DESC_WIDTH = 0x4;
 const DESC_PITCH = 0x8;
 const DESC_BACK_BUFFERS = 0x20;
 const DESC_PIXEL_FORMAT = 0x1000;
+const DESC_PIXELS = 0x800;
+const DESC_MIP_COUNT = 0x20000;
+const CAP_TEXTURE = 0x1000;
+const CAP_MIPMAP = 0x400000;
+const DDERR_SURFACEBUSY = 0x887601ae;
+const DDERR_NOTLOCKED = 0x88760248;
+const DDERR_INVALIDPIXELFORMAT = 0x88760091;
 const DESC_REFRESH = 0x40000;
 const CAP_BACK_BUFFER = 0x4;
 const CAP_COMPLEX = 0x8;
@@ -38,6 +47,15 @@ const COLOR_SURFACE_CAPS = CAP_PRIMARY | CAP_COMPLEX | CAP_FLIP | 0x10006840;
 const SURFACE_IID = '805a67069b3bd211b92f00609797ea5b';
 const CLIPPER_IID = '85db146c33a7ce11a5210020af0be560';
 const UNKNOWN_IID = '0000000000000000c000000000000046';
+export const TEXTURE_FORMATS = [
+    // DDPIXELFORMAT flags, bit count and channel masks. The original enumeration callback selects each layout.
+    [0x40, 16, 0x7c00, 0x03e0, 0x001f, 0],
+    [0x40, 16, 0xf800, 0x07e0, 0x001f, 0],
+    [0x40, 32, 0xff0000, 0x00ff00, 0x0000ff, 0],
+    [0x41, 16, 0x7c00, 0x03e0, 0x001f, 0x8000],
+    [0x41, 16, 0x0f00, 0x00f0, 0x000f, 0xf000],
+    [0x41, 32, 0xff0000, 0x00ff00, 0x0000ff, 0xff000000],
+];
 const COLOR_MASKS = {
     16: [0xf800, 0x07e0, 0x001f],
     32: [0xff0000, 0x00ff00, 0x0000ff],
@@ -51,12 +69,13 @@ export function writeDepthFormat(view, address) {
     putWords(view, address, DEPTH_FORMAT);
 }
 
-export function writeSurfaceDescription(view, address, { width, height, bits, refreshRate = 0, caps = 0, backBuffers = 0 }) {
+export function writeSurfaceDescription(view, address, { width, height, bits, refreshRate = 0, caps = 0, backBuffers = 0, format, levels = 0 }) {
     const flags = DESC_HEIGHT | DESC_WIDTH | DESC_PITCH | DESC_PIXEL_FORMAT
-        | (caps ? DESC_CAPS : 0) | (refreshRate ? DESC_REFRESH : 0) | (backBuffers ? DESC_BACK_BUFFERS : 0);
+        | (levels ? DESC_MIP_COUNT : 0) | (caps ? DESC_CAPS : 0) | (refreshRate ? DESC_REFRESH : 0) | (backBuffers ? DESC_BACK_BUFFERS : 0);
     new Uint8Array(view.buffer, address, SURFACE_DESC_BYTES).fill(0);
-    putWords(view, address, [SURFACE_DESC_BYTES, flags, height, width, Math.ceil(width * bits / 32) * 4, backBuffers, refreshRate]);
+    putWords(view, address, [SURFACE_DESC_BYTES, flags, height, width, Math.ceil(width * bits / 32) * 4, backBuffers, levels || refreshRate]);
     if (caps & CAP_ZBUFFER) writeDepthFormat(view, address + 0x48);
+    else if (format) putWords(view, address + 0x48, format);
     else putWords(view, address + 0x48, [PIXEL_FORMAT_BYTES, 0x40, 0, bits, ...COLOR_MASKS[bits], 0]);
     view.setUint32(address + 0x68, caps, true);
 }
@@ -68,11 +87,16 @@ export class DirectDrawSurfaces {
     #findWindow;
     #objects = new Map();
     #present;
+    #heap;
+    #textureHeap = 0;
+    #onTexture;
 
-    constructor(machine, { scratchBase, findWindow, present }) {
+    constructor(machine, { scratchBase, findWindow, heap, present, onTexture }) {
         this.#view = machine.view;
         this.#base = scratchBase;
         this.#findWindow = findWindow;
+        this.#heap = heap;
+        this.#onTexture = onTexture;
         this.#present = new DirectDrawPresentHost(() => machine.view, present ?? (() => E_NOTIMPL));
         const { STACK_LOW, STACK_TOP } = machine.layout;
         if (!this.#valid(scratchBase, ROOM_BYTES) || scratchBase % 4
@@ -91,10 +115,16 @@ export class DirectDrawSurfaces {
             [0x30, 'GetAttachedSurface', 3, this.#getAttached],
             [0x58, 'GetSurfaceDesc', 2, this.#getSurfaceDesc],
             [0x60, 'IsLost', 1, null, esp => this.#present.isLost(esp)],
+            [0x64, 'Lock', 5, this.#lock],
             [0x70, 'SetClipper', 2, this.#setClipper],
+            [0x80, 'Unlock', 2, this.#unlock],
         ]);
         this.#bindMethods(machine, CLIPPER_VTABLE_OFFSET, 'IDirectDrawClipper', [...common,
             [0x20, 'SetHWnd', 3, this.#setClipperWindow],
+        ]);
+        this.#bindMethods(machine, PALETTE_VTABLE_OFFSET, 'IDirectDrawPalette', [...common,
+            [0x10, 'GetEntries', 5, (...args) => this.#paletteEntries(false, ...args)],
+            [0x18, 'SetEntries', 5, (...args) => this.#paletteEntries(true, ...args)],
         ]);
     }
 
@@ -105,6 +135,7 @@ export class DirectDrawSurfaces {
         if (!adapter.cooperative) return DDERR_NOCOOPERATIVELEVELSET;
         const flags = this.#word(descriptor + 4);
         const caps = this.#word(descriptor + 0x68);
+        if (caps & CAP_TEXTURE) return this.#createTexture(adapter, descriptor, output, flags, caps);
         const depth = Boolean(caps & CAP_ZBUFFER);
         if (!(flags & DESC_CAPS) || (flags & ~(DESC_CAPS | DESC_WIDTH | DESC_HEIGHT | DESC_BACK_BUFFERS | DESC_PIXEL_FORMAT))
             || !caps || (depth ? ![0x20800, 0x24000].includes(caps) : (caps & ~COLOR_SURFACE_CAPS))) return E_INVALIDARG;
@@ -146,6 +177,108 @@ export class DirectDrawSurfaces {
         if (!depth) this.#present.registerSurface(receiver, { backBuffer: surface.attached });
         if (primary) adapter.primary = receiver;
         this.#put(output, receiver);
+        return S_OK;
+    }
+
+    #createTexture(adapter, descriptor, output, flags, caps) {
+        // The original upload code walks the mip chain with GetAttachedSurface.
+        const mipmaps = Boolean(flags & DESC_MIP_COUNT);
+        const required = DESC_CAPS | DESC_WIDTH | DESC_HEIGHT | DESC_PIXEL_FORMAT;
+        if (flags !== (required | (mipmaps ? DESC_MIP_COUNT : 0))
+            || (caps & (CAP_MIPMAP | CAP_COMPLEX)) !== (mipmaps ? CAP_MIPMAP | CAP_COMPLEX : 0)
+            || (caps & ~(CAP_MIPMAP | CAP_COMPLEX | CAP_TEXTURE | 0x4800))
+            || this.#word(descriptor + 0x6c) || this.#word(descriptor + 0x70) || this.#word(descriptor + 0x74)) return E_INVALIDARG;
+        let width = this.#word(descriptor + 12);
+        let height = this.#word(descriptor + 8);
+        const levels = mipmaps ? this.#word(descriptor + 24) : 1;
+        if (!width || !height || width > 8192 || height > 8192 || !levels
+            || levels > 1 + Math.floor(Math.log2(Math.max(width, height)))) return E_INVALIDARG;
+        const format = Array.from({ length: 8 }, (_, i) => this.#word(descriptor + 0x48 + i * 4));
+        const [size, type, fourCC, bits, ...channels] = format;
+        if (size !== PIXEL_FORMAT_BYTES || fourCC || !TEXTURE_FORMATS.some(candidate =>
+            [type, bits, ...channels].every((v, i) => v === candidate[i]))) return DDERR_INVALIDPIXELFORMAT;
+        if (!this.#heap) return E_NOTIMPL;
+        this.#textureHeap ||= this.#heap.create(0, 0, 0);
+        if (!this.#textureHeap) return E_OUTOFMEMORY;
+        let first = 0, previous;
+        for (let level = 0; level < levels; level++) {
+            const pitch = Math.ceil(width * bits / 32) * 4;
+            const size = pitch * height;
+            // Allocate the COM header and its pixels together on a private guest heap so no CRT allocation can overlap.
+            const address = this.#heap.alloc(this.#textureHeap, 8, OBJECT_BYTES + size);
+            if (!address) {
+                if (first) this.#release(first);
+                return E_OUTOFMEMORY;
+            }
+            first ||= address;
+            const texture = { iid: SURFACE_IID, adapter, references: 1, caps, bits, format,
+                pixels: address + OBJECT_BYTES, width, height, pitch, size, locked: false, revision: 0,
+                window: adapter.window, level, levels: mipmaps ? levels - level : 0, attached: 0 };
+            this.#objects.set(address, texture);
+            this.#put(address, this.#base + SURFACE_VTABLE_OFFSET);
+            this.#present.registerSurface(address);
+            if (previous) previous.attached = address;
+            previous = texture;
+            width = Math.max(1, width >> 1);
+            height = Math.max(1, height >> 1);
+        }
+        this.#put(output, first);
+        return S_OK;
+    }
+
+    texture(address) {
+        const texture = this.#objects.get(address);
+        if (!texture?.pixels || texture.locked) return null;
+        const { width, height, pitch, bits, format, revision, level, size, pixels, attached } = texture;
+        return { width, height, pitch, bits, format: format.slice(), revision, level, attached,
+            bytes: new Uint8Array(this.#view.buffer, pixels, size) };
+    }
+
+    #lock(receiver, rect, descriptor, flags, event) {
+        const texture = this.#objects.get(receiver);
+        if (!texture?.pixels || rect || event || (flags & ~1)) return E_INVALIDARG;
+        if (texture.locked) return DDERR_SURFACEBUSY;
+        const status = this.#getSurfaceDesc(receiver, descriptor);
+        if (status !== S_OK) return status;
+        this.#put(descriptor + 4, this.#word(descriptor + 4) | DESC_PIXELS);
+        this.#put(descriptor + 0x24, texture.pixels);
+        texture.locked = true;
+        return S_OK;
+    }
+
+    #unlock(receiver, rect) {
+        const texture = this.#objects.get(receiver);
+        if (!texture?.pixels || rect) return E_INVALIDARG;
+        if (!texture.locked) return DDERR_NOTLOCKED;
+        texture.locked = false;
+        texture.revision++;
+        this.#onTexture?.(receiver, this.texture(receiver));
+        return S_OK;
+    }
+
+    createPalette(flags, entries, output, outer) {
+        if (!this.#valid(output, 4)) return E_INVALIDARG;
+        this.#put(output, 0);
+        // NetImmerse retains all 256 RGBA entries, including the two ends of the table.
+        if (outer || flags !== 0x44 || !this.#valid(entries, 1024)) return E_INVALIDARG;
+        if (!this.#heap) return E_NOTIMPL;
+        this.#textureHeap ||= this.#heap.create(0, 0, 0);
+        if (!this.#textureHeap) return E_OUTOFMEMORY;
+        const handle = this.#heap.alloc(this.#textureHeap, 8, OBJECT_BYTES + 1024);
+        if (!handle) return E_OUTOFMEMORY;
+        this.#objects.set(handle, { iid: PALETTE_IID, references: 1 });
+        this.#put(handle, this.#base + PALETTE_VTABLE_OFFSET);
+        this.#paletteEntries(true, handle, 0, 0, 256, entries);
+        this.#put(output, handle);
+        return S_OK;
+    }
+
+    #paletteEntries(write, receiver, flags, start, count, buffer) {
+        if (this.#objects.get(receiver)?.iid !== PALETTE_IID || flags || start + count > 256
+            || !this.#valid(buffer, count * 4)) return E_INVALIDARG;
+        const offset = receiver + OBJECT_BYTES + start * 4;
+        const [from, to] = write ? [buffer, offset] : [offset, buffer];
+        new Uint8Array(this.#view.buffer).copyWithin(to, from, from + count * 4);
         return S_OK;
     }
 
@@ -269,12 +402,17 @@ export class DirectDrawSurfaces {
         if (--object.references) return object.references;
         this.#objects.delete(receiver);
         this.#put(receiver, 0);
+        if (object.iid === PALETTE_IID) this.#heap.free(this.#textureHeap, 0, receiver);
         if (object.iid === SURFACE_IID) {
             this.#present.unregisterSurface(receiver);
             if (object.primary && object.adapter.primary === receiver) object.adapter.primary = 0;
             if (object.attached) this.#release(object.attached);
             if (object.depthBuffer) this.#release(object.depthBuffer);
             if (object.clipper) this.#release(object.clipper);
+            if (object.pixels) {
+                this.#onTexture?.(receiver, null);
+                this.#heap.free(this.#textureHeap, 0, receiver);
+            }
         }
         return 0;
     }

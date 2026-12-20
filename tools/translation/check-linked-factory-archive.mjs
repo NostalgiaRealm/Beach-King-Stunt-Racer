@@ -18,7 +18,8 @@ const [link, program, catalog] = await Promise.all([
 ]);
 assert.equal(link.imageSha256, '734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573');
 assert.equal(digest(program), link.wasmSha256);
-assert.deepEqual(link.tracedEntries, [0x559790, 0x559900, 0x55a360]);
+const observeConfig = Boolean(link.procedures[0x4c3fa0]);
+assert.deepEqual(link.tracedEntries, [...(observeConfig ? [0x4c3fa0] : []), 0x559790, 0x559900, 0x55a360]);
 const scan = Boolean(link.procedures[0x4b8e40]);
 
 const require = createRequire(import.meta.url);
@@ -69,6 +70,9 @@ try {
     const phases = [];
     await machine.instantiate(program, { trace({ target, esp }) {
         const returnVa = word(esp);
+        if (target === 0x4c3fa0) {
+            throw Object.assign(new Error('Observed original root configuration load'), { target, esp, returnVa });
+        }
         const args = target === 0x55a360 ? [word(esp + 4)] : [cString(word(esp + 4)), cString(word(esp + 8))];
         phases.push({ target, returnVa, esp, args });
     } });
@@ -100,7 +104,7 @@ try {
     assert.deepEqual([0, 4, 8].map(offset => word(registry + offset)), [0, 0, 0]);
     assert.equal(word(0x674ee0), 0);
     assert.equal(machine.view.getUint8(0x645df0), 1);
-    const stop = assertUnlinkedFactory(machine, scan ? [0x4c3fa0, 0x42970a] : [0x4b8e40, 0x42963b]);
+    const stop = checkFactoryBoundary(machine, scan ? [0x4c3fa0, 0x42970a] : [0x4b8e40, 0x42963b]);
     assert.deepEqual(phases.map(({ target, returnVa, args }) => [target, returnVa, args]), [
         [0x559790, 0x4295c9, ['file:', '.\\']],
         [0x559900, 0x4295d8, ['file:', '.\\BK_PC.img']],
@@ -160,7 +164,7 @@ try {
     provider.close();
 }
 
-function assertUnlinkedFactory(machine, [target, returnVa]) {
+function checkFactoryBoundary(machine, [target, returnVa]) {
     let stop;
     assert.throws(() => machine.call(0x4294d0), error => {
         stop = { target: error.target, returnVa: error.returnVa, esp: error.esp, message: error.message };

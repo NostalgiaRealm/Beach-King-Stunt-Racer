@@ -47,6 +47,7 @@ class CodeRange:
     switches: tuple[SwitchTable, ...] = ()
     fallthrough: HostYield | None = None
     code_start: int | None = None
+    fragment_of: int | None = None
 
     @property
     def start(self):
@@ -57,19 +58,35 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
     x87_entries = x87_entries or {}
     contents = {}
     previous = None
+    by_entry = {scope.entry: scope for scope in scopes}
     for scope in sorted(scopes, key=lambda scope: (scope.start, scope.end)):
         # Some CRT callers enter at different addresses in the same machine-code body.
         same_body = previous is not None and replace(scope, entry=previous.entry) == previous
-        require((previous is None or previous.end <= scope.start or same_body) and any(
+        if scope.fragment_of is not None:
+            # Keep separately testable window setup fragments after the entire caller is linked.
+            parent = by_entry.get(scope.fragment_of)
+            require(parent is not None and parent is previous and parent.fallthrough and scope.fallthrough
+                    and parent.start < scope.start == scope.entry < scope.end <= parent.end,
+                    f"Invalid original fragment at {scope.entry:#x}")
+        else:
+            require(previous is None or previous.end <= scope.start or same_body,
+                    f"Overlapping original procedure at {scope.entry:#x}")
+            previous = scope
+        require(any(
                 low <= scope.start <= scope.entry < scope.end <= high for low, high in image.text_ranges),
                 f"Invalid original code range at {scope.entry:#x}")
-        previous = scope
         original = bytes(image.mem[scope.start - image.base:scope.end - image.base])
         require(sha256(original) == scope.digest, f"Original function bytes changed at {scope.entry:#x}")
         contents[scope.entry] = original
 
     class LocalRecompiler(registers.Recompiler):
-        scope: CodeRange
+        scope: CodeRange | None = None
+        reviewed = {}
+
+        def build(self, address):
+            if address in self.reviewed:
+                return self.reviewed[address]
+            return super().build(address)
 
         def call_fpu(self, function, instruction):
             operand = instruction.ops[0]
@@ -80,6 +97,10 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
 
         def decode(self, address):
             scope = self.scope
+            if scope is None:
+                if not image.text_lo <= address < image.text_hi:
+                    raise registers.Unsupported(f"Address outside executable section at {address:#x}")
+                return super().decode(address)
             if scope.fallthrough is not None and address == scope.end:
                 # This marker terminates the translated fragment without decoding its native continuation.
                 return registers.Insn(next(self.md.disasm(b"\xc3", address)))
@@ -90,6 +111,8 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
             return instruction
 
         def jump_table(self, instruction, entry):
+            if self.scope is None:
+                return super().jump_table(instruction, entry)
             base = instruction.ops[0].disp & 0xFFFFFFFF
             for table in self.scope.switches:
                 if table.operand_base != base:
@@ -102,7 +125,9 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
             return super().jump_table(instruction, entry)
 
     # Keep the original calls and guest stack. A call to a reviewed non-returning procedure ends its block.
-    compiler = LocalRecompiler(image, {}, nonreturn, (), {}, debug_ret=True, fpu_pc=53)
+    inventory = getattr(image, "inventory", None)
+    compiler = LocalRecompiler(image, inventory or {}, set(nonreturn) | getattr(image, "terminal", set()),
+                               ('Unwind@', 'Catch@', '__break'), {}, debug_ret=True, fpu_pc=53)
     compiler.trace_set = set()
     compiler.force_uses.update(contents)
     for scope in scopes:
@@ -126,12 +151,27 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
         if scope.entry in x87_entries:
             function.fpu_in = x87_entries[scope.entry][0]
         compiler.funcs[scope.entry] = function
+
+    def instructions(address):
+        return {(i.addr, i.next) for block in compiler.funcs[address].blocks.values()
+                for i in block.insns if i.addr != by_entry[address].end}
+
+    for scope in scopes:
+        if scope.fragment_of is not None:
+            require(instructions(scope.entry) <= instructions(scope.fragment_of),
+                    f"Fragment includes instructions outside its caller at {scope.entry:#x}")
     compiler.real_entries = set(contents)
+    require(not compiler.problems, "Incomplete control flow in the original functions")
+    if inventory:
+        from a2_bulk import discover
+        discover(compiler, registers, contents)
     compiler.analyse_fpu()
     compiler.analyse_inputs()
-    require(not compiler.problems, "Incomplete control flow in the original functions")
+    require(not compiler.problems.get("fpu"), "Original x87 summaries failed to converge")
     for function in compiler.funcs.values():
         compiler.analyse_flags(function)
+        if function.addr not in contents:
+            continue
         require(function.fpu_ok and (function.fpu_in, function.fpu_out) == x87_entries.get(function.addr, (0, 0)),
                 f"Unexpected x87 ABI at {function.addr:#x}: {function.notes}")
     return compiler, contents

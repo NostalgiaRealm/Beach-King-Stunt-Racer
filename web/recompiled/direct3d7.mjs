@@ -92,6 +92,24 @@ export class Direct3D7Host {
         return S_OK;
     }
 
+    validateDevice(esp) {
+        const stack = this.#stack(esp, 3);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const output = stack.getUint32(8, true);
+        if (!device || !output || output + 4 > stack.buffer.byteLength) return E_INVALIDARG;
+        // The current backend handles one fixed-function stage. D3DTOP_DISABLE ends the active chain.
+        for (const [index, stage] of device.stages.entries()) {
+            const color = stage.get(1) ?? (index ? 1 : 4);
+            if (color === 1) break;
+            if (index) return 0x8876081d; // D3DERR_TOOMANYOPERATIONS
+            if (![2, 3, 4].includes(color)) return 0x88760819; // D3DERR_UNSUPPORTEDCOLOROPERATION
+            if (![1, 2, 3, 4].includes(stage.get(4) ?? 2)) return 0x8876081b; // D3DERR_UNSUPPORTEDALPHAOPERATION
+            if (![1, 2].includes(stage.get(16) ?? 1) || ![1, 2].includes(stage.get(17) ?? 1)) return 0x8876081e;
+        }
+        this.#memory().setUint32(output, 1, true);
+        return S_OK;
+    }
+
     setTransform(esp) {
         const stack = this.#stack(esp, 4);
         const device = this.#devices.get(stack.getUint32(4, true));

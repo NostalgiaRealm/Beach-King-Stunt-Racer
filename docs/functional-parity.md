@@ -1,5 +1,7 @@
 # Functional parity and compatibility evidence
 
+The [December 20 A2 bulk startup check](translation.md#davilex-bulk-build-and-startup) passed the original Davilex application initialization and first game-loop turn with tracing disabled. This CPU check covers renderer setup and keyboard handling. The browser and desktop results below belong to their named builds. The translated version still needs the in-scope release pass.
+
 > **2026-12-20, 17:11:** the full matrix is no longer required. [The shared testing rule](</home/rick/Documents/Work/Ports/preferences/functional-parity.md>) and [AGENTS.md](../AGENTS.md#testing-scope) set the scope: shared-layer checks, Harbour played with save and relaunch, a smoke test of the rest and the listed configurations. Untested rows are not open work; recorded results stay as evidence and open defects stay open.
 
 The earlier parity pass started on the pinned r10 compatibility preview at 13:31 CET on December 20. The hardware, platform and gameplay results below apply to the identified preview and original PC builds. Start the release parity checks on the runnable [build-time WebAssembly port](translation.md) using the current scope in the project guide. [Archived r10 progress](../work/parity/PROGRESS.md)
