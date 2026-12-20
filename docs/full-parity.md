@@ -60,6 +60,8 @@ At 14:28 CET the Harbour F1 comparison brought the count to **23 of 1,928 (1.19%
 
 At 14:39 CET the count rose to **27 of 1,928 (1.40%)** with fresh browser startup in Firefox for Davilex English and in Chromium for Davilex Dutch, French and German. Each run captured the five-choice launcher and the corresponding original title before interacting with that title. The original executable and installed language hashes matched. The `--startup-only` probe stops after these captures so each localized startup can be checked independently of an arena. [Reviewed startup cases and files](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-browser-startup-locales.json)
 
+At 14:40 CET the original PC and r10 default save roundtrip brought the count to **28 of 1,928 (1.45%)**. The original game read the same 2,428-byte save after full exit and independent reopen on both. Both post-Load Harbour cards visibly show **Current Score 0** and two locked arenas. Direct review confirmed the original r10 caption after an OCR miss. [Original PC Harbour card](../work/reference/earned-harbour/evidence/80-card-after-reopen.png) · [r10 Harbour card](../work/evidence/r10-https-returning-visual.in10xWly/returning/load-after-load-harbour-card-first.png) · [Formal comparison](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-original-default-save.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
