@@ -25,6 +25,11 @@ if (diagnostics) {
 let audioContext, install, game, renderer, disposeInput, profile, settings;
 let animation, active = false;
 let effects, track, waiting, progressText;
+let restoring = false, renderOptions;
+const restoringText = {
+    en: 'Restoring graphics…', nl: 'Beeld herstellen…',
+    de: 'Grafik wird wiederhergestellt…', fr: 'Restauration des graphismes…',
+};
 function shutdown() {
     active = false;
     arenaProgress.hidden = true;
@@ -48,7 +53,7 @@ function fail(error) {
     overlay.hidden = false;
 }
 function advance() {
-    if (!active) return;
+    if (!active || restoring || renderer.gl.isContextLost()) return;
     try {
         report.turns++;
         disposeInput.pollGamepad();
@@ -64,16 +69,16 @@ function advance() {
             track = effects = null;
             waiting = true;
             const timer = setTimeout(() => {
-                if (!active) return;
+                if (!active || restoring) return;
                 arenaProgress.textContent = progressText;
                 arenaProgress.hidden = false;
             }, 200);
             pending.then(() => {
-                if (active) animation = requestAnimationFrame(advance);
+                if (active && !restoring) animation = requestAnimationFrame(advance);
             }).catch(fail).finally(() => {
                 clearTimeout(timer);
                 waiting = false;
-                arenaProgress.hidden = true;
+                if (!restoring) arenaProgress.hidden = true;
             });
         } else animation = requestAnimationFrame(advance);
     } catch (error) {
@@ -84,6 +89,28 @@ async function request(path) {
     const response = await fetch(path);
     if (!response.ok) throw new Error('Unable to read ' + path + ' (' + response.status + ')');
     return response;
+}
+function createRenderer() {
+    const next = createD3D7Renderer(canvas, {
+        getTexture: handle => game.graphics.texture(handle),
+        onPresent(stats) {
+            if (stats.menu || stats.hud) disposeInput?.setMenuVisible(stats.menu && !stats.hud);
+        },
+    });
+    if (renderOptions) next.configure(renderOptions);
+    if (renderer) {
+        for (const key of ['frames', 'scenes', 'arenaFrames', 'movieFrames', 'draws', 'uploads', 'vertexUploads', 'indexUploads']) {
+            next.stats[key] = renderer.stats[key];
+        }
+    }
+    report.graphics = next.stats;
+    if (diagnostics) {
+        const { gl } = next;
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        report.gpu = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+        report.glError = () => gl.getError();
+    }
+    return next;
 }
 async function play(choice) {
     const edition = choice === 'cosmi-en' ? 'cosmi' : 'davilex';
@@ -127,28 +154,23 @@ async function play(choice) {
             if (diagnostics) report.media[phase] = { loaded, total, at: performance.now(), turn: report.turns };
             const percent = total ? Math.floor(100 * loaded / total) : 0;
             progressText = loading[language] + '… ' + percent + '%';
-            if (waiting) arenaProgress.textContent = progressText;
+            if (waiting && !restoring) arenaProgress.textContent = progressText;
             if (!active) status.textContent = progressText;
         },
     });
     const { discProvider, entries, vfs } = install;
     profile = await openDavilexProfile(vfs, { installPath: install.installPath, edition, language, onError: fail });
     report.saveRestored = profile.restored;
-    renderer = createD3D7Renderer(canvas, {
-        getTexture: handle => game.graphics.texture(handle),
-        onPresent(stats) {
-            if (stats.menu || stats.hud) disposeInput?.setMenuVisible(stats.menu && !stats.hud);
-        },
-    });
-    report.graphics = renderer.stats;
-    if (diagnostics) {
-        const { gl } = renderer;
-        const info = gl.getExtension('WEBGL_debug_renderer_info');
-        report.gpu = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
-        report.glError = () => gl.getError();
-    }
+    renderer = createRenderer();
     game = await createDavilexApplication(link, program, vfs, {
-        ...renderer, audioContext, destination, profile,
+        // D3D surfaces and buffer data live in the guest. Keep the same D3D
+        // device on GPU resets, then populate new GL objects on first draw.
+        onTexture: (handle, value) => renderer.onTexture(handle, value),
+        onBufferRelease: buffer => renderer.onBufferRelease(buffer),
+        drawIndexed: op => renderer.drawIndexed(op),
+        clear: op => renderer.clear(op),
+        present: op => renderer.present(op),
+        audioContext, destination, profile,
         onFileOpen(path) {
             const match = /\\data\\sound\\soundtrack0([1-4])\.ini$/i.exec(path);
             if (match) {
@@ -185,7 +207,7 @@ async function play(choice) {
     });
     if (diagnostics) report.heap = () => game.heap.stats();
     settings = createPlayerSettings({
-        canvas, language, onChange: options => renderer.configure?.(options), getEffective: () => renderer.stats,
+        canvas, language, onChange: options => renderer.configure(renderOptions = options), getEffective: () => renderer.stats,
     });
     disposeInput = bindPlayerInput(game, window, { canvas, language, handleGamepad: settings.handleGamepad });
     report.phase = 'opening';
@@ -212,5 +234,25 @@ form.addEventListener('submit', event => {
 window.addEventListener('pagehide', event => { if (!event.persisted) shutdown(); });
 canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
-    fail(new Error('Graphics connection lost. Reload to restart.'));
+    if (!renderer || restoring || report.phase === 'error') return;
+    restoring = true;
+    cancelAnimationFrame(animation);
+    disposeInput?.suspend(true);
+    renderer.dispose();
+    arenaProgress.textContent = restoringText[report.language];
+    arenaProgress.hidden = false;
+});
+canvas.addEventListener('webglcontextrestored', () => {
+    if (!restoring || report.phase === 'error') return;
+    try {
+        renderer = createRenderer();
+        restoring = false;
+        report.graphicsRestores = (report.graphicsRestores ?? 0) + 1;
+        disposeInput?.suspend(false);
+        arenaProgress.hidden = !waiting;
+        if (waiting) arenaProgress.textContent = progressText;
+        else if (active) animation = requestAnimationFrame(advance);
+    } catch (error) {
+        fail(error);
+    }
 });

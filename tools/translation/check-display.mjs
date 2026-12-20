@@ -75,3 +75,44 @@ export async function checkDisplay(page, capture) {
     assert.deepEqual(preferences, ['0.75','4','auto']);
     return { states, preferences };
 }
+
+/** Force a real WebGL reset and verify the same running guest presents the next frames. */
+export async function resetGraphics(page, capture, paused) {
+    const prefix = paused ? '16-restore-paused' : '12-restore-hud';
+    const before = await capture(prefix + '-before');
+    assert.equal(before.graphics.paused, paused);
+    const stoppedAt = await page.evaluate(async () => {
+        const canvas = document.querySelector('canvas');
+        const ext = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+        if (!ext) throw new Error('WEBGL_lose_context unavailable');
+        const lost = new Promise(resolve => canvas.addEventListener('webglcontextlost', resolve, {once:true}));
+        ext.loseContext();
+        await lost;
+        window.bkLostContext = ext;
+        return window.beachKingReport.turns;
+    });
+    await page.waitForTimeout(280);
+    const turns = await page.evaluate(() => {
+        const turns = window.beachKingReport.turns;
+        window.bkLostContext.restoreContext();
+        delete window.bkLostContext;
+        return turns;
+    });
+    assert.equal(turns, stoppedAt);
+    await page.waitForFunction(({ frames, restores }) => {
+        const r = window.beachKingReport;
+        return r.error || (r.graphicsRestores > restores && r.graphics.frames > frames + 15);
+    }, { frames:before.graphics.frames, restores:before.graphicsRestores ?? 0 }, {timeout: 9500});
+    const after = await capture(prefix + '-after');
+    assert.equal(after.graphicsRestores, (before.graphicsRestores ?? 0) + 1);
+    assert.equal(after.graphics.paused, paused);
+    assert.equal(after.graphics.hud, !paused);
+    assert.equal(after.wasm, before.wasm);
+    assert(after.turns > stoppedAt);
+    assert(after.graphics.uploads > before.graphics.uploads);
+    assert(after.graphics.vertexUploads > before.graphics.vertexUploads);
+    for (const field of ['width','height','samples','screenWidth','screenHeight']) {
+        assert.equal(after.graphics[field], before.graphics[field], field);
+    }
+    assert(await page.locator('#arena-progress').isHidden());
+}

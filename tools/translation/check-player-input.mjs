@@ -71,6 +71,15 @@ for (const key of [0xc8, 0xcd, 0x9d, 0x1e]) assert.equal(scan(key), 0);
 assert(!send('keydown', 'ArrowUp', { repeat: true }));
 assert(!send('keydown', 'KeyA', { ctrlKey: true }));
 
+assert(send('keydown', 'ArrowUp'));
+dispose.suspend(true);
+assert.equal(scan(0xc8), 0);
+assert(!send('keydown', 'ArrowUp'));
+dispose.suspend(false);
+assert.equal(scan(0xc8), 0);
+assert(send('keydown', 'ArrowUp'));
+assert(send('keyup', 'ArrowUp'));
+
 assert(!send('keydown', 'KeyE'));
 const first = {};
 const second = {};

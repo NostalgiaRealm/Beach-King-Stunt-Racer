@@ -13,9 +13,10 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
     let skipHeld = false;
     let pendingSkip = null;
     let pageHidden = false;
+    let suspended = false;
     let disposed = false;
     let menuVisible = false;
-    const active = () => !disposed && !pageHidden && !document.hidden && document.hasFocus();
+    const active = () => !disposed && !suspended && !pageHidden && !document.hidden && document.hasFocus();
     const movie = () => game.movies?.active ?? null;
     const pageControl = event => (event.composedPath?.()[0] ?? event.target)?.closest?.(PAGE_CONTROLS);
     const mode = () => movie() ? 'movie' : menuVisible ? 'menu' : 'drive';
@@ -168,5 +169,9 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
     dispose.movieChanged = movieChanged;
     dispose.pollGamepad = pollGamepad;
     dispose.setMenuVisible = setMenuVisible;
+    dispose.suspend = value => {
+        suspended = value;
+        if (value) release();
+    };
     return dispose;
 }

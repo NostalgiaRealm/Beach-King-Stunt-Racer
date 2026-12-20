@@ -260,14 +260,20 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     function beginScene() {
         if (sceneOpen) return;
         resize();
-        if (!target.begin()) throw new Error('Unable to allocate game render target');
+        if (!target.begin()) {
+            if (gl.isContextLost()) return;
+            throw new Error('Unable to allocate game render target');
+        }
         Object.assign(stats, target.stats);
         drawingNative = stats.width === stats.screenWidth && stats.height === stats.screenHeight && !stats.samples;
         sceneOpen = true;
     }
     function resolve() {
         if (!sceneOpen || drawingNative) return;
-        if (!target.resolve()) throw new Error('Unable to present game render target');
+        if (!target.resolve()) {
+            if (gl.isContextLost()) return;
+            throw new Error('Unable to present game render target');
+        }
         drawingNative = true;
     }
     function onTexture(handle, value) {
@@ -379,7 +385,9 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         if (device.camera === 'world') {
             world = true;
             if (indexCount === 1698 && data.byteLength === 676 * 36) {
-                stats.car = [...matrix(transforms.get(1)).subarray(12, 15)];
+                stats.carMatrix = [...matrix(model)];
+                stats.car = stats.carMatrix.slice(12, 15);
+                stats.carFrame = stats.frames + 1;
             }
         } else if (device.camera === 'menu') menu = true;
         else if (device.camera === 'hud') hud = true;
@@ -555,6 +563,12 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         stats.buffers = geometry.size;
     }
     function dispose() {
+        if (gl.isContextLost()) {
+            geometry.clear();
+            textures.clear();
+            target.dispose();
+            return;
+        }
         for (const storage of geometry.keys()) onBufferRelease(storage);
         for (const handle of textures.keys()) onTexture(handle, null);
         gl.deleteTexture(white);
