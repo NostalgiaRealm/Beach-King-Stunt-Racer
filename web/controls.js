@@ -25,10 +25,10 @@
             screenAnchored: true,
             keyInfo,
             buttons: [
-                { label: back, vk: keys.escape, pos: 'tl', hold: false },
+                { label: back, vk: keys.escape, pos: 'tl' },
                 { label: map, vk: keys.map, pos: 'tl', hold: false },
                 { label: pipe, vk: keys.pipe, pos: 'tl' },
-                { label: select, vk: keys.enter, pos: 'tr', hold: false },
+                { label: select, vk: keys.enter, pos: 'tr' },
                 { label: gas, vk: keys.up, pos: 'br', row: 0 },
                 { label: brake, vk: keys.down, pos: 'br', row: 0 },
                 { label: jump, vk: keys.jump, pos: 'br', row: 1 },
