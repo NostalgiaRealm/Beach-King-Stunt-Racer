@@ -30,22 +30,28 @@
         console.error(message, error);
     }
 
-    async function exitToChooser(wine) {
+    async function settleGameSave(wine) {
+        const saves = wine._vfsPersistence;
+        if (!saves) return;
+        saves.flush();
+        // The VFS flush queues the original program's writes in IndexedDB.
         let timeout;
         try {
-            const saves = wine._vfsPersistence;
-            saves?.flush();
-            if (saves) {
-                // This covers the IndexedDB transaction, after the VFS flush
-                // has queued the original save's final tracked writes.
-                const failed = await Promise.race([
-                    saves.settled(),
-                    new Promise((_, reject) => {
-                        timeout = setTimeout(() => reject(new Error('Save storage timed out.')), 4000);
-                    }),
-                ]);
-                if (failed || saves.pendingCount) throw new Error(failed || 'A game save is still pending.');
-            }
+            const failed = await Promise.race([
+                saves.settled(),
+                new Promise((_, reject) => {
+                    timeout = setTimeout(() => reject(new Error('Save storage timed out.')), 4000);
+                }),
+            ]);
+            if (failed || saves.pendingCount) throw new Error(failed || 'A game save is still pending.');
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+
+    async function exitToChooser(wine) {
+        try {
+            await settleGameSave(wine);
             const shell = window.wineShell;
             if (shell.runningApps.length || shell.launchInFlight) return false;
             location.replace(chooser.href);
@@ -53,16 +59,76 @@
         } catch (error) {
             showSaveError(error);
             return true;
-        } finally {
-            clearTimeout(timeout);
         }
     }
 
     function onExit(wine) {
         // A halt, host cancellation, or fatal guest error also stops Wine.
         // A reported exit code of zero is the ordinary Win32 success path.
-        if (wine._exitCode !== 0 || document.getElementById('wine-crash-report')?.style.display === 'flex') return;
+        if (wine._exitCode !== 0 || document.getElementById('beach-graphics-recovery') ||
+            document.getElementById('wine-crash-report')?.style.display === 'flex') return;
         returnToChooser ||= exitToChooser(wine);
+    }
+
+    function installGraphicsRecovery(wine, lang) {
+        const originalFatal = wine.onFatal;
+        const restartUrl = new URL(location.href);
+        if (window.WineD3D?.renderer === 'software' || restartUrl.searchParams.get('d3d-renderer') === 'software') return;
+        restartUrl.searchParams.set('app', directApp);
+        restartUrl.searchParams.set('d3d-renderer', 'software');
+        wine.onFatal = crash => {
+            const error = crash?.error;
+            if (!/^(gpu-stream-webgl:|webgl executor:).*\bcontext lost$/.test(error?.message ?? '')) {
+                return originalFatal?.(crash);
+            }
+            if (document.getElementById('beach-graphics-recovery')) return;
+
+            const [heading, detail, retryLabel, chooseLabel] = {
+                en: ['Graphics stopped responding.', 'Use Load after restarting to return to your last save.',
+                    'Restart with software rendering', 'Choose an edition'],
+                nl: ['De grafische weergave reageert niet meer.', 'Kies na het herstarten Laden om verder te gaan met je laatste opslag.',
+                    'Herstart met softwareweergave', 'Kies een editie'],
+                fr: ['Le moteur graphique ne répond plus.', 'Après le redémarrage, utilisez Charger pour reprendre la dernière sauvegarde.',
+                    'Redémarrer avec le rendu logiciel', 'Choisir une édition'],
+                de: ['Die Grafikausgabe reagiert nicht mehr.', 'Wähle nach dem Neustart Laden, um den letzten Spielstand fortzusetzen.',
+                    'Mit Software-Rendering neu starten', 'Ausgabe wählen'],
+            }[lang];
+            const dialog = document.createElement('dialog');
+            dialog.id = 'beach-graphics-recovery';
+            dialog.setAttribute('aria-labelledby', 'beach-graphics-recovery-title');
+            const title = document.createElement('h2');
+            title.id = 'beach-graphics-recovery-title';
+            title.textContent = heading;
+            const description = document.createElement('p');
+            description.textContent = detail;
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = retryLabel;
+            const choose = document.createElement('a');
+            choose.href = chooser.href;
+            choose.textContent = chooseLabel;
+            choose.style.marginInlineStart = '1em';
+            async function navigateAfterSave(url) {
+                if (retry.disabled) return;
+                retry.disabled = true;
+                try {
+                    await settleGameSave(wine);
+                    location.replace(url.href);
+                } catch (saveError) {
+                    dialog.remove();
+                    showSaveError(saveError);
+                }
+            }
+            retry.addEventListener('click', () => navigateAfterSave(restartUrl));
+            choose.addEventListener('click', event => {
+                event.preventDefault();
+                return navigateAfterSave(chooser);
+            });
+            dialog.append(title, description, retry, choose);
+            dialog.addEventListener('cancel', event => event.preventDefault());
+            document.body.append(dialog);
+            dialog.showModal();
+        };
     }
 
     async function gameFetch(url, options) {
@@ -168,7 +234,10 @@
             mirrorWorkingDirectoryToC: true,
             keepAspect: 4 / 3,
             touchControls: window.BeachKingControls.layout(lang),
-            mounts: [(vfs, wine) => mountGame(vfs, wine, root, lang, family)],
+            mounts: [(vfs, wine) => {
+                if (app === directApp) installGraphicsRecovery(wine, lang);
+                return mountGame(vfs, wine, root, lang, family);
+            }],
             exeBytes: vfs => vfs.materialize(exe),
             persistFiles: [`${root}\\Data\\Common\\savegame.usr`],
             persistStore: 'indexeddb',

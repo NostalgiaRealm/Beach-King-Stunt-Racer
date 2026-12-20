@@ -68,6 +68,8 @@ At 15:23 CET the matched Market pickup and scored abandon comparison brought the
 
 At 15:38 CET the render-scale and MSAA case recorded the first confirmed r10 failure. A standard simulated loss of the active Harbour WebGL context stopped the original game and left no response to throttle. The independent scale, exact MSAA and unsupported-sample fallback checks later passed on the same r10 build. The device-loss result is tied to the exact r10 build, with a separate retest on the recovery candidate. [Reviewed r10 failure](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-graphics-context-loss.json) · [Graphics coverage](davilex-render-phases.md#exact-r10-graphics-options-and-device-loss)
 
+At 16:02 CET the separate recovery build passed a joined Chromium retest. A trusted context loss exposed the recovery prompt. After software restart, the original English game loaded the exact 2,428-byte save and responded to throttle and left steering in Harbour with effective MSAA Off. The r10 case still records the failure on its pinned build. [Candidate retest](../work/evidence/r10-context-recovery-BKKdT0/result.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
