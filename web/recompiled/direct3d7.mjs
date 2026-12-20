@@ -1,5 +1,6 @@
 const S_OK = 0;
 const E_INVALIDARG = 0x80070057;
+const RENDER_STATE_SLOTS = 512;
 const MAX_TEXTURE_STAGES = 8;
 const MAX_TEXTURE_STAGE_STATE = 24;
 const TEXCOORD_COMPONENTS = [2, 3, 4, 1];
@@ -35,7 +36,8 @@ export class Direct3D7Host {
 
     registerDevice(receiver) {
         const device = { stages: Array.from({ length: MAX_TEXTURE_STAGES }, () => new Map()),
-            textures: new Uint32Array(MAX_TEXTURE_STAGES), transforms: new Map(), viewport: null, inScene: false };
+            textures: new Uint32Array(MAX_TEXTURE_STAGES), transforms: new Map(), renderStates: new Map(),
+            viewport: null, inScene: false };
         this.#devices.set(receiver, device);
         return device;
     }
@@ -48,6 +50,15 @@ export class Direct3D7Host {
             throw new RangeError('Vertex buffer storage is outside guest memory or has an invalid stride');
         }
         this.#vertexBuffers.set(receiver, { address, byteLength, fvf, stride });
+    }
+
+    setRenderState(esp) {
+        const stack = this.#stack(esp, 4);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const type = stack.getUint32(8, true);
+        if (!device || type === 0 || type >= RENDER_STATE_SLOTS) return E_INVALIDARG;
+        device.renderStates.set(type, stack.getUint32(12, true));
+        return S_OK;
     }
 
     setTextureStageState(esp) {

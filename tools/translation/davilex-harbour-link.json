@@ -26,6 +26,13 @@
       "opcodes": ["call", "cmp", "dec", "inc", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
+      "name": "dispatchHarbourFrame",
+      "entry": "0x004C4470",
+      "end": "0x004C448E",
+      "sha256": "bf7df2c20eb9a32b887469c98fb04265ff06c88d006674efc66dccc8bf0537ca",
+      "opcodes": ["call", "mov", "pop", "push", "ret"]
+    },
+    {
       "name": "resetInputMappingEvents",
       "entry": "0x004CF520",
       "end": "0x004CF58C",
@@ -147,6 +154,13 @@
       "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "jb", "jbe", "je", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test", "xor"]
     },
     {
+      "name": "applyDrawLighting",
+      "entry": "0x005CE5A0",
+      "end": "0x005CE72B",
+      "sha256": "f0220b8aa4568861d983a704969357da3d84424b501f2a0d916713140055fa5d",
+      "opcodes": ["call", "cmp", "dec", "je", "jmp", "jne", "mov", "pop", "push", "ret", "sub", "xor"]
+    },
+    {
       "name": "beginScene",
       "entry": "0x005CF9C0",
       "end": "0x005CFAB8",
@@ -182,6 +196,13 @@
       "opcodes": ["add", "call", "cmp", "inc", "jae", "jb", "jbe", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
     },
     {
+      "name": "applyDrawMaterial",
+      "entry": "0x005D4AE0",
+      "end": "0x005D4D3A",
+      "sha256": "d0412a7a888811e932fcfda985c8b880cb16007f899126984bc5e298bd74d02e",
+      "opcodes": ["add", "and", "call", "cmp", "fistp", "fld", "fmul", "fstp", "inc", "jae", "jbe", "je", "jmp", "jne", "lea", "mov", "neg", "or", "pop", "push", "ret", "sbb", "setne", "shl", "shr", "sub", "test", "xor"]
+    },
+    {
       "name": "verifyCachedTextureSurface",
       "entry": "0x005D5590",
       "end": "0x005D5604",
@@ -194,6 +215,20 @@
       "end": "0x005D6D4E",
       "sha256": "2f4891ae7b975af5d537c904ec8f6ec6500e01787cf69e22328c96c69bdb836c",
       "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "jae", "je", "jmp", "jne", "lea", "mov", "neg", "or", "pop", "push", "ret", "sbb", "sub", "test", "xor"]
+    },
+    {
+      "name": "makeDrawTextureDescriptor",
+      "entry": "0x005D85F0",
+      "end": "0x005D871F",
+      "sha256": "dbd6793cdab49817a9529dbdfdeea7a122bb25a88a355c684fe3bf0176545753",
+      "opcodes": ["and", "call", "cmp", "dec", "inc", "jae", "je", "jmp", "jne", "lea", "mov", "neg", "pop", "push", "ret", "sbb", "test", "xor"]
+    },
+    {
+      "name": "prepareDrawTextureDescriptors",
+      "entry": "0x005D8720",
+      "end": "0x005D9020",
+      "sha256": "f64bc146423daf61519ed8029bb3a472a58bf0f53be18adf47449d009b3d63f2",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "jae", "jb", "jbe", "je", "jmp", "jne", "lea", "mov", "neg", "pop", "push", "ret", "sbb", "setne", "shr", "sub", "test", "xor"]
     },
     {
       "name": "renderPass",
