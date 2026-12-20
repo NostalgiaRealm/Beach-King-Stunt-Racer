@@ -524,6 +524,62 @@
       ]
     },
     {
+      "name": "probeOriginalStackFrame",
+      "entry": "0x005656F0",
+      "end": "0x0056571F",
+      "sha256": "4be32df90e8e3db3f5eed0d31857bddd88255c7ed09ae57e0e20e4510124a255",
+      "opcodes": ["cmp", "jae", "jb", "lea", "mov", "push", "ret", "sub", "test"]
+    },
+    {
+      "name": "allocateRuntimeStorage",
+      "entry": "0x00566564",
+      "end": "0x00566576",
+      "sha256": "a6fe14cc9f8b29cb039291fff32f94eeba562c65fba7546fd579be9746acd7bd",
+      "opcodes": ["call", "pop", "push", "ret"]
+    },
+    {
+      "name": "allocateRuntimeStorageWithRetry",
+      "entry": "0x00566576",
+      "end": "0x005665A2",
+      "sha256": "10e7557e1a86c5b5727d5123b5c2a28f6faa563984b38587ac9cd86e679fa6b0",
+      "opcodes": ["call", "cmp", "ja", "je", "jne", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "allocateRuntimeHeapBlock",
+      "entry": "0x005665A2",
+      "end": "0x00566616",
+      "sha256": "63e9d40e5dcb19c133c1d4497866f870d42695aedfc7592d2702319b5d403db9",
+      "opcodes": ["add", "and", "call", "cmp", "ja", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test"]
+    },
+    {
+      "name": "freeRuntimeStorage",
+      "entry": "0x00566616",
+      "end": "0x0056667F",
+      "sha256": "8b3e3cf04c70cc989c95be8afc3f890450f8eb34f06080ac4b2614be251aacdd",
+      "opcodes": ["add", "call", "cmp", "je", "jmp", "jne", "lea", "leave", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "sizeOfRuntimeStorage",
+      "entry": "0x00566798",
+      "end": "0x005667F9",
+      "sha256": "3ff8d4e4a53bdd422063543e707b72270b123797407b6e07d17289e3b3b05ebf",
+      "opcodes": ["add", "call", "cmp", "je", "jmp", "jne", "lea", "leave", "mov", "movzx", "pop", "push", "ret", "shl", "sub", "test"]
+    },
+    {
+      "name": "selectRuntimeHeapMode",
+      "entry": "0x00569DDE",
+      "end": "0x00569F26",
+      "sha256": "e6924fd587ac028162cd899ffb09523ab9c05fc3b1d8caccdd8723762118fbd4",
+      "opcodes": ["add", "call", "cmp", "inc", "jb", "je", "jg", "jl", "jmp", "jne", "lea", "leave", "mov", "pop", "push", "ret", "sbb", "sub", "test", "xor"]
+    },
+    {
+      "name": "initializeRuntimeHeap",
+      "entry": "0x00569F26",
+      "end": "0x00569F83",
+      "sha256": "0fce50342301db76d3b1fa261b996d96bde3e69d38f58d0044acddf7310df8b0",
+      "opcodes": ["call", "cmp", "je", "jmp", "jne", "mov", "pop", "push", "ret", "sete", "test", "xor"]
+    },
+    {
       "name": "elapsedSeconds",
       "entry": "0x00575B60",
       "end": "0x00575BC2",
