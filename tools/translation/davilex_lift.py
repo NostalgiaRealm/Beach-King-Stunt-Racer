@@ -31,7 +31,7 @@ class CodeRange:
     opcodes: frozenset[str]
 
 
-def build_functions(registers, image, scopes, x87_entries=None):
+def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=()):
     x87_entries = x87_entries or {}
     contents = {}
     previous_end = 0
@@ -46,6 +46,13 @@ def build_functions(registers, image, scopes, x87_entries=None):
 
     class LocalRecompiler(registers.Recompiler):
         scope: CodeRange
+
+        def call_fpu(self, function, instruction):
+            operand = instruction.ops[0]
+            if operand.type == registers.X86_OP_IMM and (operand.imm & 0xFFFFFFFF) in unresolved_x87_results:
+                # The linker still traps at this untranslated target. Track its known return type for caller analysis.
+                return (0, 1)
+            return super().call_fpu(function, instruction)
 
         def decode(self, address):
             scope = self.scope

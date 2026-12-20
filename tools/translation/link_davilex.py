@@ -169,8 +169,12 @@ def link(reference, executable, specification):
     x87_entries = {int(row["entry"], 16): tuple(row["x87"]) for row in specification["procedures"] if "x87" in row}
     require(all(len(depths) == 2 and 0 <= depths[0] <= 2 and 0 <= depths[1] <= 1 for depths in x87_entries.values()),
             "Unsupported original x87 entry signature")
-    compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries)
+    unresolved_x87 = {int(address, 16) for address in specification.get("unresolvedX87Results", [])}
+    require(not unresolved_x87.intersection(scopes), "A compiled x87 procedure should declare its ABI on the procedure")
+    compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries, unresolved_x87)
     edges = call_graph(compiler.funcs, image, registers)
+    require(unresolved_x87 <= {edge["target"] for edge in edges if edge["kind"] == "unresolved"},
+            "An unresolved x87 result must belong to a real untranslated call target")
     import_addresses = imported_addresses(compiler.funcs, image, registers)
     imports = sorted({image.iat[address] for address in import_addresses})
     require(len(imports) < registers.N_THUNKS, "Original imports exhausted host thunk slots")
