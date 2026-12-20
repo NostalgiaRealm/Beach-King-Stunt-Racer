@@ -50,6 +50,8 @@ Rick authorized starting on the current preview on December 20. The full r10 pre
 
 At 13:44 CET all 13 runnable cases had passed on the pinned r10 preview, including the independent Firefox and owned WebKitGTK Save and Load pairs. The English Chromium movie case passed on an exact retry after the first attempt could not capture a screenshot. That first receipt and its logs were retained. The other 1,915 cases require manual or newly instrumented evidence. The 13 passes constitute 0.67% of the 1,928-case matrix. [Current results](../work/parity/runs/3addfa22a75cec07-r10-local-qa/results/) · [First movie attempt receipt](../work/parity/runs/3addfa22a75cec07-r10-local-qa/retry-history/media-chromium-davilex-en-logo-end-intro-e-initial.json)
 
+At 14:10 CET six reviewed r10 cases brought the total to **19 of 1,928 (0.99%)**. The retained Chromium captures show the chooser and original branded title for Davilex English and Cosmi. The offline Windows 10 receipts cover English startup and original Exit across clean and returning sessions. The Wine receipts cover ordinary Exit and an original Save and independent Load that read the same 2,428 bytes. The local controller preserved each original deferred receipt and links the reviewed result to the captured evidence. [Reviewed cases and receipts](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-startup-lifecycle-reopen.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
@@ -60,5 +62,7 @@ test ! -e work/parity/release.json &&
 ```
 
 Use `./parity-job status` for fresh progress and `./parity-job pause` before an agreed quiet benchmark. Resume keeps completed per-case checkpoints and retries interrupted work from its beginning. Review results separately from `work/parity/PROGRESS.md` and the owned attempt logs. A future adapter can cover known developer cases in an independently reviewed matrix revision while preserving earlier evidence files.
+
+With the automated runner idle, `./parity-job record-review REVIEW.json` records a reviewed pass or failure for a deferred case in the current run. The review names the `run`, `release_id` and `results`. Each result contains the case `id`, `status`, `summary` and `evidence` file paths. Review each artifact against the full case criterion first. The command keeps the original deferred result with its attempt and rejects evidence paths that do not point to files in the checkout.
 
 Run `python3 tools/parity/check_prep.py` for isolated contract checks. This checkout also supports `--local-controller --historical`, which validates the local worker contract and examines previously captured JSON shapes. These checks exercise the local controller contract in a synthetic attempt. Game parity uses separate live runs against the approved pinned build.
