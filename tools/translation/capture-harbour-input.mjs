@@ -182,7 +182,9 @@ async function capture(origin, output) {
         report.distance = Math.hypot(last[0] - preArm[0], last[1] - preArm[1]);
         assert(report.distance > 1, 'No meaningful movement in the retained pose');
         report.anchors = summarize(report.trace.records);
-        report.status = report.anchors.some(anchor => anchor.edge && anchor.dispatcherCaller) ? 'PAIRED_INPUT_WITH_DISPATCH_CALLER'
+        report.status = report.anchors.some(anchor => anchor.edge && anchor.sceneFrame) ? 'PAIRED_INPUT_WITH_FRAME_PHASES'
+            : report.anchors.some(anchor => anchor.edge && anchor.frameCaller) ? 'PAIRED_INPUT_WITH_FRAME_CALLER'
+            : report.anchors.some(anchor => anchor.edge && anchor.dispatcherCaller) ? 'PAIRED_INPUT_WITH_DISPATCH_CALLER'
             : report.anchors.some(anchor => anchor.edge && anchor.parent) ? 'PAIRED_INPUT_WITH_PARENT'
             : report.anchors.some(anchor => anchor.edge) ? 'PAIRED_INPUT' : 'NO_INPUT_EDGE';
         console.log(JSON.stringify({ status: report.status, distance: report.distance, anchors: report.anchors }));
@@ -220,6 +222,19 @@ function installObserver() {
     const dispatcherReturn = 0x004dad70;
     const dispatcherPrologue = [0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x8b, 0xf1,
         0x33, 0xdb, 0x66, 0x8b, 0x5e, 0x10, 0x57];
+    const frameEntry = 0x0049e300;
+    const frameDispatchReturn = 0x0049e32d;
+    const framePrologue = [0x51, 0x53, 0x56, 0x8b, 0xf1, 0x8a, 0x46, 0x3c, 0x84, 0xc0, 0x57];
+    const sceneEntry = 0x004c4470;
+    const sceneInputReturn = 0x004c4478;
+    const sceneInstructions = [0x56, 0x8b, 0xf1, 0xe8, 0x88, 0x9e, 0xfd, 0xff,
+        0x8b, 0x06, 0x8b, 0xce, 0xff, 0x90, 0xb4, 0, 0, 0,
+        0x8b, 0x16, 0x8b, 0xce, 0xff, 0x92, 0xb8, 0, 0, 0, 0x5e, 0xc3];
+    const sceneTables = new Map([
+        [0x006211d4, [0x0042a5b0, 0x0042a8a0]],
+        [0x00621a88, [0x0043fec0, 0x004c4310]],
+        [0x00624f10, [0x004019b0, 0x004c4310]],
+    ]);
     let active;
 
     function current() {
@@ -235,7 +250,8 @@ function installObserver() {
         active = null;
         clearTimeout(capture.deadline);
         return (window.harbourInputResult = { reason, started: capture.started, ended: performance.now(),
-            records: capture.records, skipped: capture.skipped, cappedRepeats: capture.cappedRepeats });
+            records: capture.records, skipped: capture.skipped, cappedRepeats: capture.cappedRepeats,
+            sceneRejected: capture.sceneRejected });
     }
 
     function observe(action) {
@@ -289,6 +305,76 @@ function installObserver() {
         if (!capture.dispatcherFrame) return;
         // Above the poll return: 12 local bytes, four saved registers, one argument and its return.
         return callBeforeReturn(capture, capture.read(esp + 64), dispatcherEntry) ?? undefined;
+    }
+
+    function frameCaller(capture, esp, dispatchCaller) {
+        if (dispatchCaller?.returnVa !== frameDispatchReturn || dispatchCaller.callVa !== frameDispatchReturn - 5 ||
+            dispatchCaller.kind !== 'direct' || dispatchCaller.calleeVa !== dispatcherEntry ||
+            dispatchCaller.bytes !== 'e813ca0300') return;
+        if (capture.frameCallerLayout === undefined) {
+            const readByte = capture.ex.guest_read8;
+            capture.frameCallerLayout = framePrologue.every((byte, offset) => readByte(frameEntry + offset) === byte) &&
+                readByte(0x0049e324) === 0x50;
+        }
+        if (!capture.frameCallerLayout) return;
+        // The frame function saved four DWORDs and passed one argument to this direct call.
+        return callBeforeReturn(capture, capture.read(esp + 88), frameEntry) ?? undefined;
+    }
+
+    function privateWord(capture, address) {
+        const view = new DataView(capture.ex.memory.buffer);
+        const { GUEST_BASE, GUEST_PAGE_TABLE } = window.RegionMap.REGIONS;
+        // The layout is pinned at arm time. Never ask the guest to page an address in.
+        function offset(va) {
+            if (va < 0x1000 || va >= 0x80000000 || (va >= 0x50000000 && va < 0x53f00000)) return null;
+            const direct = va - 0x00400000 + GUEST_BASE.base;
+            if (direct >= GUEST_BASE.base && direct < 0x08000000 && direct < view.byteLength) return direct;
+            const entry = GUEST_PAGE_TABLE.base + (va >>> 12) * 4;
+            if (entry + 4 > GUEST_PAGE_TABLE.end || entry + 4 > view.byteLength) return null;
+            const pte = view.getUint32(entry, true);
+            const page = (pte & 0xfffff000) >>> 0;
+            const backing = page + (va & 4095);
+            return (pte & 0x800) && page >= 0x08000000 && page < 0x1a000000 && backing < view.byteLength
+                ? backing : null;
+        }
+        const first = offset(address), last = offset(address + 3);
+        if (first === null || last === null) return null;
+        if (last === first + 3) return view.getUint32(first, true);
+        return (view.getUint8(first) | view.getUint8(offset(address + 1)) << 8 |
+            view.getUint8(offset(address + 2)) << 16 | view.getUint8(last) << 24) >>> 0;
+    }
+
+    function scenePhases(capture, esp, fromFrame) {
+        if (fromFrame?.returnVa !== sceneInputReturn || fromFrame.callVa !== sceneEntry + 3 ||
+            fromFrame.kind !== 'direct' || fromFrame.calleeVa !== frameEntry || fromFrame.bytes !== 'e8889efdff') return;
+        if (capture.sceneLayout === undefined) {
+            capture.sceneLayout = sceneInstructions.every((byte, index) => capture.ex.guest_read8(sceneEntry + index) === byte);
+        }
+        if (!capture.sceneLayout) {
+            capture.sceneRejected.instructions++;
+            return;
+        }
+        // Both independently saved ESI words must name the same original receiver.
+        const receiver = capture.read(esp + 76);
+        if (!receiver || receiver !== capture.read(esp + 40)) {
+            capture.sceneRejected.receiver++;
+            return;
+        }
+        const table = privateWord(capture, receiver);
+        const expected = sceneTables.get(table);
+        if (!expected || privateWord(capture, table + 0x78) !== sceneEntry) {
+            capture.sceneRejected.vtable++;
+            return;
+        }
+        const slotB4 = privateWord(capture, table + 0xb4);
+        const slotB8 = privateWord(capture, table + 0xb8);
+        if (slotB4 !== expected[0] || slotB8 !== expected[1]) {
+            capture.sceneRejected.phaseSlots++;
+            return;
+        }
+        // One saved ESI and the call into 49E300 account for the final eight bytes.
+        const outerCaller = callBeforeReturn(capture, capture.read(esp + 96), sceneEntry) ?? undefined;
+        return { receiver, table, entry: sceneEntry, slotB4, slotB8, outerCaller };
     }
 
     function install(WineAssembly) {
@@ -361,13 +447,15 @@ function installObserver() {
                             return;
                         }
                     }
-                    let output, parent, dispatchCaller;
+                    let output, parent, dispatchCaller, originalFrameCaller, sceneFrame;
                     if (name.endsWith('GetDeviceState') && eax === 0 && args[1] === 256 && args[2]) {
                         output = { Up: !!(ex.guest_read8(args[2] + 0xc8) & 0x80),
                             Right: !!(ex.guest_read8(args[2] + 0xcd) & 0x80) };
                         if (entry.parentVa && entry.parentVa === capture.read(entry.esp + 28)) {
                             parent = callBeforeReturn(capture, entry.parentVa, keyboardEntry) ?? undefined;
                             dispatchCaller = dispatcherCaller(capture, entry.esp, parent);
+                            originalFrameCaller = frameCaller(capture, entry.esp, dispatchCaller);
+                            sceneFrame = scenePhases(capture, entry.esp, originalFrameCaller);
                         }
                     } else if (name.endsWith('GetDeviceData') && eax <= 1 && args[2] && args[3] &&
                         [16, 20].includes(args[1])) {
@@ -390,6 +478,7 @@ function installObserver() {
                         output = [capture.read(args[0]), capture.read(args[0] + 4)];
                     }
                     capture.records.push({ name, caller: entry.caller, parent, dispatcherCaller: dispatchCaller,
+                        frameCaller: originalFrameCaller, sceneFrame,
                         phase: entry.phase, at: entry.at, eax,
                         output, args, stackBytes: postEsp - entry.esp });
                     if (capture.records.length >= 1152) stop('capacity');
@@ -413,6 +502,7 @@ function installObserver() {
                 (ex.get_image_base() >>> 0) !== 0x00400000) throw new Error('Qualified cooperative app and imports required');
             active = { wine, ex, process: identity.process, phase: 'arming', records: [], skipped: 0,
                 timerRepeats: new Map(), cappedRepeats: 0, parentCalls: new Map(),
+                sceneRejected: { instructions: 0, receiver: 0, vtable: 0, phaseSlots: 0 },
                 started: performance.now(), read: address => ex.guest_read32(address) >>> 0,
                 deadline: setTimeout(() => stop('deadline'), 4000) };
         },
@@ -427,9 +517,11 @@ function installObserver() {
 function summarize(records) {
     const sites = new Map();
     for (const row of records) {
-        const id = `${row.name}:${row.caller}:${row.parent?.returnVa ?? ''}:${row.dispatcherCaller?.returnVa ?? ''}`;
+        const id = [row.name, row.caller, row.parent?.returnVa, row.dispatcherCaller?.returnVa,
+            row.frameCaller?.returnVa, row.sceneFrame?.receiver, row.sceneFrame?.table,
+            row.sceneFrame?.outerCaller?.returnVa].join(':');
         const site = sites.get(id) ?? { api: row.name, caller: `0x${row.caller.toString(16)}`, parent: row.parent,
-            dispatcherCaller: row.dispatcherCaller, pairs: 0,
+            dispatcherCaller: row.dispatcherCaller, frameCaller: row.frameCaller, sceneFrame: row.sceneFrame, pairs: 0,
             states: { Up: new Set(), Right: new Set() }, firstr: null, lastr: null };
         site.pairs++;
         if (row.output && !Array.isArray(row.output)) {
@@ -457,7 +549,7 @@ function summarize(records) {
 
 if (process.argv[2] === '--self-test') {
     let esp = 0x9000;
-    const bytes = new SharedArrayBuffer(0x10000);
+    const bytes = new SharedArrayBuffer(0x08003000);
     const memory = new DataView(bytes);
     const parentVa = 0x00550040;
     const callerBytes = new Uint8Array(7);
@@ -468,15 +560,35 @@ if (process.argv[2] === '--self-test') {
     const outerCall = new Uint8Array(7);
     outerCall.set([0x90, 0x90, 0xe8]);
     new DataView(outerCall.buffer).setInt32(3, 0x004dad40 - outerReturn, true);
+    const frameDispatchReturn = 0x0049e32d;
+    const frameReturn = 0x005500a0;
+    const sceneEntry = 0x004c4470, sceneInputReturn = 0x004c4478;
+    const sceneOuterReturn = 0x005500d0;
+    const frameReceiver = 0x7db12340, sceneTable = 0x00624f10;
+    const guestBase = 0x12000, pageTable = 0x400000, privatePage = 0x08001000;
+    memory.setUint32(pageTable + (frameReceiver >>> 12) * 4, privatePage | 0x800, true);
+    memory.setUint32(privatePage + (frameReceiver & 4095), sceneTable, true);
+    const tableBacking = sceneTable - 0x00400000 + guestBase;
+    memory.setUint32(tableBacking + 0x78, sceneEntry, true);
+    memory.setUint32(tableBacking + 0xb4, 0x004019b0, true);
+    memory.setUint32(tableBacking + 0xb8, 0x004c4310, true);
     const code = [
         [parentVa - 7, callerBytes],
         [knownParent - 7, [0x90, 0x90, 0x90, 0x55, 0xff, 0x52, 0x0c]],
         [0x004dad40, [0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x8b, 0xf1,
             0x33, 0xdb, 0x66, 0x8b, 0x5e, 0x10, 0x57]],
         [outerReturn - 7, outerCall],
+        [frameDispatchReturn - 7, [0x4e, 0x7c, 0xe8, 0x13, 0xca, 0x03, 0]],
+        [0x0049e300, [0x51, 0x53, 0x56, 0x8b, 0xf1, 0x8a, 0x46, 0x3c, 0x84, 0xc0, 0x57]],
+        [0x0049e324, [0x50]],
+        [frameReturn - 7, [0x90, 0xff, 0x92, 0x88, 0, 0, 0]],
+        [sceneEntry, [...Buffer.from('568bf1e8889efdff8b068bceff90b40000008b168bceff92b80000005ec3', 'hex')]],
+        [sceneOuterReturn - 7, [0x90, 0x90, 0x90, 0x90, 0xff, 0x52, 0x78]],
     ];
     let inspectedCodeBytes = 0;
     let outerStackReads = 0;
+    let frameStackReads = 0;
+    let sceneOuterReads = 0;
     const api = new TextEncoder().encode('GetTickCount');
     new Uint8Array(bytes).set(api, 0x100);
     const identity = { build: 'fixture', process: 7, layout: 'fixture' };
@@ -487,7 +599,7 @@ if (process.argv[2] === '--self-test') {
         instance = { exports: { memory: { buffer: bytes }, get_image_base: () => 0x00400000,
             get_esp: () => esp, get_eip: () => 0x800000, get_eax: () => 0, get_yield_reason: () => 0,
             guest_read8: address => {
-                if (address < bytes.byteLength) return memory.getUint8(address);
+                if (address < 0x10000) return memory.getUint8(address);
                 inspectedCodeBytes++;
                 const row = code.find(([base, data]) => address >= base && address < base + data.length);
                 if (!row) throw new RangeError('Unexpected fixture code read');
@@ -495,12 +607,15 @@ if (process.argv[2] === '--self-test') {
             },
             guest_read32: address => {
                 if (address === 0x9040) outerStackReads++;
+                if (address === 0x9058) frameStackReads++;
+                if (address === 0x9060) sceneOuterReads++;
                 return memory.getUint32(address, true);
             } } };
         getImports() { return { host: { log() {}, log_i32() {}, log_api_exit() {} } }; }
     }
     const wine = new FixtureWine();
-    globalThis.window = { WINE_BUILD: identity.build, RegionMap: { LAYOUT_HASH: identity.layout },
+    globalThis.window = { WINE_BUILD: identity.build, RegionMap: { LAYOUT_HASH: identity.layout,
+        REGIONS: { GUEST_BASE: { base: guestBase }, GUEST_PAGE_TABLE: { base: pageTable, end: pageTable + 0x400000 } } },
         wineShell: { runningApps: [{ name: 'beach-en', wine }] } };
     installObserver();
     window.harbourInputObserver.install(FixtureWine);
@@ -511,12 +626,16 @@ if (process.argv[2] === '--self-test') {
     host.log(0x100, api.length);
     esp += 4;
     host.log_api_exit();
-    function poll(phase, pressed, parent, outer = 0) {
+    function poll(phase, pressed, parent, outer = 0, frame = 0, receiver = 0, corroborating = receiver) {
         window.harbourInputObserver.phase(phase);
         esp = 0x9000;
         [0x004dd3a1, 0x4000, 256, 0x9100].forEach((value, index) => memory.setUint32(esp + index * 4, value, true));
         memory.setUint32(esp + 28, parent, true);
         memory.setUint32(esp + 64, outer, true);
+        memory.setUint32(esp + 88, frame, true);
+        memory.setUint32(esp + 76, receiver, true);
+        memory.setUint32(esp + 40, corroborating, true);
+        memory.setUint32(esp + 96, sceneOuterReturn, true);
         memory.setUint8(0x9100 + 0xc8, pressed ? 0x80 : 0);
         host.log_i32(0xc0de0445);
         host.log(0x2e0, 5);
@@ -536,13 +655,37 @@ if (process.argv[2] === '--self-test') {
         esp += 16;
         host.log_api_exit();
     }
-    poll('missing-exit', true, knownParent, outerReturn + 200);
-    const { reason, records, skipped } = window.harbourInputObserver.stop('test-complete');
+    assert.equal(frameStackReads, 0, 'Unrelated dispatcher callers must never trigger the +88 read');
+    for (const [phase, pressed] of [['released-before', false], ['throttle', true], ['all-released', false]]) {
+        poll(phase, pressed, knownParent, frameDispatchReturn, frameReturn);
+        esp += 16;
+        host.log_api_exit();
+    }
+    assert.equal(inspectedCodeBytes, 63);
+    assert.equal(sceneOuterReads, 0);
+    poll('mismatched-receiver', true, knownParent, frameDispatchReturn, sceneInputReturn, frameReceiver, 0x7db13000);
+    esp += 16;
+    host.log_api_exit();
+    poll('wrong-phase-slot', true, knownParent, frameDispatchReturn, sceneInputReturn, frameReceiver);
+    memory.setUint32(tableBacking + 0xb4, 0x00402000, true);
+    esp += 16;
+    host.log_api_exit();
+    memory.setUint32(tableBacking + 0xb4, 0x004019b0, true);
+    for (const [phase, pressed] of [['released-before', false], ['throttle', true], ['all-released', false]]) {
+        poll(phase, pressed, knownParent, frameDispatchReturn, sceneInputReturn, frameReceiver);
+        esp += 16;
+        host.log_api_exit();
+    }
+    poll('missing-exit', true, knownParent, frameDispatchReturn, sceneInputReturn, frameReceiver);
+    const { reason, records, skipped, sceneRejected } = window.harbourInputObserver.stop('test-complete');
     assert.equal(reason, 'test-complete');
     assert.equal(skipped, 1);
-    assert.equal(records.length, 7);
-    assert.equal(inspectedCodeBytes, 37);
-    assert.equal(outerStackReads, 3, 'Only complete successful pairs may inspect the next stack word');
+    assert.equal(records.length, 15);
+    assert.equal(inspectedCodeBytes, 107);
+    assert.equal(outerStackReads, 11, 'Only complete successful pairs may inspect the next stack word');
+    assert.equal(frameStackReads, 8, 'Only the known completed frame may inspect +88');
+    assert.equal(sceneOuterReads, 3, 'Only an exact live vtable and matching receiver may inspect +96');
+    assert.deepEqual(sceneRejected, { instructions: 0, receiver: 1, vtable: 0, phaseSlots: 1 });
     assert.equal(records[0].name, 'GetTickCount');
     assert.equal(summarize(records)[1].edge, 'Up');
     assert.deepEqual(summarize(records)[1].parent, { callVa: parentVa - 5, returnVa: parentVa,
@@ -551,8 +694,16 @@ if (process.argv[2] === '--self-test') {
     assert.deepEqual(summarize(records)[2].dispatcherCaller, { callVa: outerReturn - 5, returnVa: outerReturn,
         kind: 'direct', calleeVa: 0x004dad40,
         bytes: [...outerCall.slice(2)].map(byte => byte.toString(16).padStart(2, '0')).join('') });
+    assert.deepEqual(summarize(records)[3].frameCaller, { callVa: frameReturn - 6, returnVa: frameReturn,
+        kind: 'indirect', bytes: 'ff9288000000' });
+    const scene = summarize(records).find(site => site.sceneFrame);
+    assert.equal(scene.pairs, 3);
+    assert.equal(scene.edge, 'Up');
+    assert.deepEqual(scene.sceneFrame, { receiver: frameReceiver, table: sceneTable, entry: sceneEntry,
+        slotB4: 0x004019b0, slotB8: 0x004c4310,
+        outerCaller: { callVa: sceneOuterReturn - 3, returnVa: sceneOuterReturn, kind: 'indirect', bytes: 'ff5278' } });
     assert.equal(summarize(records.slice(2, 3))[0].edge, null);
-    console.log('Shared-memory input, timer ABI, motion gate and paired +28/+64 caller checks passed');
+    console.log('Shared-memory input, matched frame receivers, exact phase slots and paired outer caller checks passed');
 } else {
     const [url, folder] = process.argv.slice(2);
     assert(url && folder, 'Usage: node tools/translation/capture-harbour-input.mjs LOOPBACK_URL NEW_WORK_DIR');

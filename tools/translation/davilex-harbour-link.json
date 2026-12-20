@@ -12,6 +12,20 @@
       "opcodes": ["add", "call", "cmp", "fld", "fstp", "jbe", "mov", "pop", "push", "ret"]
     },
     {
+      "name": "updateHarbourScene",
+      "entry": "0x0042A5B0",
+      "end": "0x0042A696",
+      "sha256": "1291ba5896b5e1a66f0c724b2d17d454d992e0cc8fa969251d7e9e03e350267f",
+      "opcodes": ["call", "dec", "fld", "fstp", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "renderHarbourScene",
+      "entry": "0x0042A8A0",
+      "end": "0x0042A953",
+      "sha256": "d728d4ee0ae78dee08e9cd13c9f272aa442b757a01a315d696d73da67328392a",
+      "opcodes": ["add", "call", "dec", "jbe", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test"]
+    },
+    {
       "name": "textureSourceVirtualQuery",
       "entry": "0x0048A380",
       "end": "0x0048A383",
@@ -24,6 +38,13 @@
       "end": "0x0049E3E0",
       "sha256": "1427b643e16ea027ea8b77a0c73b68ca537bb8c2a43f8355df8711a3844ce8fe",
       "opcodes": ["call", "cmp", "dec", "inc", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "renderHarbourFrame",
+      "entry": "0x004C4310",
+      "end": "0x004C4461",
+      "sha256": "0fd3f4b4d8c8cd423541d6ca6d8deddc05d2eea6a824fc5c71892b11acfe9330",
+      "opcodes": ["call", "cmp", "fdivr", "fld", "inc", "jbe", "je", "jl", "jle", "lea", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
       "name": "dispatchHarbourFrame",
@@ -140,6 +161,13 @@
       ]
     },
     {
+      "name": "clearCameraRenderer",
+      "entry": "0x0057D940",
+      "end": "0x0057D962",
+      "sha256": "0a58ba0e618dbe662491a655ac3094d7f83b41a99e066d2c89f821d28a83ea02",
+      "opcodes": ["add", "call", "je", "mov", "pop", "push", "ret", "test"]
+    },
+    {
       "name": "worldCameraFrame",
       "entry": "0x0057D970",
       "end": "0x0057DAE6",
@@ -152,6 +180,20 @@
       "end": "0x0057DCC8",
       "sha256": "1ba951f78718f61f564ed5d079386ed9a5416185071e3982b3d321656fc0199f",
       "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "jb", "jbe", "je", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test", "xor"]
+    },
+    {
+      "name": "publishCameraRenderer",
+      "entry": "0x0057DCD0",
+      "end": "0x0057DCE0",
+      "sha256": "9a771d92d8e338ea4dabc80a0ffd17cc57935ce39dbc25573e7f8821af9cd08f",
+      "opcodes": ["je", "jmp", "mov", "ret", "test"]
+    },
+    {
+      "name": "publishDirectDrawSurface",
+      "entry": "0x005CDC00",
+      "end": "0x005CDD43",
+      "sha256": "13619a15fa5c53b152ca248122446f71c699a3726ce38c684c676998acea9b50",
+      "opcodes": ["add", "call", "cmp", "je", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
     },
     {
       "name": "applyDrawLighting",
@@ -173,6 +215,20 @@
       "end": "0x005CFAE2",
       "sha256": "e173242146c518a8ebf944ffe24070d7be515695df20858bfb5a8bef598674a1",
       "opcodes": ["call", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "publishRendererBackBuffer",
+      "entry": "0x005CFC00",
+      "end": "0x005CFC80",
+      "sha256": "921922bdbb4034130fd3761bbb91f2b42157577611e46b2229635796dfdcd653",
+      "opcodes": ["call", "fadd", "fcomp", "fdivr", "fld", "fnstsw", "fstp", "fsub", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "clearRendererBackBuffer",
+      "entry": "0x005CFC80",
+      "end": "0x005CFDC2",
+      "sha256": "25212ccd2ef424f150e7ed4cc7edb8c9706234b5bbe52fdd8c8b4d81651c1401",
+      "opcodes": ["add", "and", "call", "cmp", "fild", "fld", "fmul", "fstp", "fsub", "je", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "shr", "sub", "test", "xor"]
     },
     {
       "name": "applyCameraTransforms",
@@ -319,6 +375,12 @@
       "address": "0x0062C640",
       "size": 4,
       "sha256": "e4767380eb5e2fc046bce28b8b2a30c81c733be1a56203cd9499066086617f6c"
+    },
+    {
+      "name": "harbourFrameVirtualSlots",
+      "address": "0x00621288",
+      "size": 8,
+      "sha256": "861ff95d9a7d18b6752799575a0c17ec8870c0c83b195726cacd3a95c4c91486"
     },
     {
       "name": "worldRendererVtable",
