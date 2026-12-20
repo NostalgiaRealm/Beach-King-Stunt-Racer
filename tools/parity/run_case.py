@@ -289,6 +289,15 @@ def firefox_harbour(_case, release, output):
     return f"Original Harbour clock counted from {idle} to {end} seconds and scenery advanced under normal driving."
 
 
+def webkit_process_birth(receipt):
+    namespace = receipt.get("pidNamespace")
+    ticks = receipt.get("pidStartTicks")
+    if (isinstance(namespace, str) and re.fullmatch(r"pid:\[[1-9][0-9]{0,19}\]", namespace) and
+            isinstance(ticks, str) and re.fullmatch(r"[1-9][0-9]{0,19}", ticks)):
+        return namespace, ticks
+    return None
+
+
 def original_save_load(release, output, route, engine):
     profile = output / "browser-profile"
     profile.mkdir()
@@ -304,9 +313,8 @@ def original_save_load(release, output, route, engine):
                  for row in (save, load)]
     digest = first.get("sha256", "")
     if engine == "WebKitGTK":
-        namespaces = [row.get("pidNamespace", "") for row in (save, load)]
-        separate_processes = all(isinstance(value, str) and re.fullmatch(r"pid:\[\d+\]", value)
-                                 for value in namespaces) and namespaces[0] != namespaces[1]
+        save_birth, load_birth = (webkit_process_birth(row) for row in (save, load))
+        separate_processes = save_birth is not None and load_birth is not None and save_birth != load_birth
     else:
         separate_processes = save.get("hostPid") != load.get("hostPid")
     verify(load.get("loadPassed") is True and separate_processes and

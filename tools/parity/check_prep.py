@@ -148,6 +148,32 @@ def check_webkit_contract(root):
         raise AssertionError("A changed witness must fail its manifest pin")
 
 
+def check_webkit_process_birth(root):
+    digest = "a" * 64
+    stored = {"sha256": digest, "bytes": 2428, "persisted": {"sha256": digest, "key": "fixture:beach-en:save"}}
+    for label, load_ticks, read_bytes, expected in (
+            ("recycled-namespace", "42001", 2428, True),
+            ("same-birth", "42000", 2428, False),
+            ("missing-birth", None, 2428, False),
+            ("short-read", "42001", 2427, False)):
+        attempt = root / label
+        attempt.mkdir()
+        base = {"hostPid": 15, "pidNamespace": "pid:[4026534359]", "profile": str(attempt / "browser-profile"),
+                "afterFileAction": stored}
+        save = {**base, "pidStartTicks": "42000", "savePassed": True, "beforeFileAction": {"restores": []},
+                "guestSaveCalls": [{"ok": True, "transferred": 2428}]}
+        load = {**base, "pidStartTicks": load_ticks, "loadPassed": True,
+                "beforeFileAction": {"restores": ["Restored 1 saved file(s)"], "sha256": digest},
+                "guestSaveCalls": [{"ok": True, "transferred": read_bytes}]}
+        phases = iter((save, load))
+        try:
+            outcome = adapter.original_save_load(ReadOnlyRelease(), attempt, lambda *_args: next(phases), "WebKitGTK")
+        except adapter.Regression:
+            assert not expected, label
+        else:
+            assert expected and "2,428 bytes" in outcome, label
+
+
 def check_pins(root, case):
     build = "e" * 64
     marker = f'window.WINE_BUILD = "{build}";'.encode()
@@ -223,8 +249,9 @@ def check_known_receipt_shapes(root):
     prefix_webkit = "work/parity/webkit-owned-draft/live-r9.7frza9lt"
     owned_webkit.mkdir()
     phases = [get(f"{prefix_webkit}/{phase}/result.json") for phase in ("save", "load")]
-    for receipt in phases:
-        receipt["profile"] = str(owned_webkit / "browser-profile")
+    for index, receipt in enumerate(phases):
+        # Older retained receipts predate process birth sampling. Adapt only these fixture copies.
+        receipt.update(profile=str(owned_webkit / "browser-profile"), pidStartTicks=str(1000 + index))
     assert phases[0]["hostPid"] == phases[1]["hostPid"]
     route = iter(phases)
     done = adapter.original_save_load(ReadOnlyRelease(), owned_webkit, lambda *_args: next(route), "WebKitGTK")
@@ -248,6 +275,7 @@ def main():
         check_pins(root, next(row for row in rows if row.get("scenario")))
         check_receipt_freshness(root)
         check_webkit_contract(root)
+        check_webkit_process_birth(root)
         if args.historical:
             check_authored_inventory(root)
             check_known_receipt_shapes(root)

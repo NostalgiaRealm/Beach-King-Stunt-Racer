@@ -37,11 +37,34 @@ def container_witness(source):
             raise ValueError(f"Expected the retained witness import for {imported}")
     process_line = "saveOnly, loadOnly, profile, hostPid: process.pid,"
     process_comparison = "previous.hostPid !== record.hostPid"
-    if driver.count(process_line) != 1 or driver.count(process_comparison) != 1:
+    record_line = "const record = { origin, engine,"
+    if (driver.count(process_line) != 1 or driver.count(process_comparison) != 1 or
+            driver.count(record_line) != 1):
         raise ValueError("The retained witness no longer has the expected process identity check")
+    process_birth = r"""function validProcessBirth(value) {
+    return value && typeof value.pidNamespace === 'string' && value.pidNamespace.trim() === value.pidNamespace &&
+        /^pid:\[[1-9][0-9]{0,19}\]$/.test(value.pidNamespace) &&
+        typeof value.pidStartTicks === 'string' && value.pidStartTicks.trim() === value.pidStartTicks &&
+        /^[1-9][0-9]{0,19}$/.test(value.pidStartTicks);
+}
+function currentProcessBirth() {
+    const proc = require('node:fs');
+    const stat = proc.readFileSync('/proc/self/stat', 'utf8');
+    const first = stat.indexOf(' (');
+    const last = stat.lastIndexOf(')');
+    assert(first > 0 && last > first && stat.slice(0, first) === String(process.pid), 'invalid own Linux process stat');
+    // The command field may itself contain spaces and closing parentheses.
+    const fields = stat.slice(last + 1).trim().split(/\s+/);
+    const birth = { pidNamespace: proc.readlinkSync('/proc/self/ns/pid'), pidStartTicks: fields[19] };
+    assert(validProcessBirth(birth), 'missing current Linux PID namespace or start ticks');
+    return birth;
+}
+"""
+    driver = driver.replace(record_line, process_birth + record_line)
     driver = driver.replace(process_line, f"{process_line}\n"
-                            "    pidNamespace: require('node:fs').readlinkSync('/proc/self/ns/pid'),")
-    return driver.replace(process_comparison, "previous.pidNamespace && previous.pidNamespace !== record.pidNamespace")
+                            "    ...currentProcessBirth(),")
+    return driver.replace(process_comparison, "validProcessBirth(previous) &&\n"
+                          "                    (previous.pidNamespace !== record.pidNamespace || previous.pidStartTicks !== record.pidStartTicks)")
 
 
 def main():
