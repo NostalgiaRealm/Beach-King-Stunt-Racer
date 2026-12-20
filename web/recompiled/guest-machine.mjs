@@ -1,3 +1,5 @@
+import { qhullContinuations } from './guest-continuations.mjs';
+
 const NO_ARGS = [];
 const NONVOLATILE = ['ebx', 'ebp', 'esi', 'edi'];
 const MATH = {
@@ -20,6 +22,7 @@ export class GuestMachine {
     #nextThunk;
     #esp;
     #exports;
+    #continuations;
 
     constructor(link) {
         if (link.schema !== 1) throw new Error('Unsupported guest link metadata');
@@ -28,12 +31,15 @@ export class GuestMachine {
         this.#importSlots = new Map(link.imports.map(row => [row.name, row.slot]));
         this.#nextThunk = Math.max(-1, ...this.#importSlots.values()) + 1;
         this.#esp = this.layout.STACK_TOP;
+        this.#continuations = link.qhullContinuation
+            ? qhullContinuations(() => this.#exports, this.layout, link.qhullContinuation) : {};
     }
 
     async instantiate(module, { trace } = {}) {
         if (this.#exports) throw new Error('Guest machine already instantiated');
         const resolved = await WebAssembly.instantiate(module, { env: {
             ...MATH,
+            ...this.#continuations,
             ...(trace && { trace: (target, esp, eax, ecx, edx) => trace({
                 target: target >>> 0, esp: esp >>> 0, eax: eax >>> 0, ecx: ecx >>> 0, edx: edx >>> 0,
             }) }),

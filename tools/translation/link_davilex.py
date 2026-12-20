@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from a2_continuations import QHULL_GUARD, LONGJMP, LONGJMP_BRANCH, add_qhull_imports, emit_qhull_jump, export_qhull
 from davilex_lift import CodeRange, HostYield, SwitchTable, build_functions, read_image, require, sha256, tool_hashes
 from probe import add_guest_globals
 
@@ -253,6 +254,7 @@ def link(reference, executable, specification, trace=(), inventory=None):
         context.trace_imp = module.add_import("env", "trace", [types.I32] * 5, [])
     for name, params, results in MATH_IMPORTS:
         context.rt[name] = module.add_import("env", name, params, results)
+    qhull = add_qhull_imports(module, types) if inventory else None
     add_guest_globals(module, registers, types)
     ecx_return = module.add_global(types.I32, 0)
     for name, signature, locals_decl, body in build_runtime_helpers(context, len(module.imports)):
@@ -319,6 +321,8 @@ def link(reference, executable, specification, trace=(), inventory=None):
             self.c.set(registers.L_ECX)
 
         def x_tail(self, block):
+            if qhull and self.fn.addr == LONGJMP and block.tail_insn.addr == LONGJMP_BRANCH:
+                emit_qhull_jump(self, types, registers, qhull[1])
             boundary = host_yields.get(block.tail_insn.addr)
             if boundary is None:
                 target = compiler.funcs.get(block.target) if block.kind == "tail" else None
@@ -360,7 +364,11 @@ def link(reference, executable, specification, trace=(), inventory=None):
     names = {int(row["entry"], 16): row["name"] for row in specification["procedures"]}
     addresses = sorted(compiler.funcs)
     first = len(module.imports) + len(module.funcs)
-    context.func_idx.update((address, first + i) for i, address in enumerate(addresses))
+    procedure_indices = {address: first + i for i, address in enumerate(addresses)}
+    context.func_idx.update(procedure_indices)
+    if qhull:
+        # Direct and indirect guest calls go through the guard. The host can enter the original body.
+        context.func_idx[QHULL_GUARD] = qhull[0]
     unsupported = {}
     for address in addresses:
         function = compiler.funcs[address]
@@ -380,13 +388,14 @@ def link(reference, executable, specification, trace=(), inventory=None):
             code.op(types.UNREACHABLE)
             body = bytes(code.b)
         index = module.add_func(context.type0, registers.LOCALS_DECL, body, names[address])
-        require(index == context.func_idx[address], "Compiled procedure index changed")
-        table.append(index)
+        require(index == procedure_indices[address], "Compiled procedure index changed")
+        table.append(context.func_idx[address])
     require(len(table) <= 0x10000, "Guest procedure table exceeds the u16 map")
     module.table_size = len(table)
     module.elems.append((0, table))
     module.mem_pages = registers.MEM_PAGES
     module.exports.extend((("memory", 2, 0), ("call", 0, add_guest_entry(context, types, registers, resolve))))
+    qhull_continuation = export_qhull(module, procedure_indices, unsupported) if qhull else None
 
     module.data.append((registers.CODE_MAP, struct.pack(f"<{registers.N_THUNKS}H", *range(1, registers.N_THUNKS + 1))))
     for index, address in enumerate(addresses, registers.N_THUNKS + 1):
@@ -416,6 +425,7 @@ def link(reference, executable, specification, trace=(), inventory=None):
     if trace:
         metadata["tracedEntries"] = sorted(compiler.trace_set)
     if inventory:
+        metadata["qhullContinuation"] = qhull_continuation
         metadata["lifterFiles"]["replacements.py"] = sha256((tools / "replacements.py").read_bytes())
         metadata["bulk"] = {"inventorySha256": sha256(image.inventory.read_bytes()),
                             "noReturnSha256": sha256((inventory / "noreturn_functions.csv").read_bytes()),

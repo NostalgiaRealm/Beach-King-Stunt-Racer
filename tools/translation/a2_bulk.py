@@ -1,5 +1,6 @@
 """Beach King's adapter to A2 Racer 4's original whole-program compiler."""
 import csv
+from a2_continuations import admit_qhull
 from davilex_lift import PE_SHA256, require, sha256
 
 
@@ -21,6 +22,7 @@ def discover(compiler, registers, reviewed):
     # Include every previously tested entry, including callbacks invoked by the host.
     compiler.scope = None
     compiler.extra_roots = sorted(reviewed)
+    admit_qhull(compiler)
     # MSVC _CI helpers keep the result in ST(0). For binary operations
     # ST(1) is the base or dividend and ST(0) is the exponent or divisor.
     from replacements import _binary_math, _unary_math
@@ -69,18 +71,38 @@ def discover(compiler, registers, reviewed):
     # Pixel converters, for example, are often installed by mov [esp+offset], callback.
     visited = set()
     extra = set()
+    # The MSVC initializer installs unaligned helper addresses in slots later
+    # called via call [absolute]. Match the destination to a real call site.
+    def absolute(operand):
+        if operand.type == registers.X86_OP_MEM and not operand.base and not operand.index and not operand.seg:
+            return operand.disp & 0xFFFFFFFF
+        return None
+
+    callback_slots = set()
+    slot_values = {}
     while True:
         candidates = set()
         for entry in compiler.funcs.keys() - visited:
             visited.add(entry)
             for block in compiler.funcs[entry].blocks.values():
                 for insn in block.insns:
+                    if insn.mn in ('call', 'jmp'):
+                        slot = absolute(insn.ops[0])
+                        if slot is not None:
+                            callback_slots.add(slot)
                     if insn.mn not in ('mov', 'push') or insn.ops[-1].type != registers.X86_OP_IMM:
                         continue
                     address = insn.ops[-1].imm & 0xFFFFFFFF
-                    if (compiler.img.text_lo <= address < compiler.img.text_hi
-                            and (address in compiler.ghidra or address % 16 == 0)):
+                    if not compiler.img.text_lo <= address < compiler.img.text_hi:
+                        continue
+                    if insn.mn == 'mov' and insn.ops[0].size == 4:
+                        slot = absolute(insn.ops[0])
+                        if slot is not None:
+                            slot_values.setdefault(slot, set()).add(address)
+                    if address in compiler.ghidra or address % 16 == 0:
                         candidates.add(address)
+        for slot in callback_slots & slot_values.keys():
+            candidates.update(slot_values[slot])
         candidates.difference_update(compiler.funcs, compiler.replacements, extra)
         if not candidates:
             break
