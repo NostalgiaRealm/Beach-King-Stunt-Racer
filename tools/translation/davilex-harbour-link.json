@@ -21,6 +21,13 @@
       "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "setne", "test"]
     },
     {
+      "name": "acceptInitialDisplayOptions",
+      "entry": "0x00405020",
+      "end": "0x00405023",
+      "sha256": "e598d0c3ba86d917b177d7adde0556aa99bc355543c57aee0a3e50b684dd7e99",
+      "opcodes": ["ret"]
+    },
+    {
       "name": "acceptMilesSampleBudget",
       "entry": "0x00405100",
       "end": "0x00405103",
@@ -393,6 +400,13 @@
       "opcodes": ["add", "and", "call", "cmp", "jbe", "je", "jne", "lea", "mov", "pop", "push", "rep movsb", "rep movsd", "ret", "shr", "sub", "test"]
     },
     {
+      "name": "constructEmptyRuntimeString",
+      "entry": "0x004B9960",
+      "end": "0x004B998A",
+      "sha256": "adb67601fef83a4327e913b7dc3a0b10528497fe4c1a6471cf95154041f2293c",
+      "opcodes": ["add", "call", "inc", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
       "name": "constructSharedAnsiString",
       "entry": "0x004B9990",
       "end": "0x004B99E7",
@@ -421,11 +435,25 @@
       "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
+      "name": "assignRuntimeStringFromAnsi",
+      "entry": "0x004B9B70",
+      "end": "0x004B9BF9",
+      "sha256": "99b252a183de59bac04c425023ec38d5393cb478d4bc4139e38008093c3ba190",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jne", "mov", "not", "or", "pop", "push", "repne scasb", "ret", "test", "xor"]
+    },
+    {
       "name": "equalSharedAnsiString",
       "entry": "0x004B9C70",
       "end": "0x004B9CCA",
       "sha256": "826ab6722d2dc47e9181880569e6a0fc57bbaca04b6896835821d2caa1579738",
       "opcodes": ["add", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sbb", "test", "xor"]
+    },
+    {
+      "name": "resizeDisplayOptionArray",
+      "entry": "0x004BCFF0",
+      "end": "0x004BD069",
+      "sha256": "0846ebe43b304234748b902a699152459e355d62169c5f068b4e967350e6c387",
+      "opcodes": ["add", "call", "cmp", "je", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test", "xor"]
     },
     {
       "name": "allocateFromCurrentPool",
@@ -842,6 +870,42 @@
       "opcodes": ["add", "call", "cmp", "inc", "jbe", "je", "jg", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
     },
     {
+      "name": "pickFirstDisplayAdapter",
+      "entry": "0x004C4E70",
+      "end": "0x004C4E7F",
+      "sha256": "ba16e5eef52bb9e893207e278f39eab5c16f5a566f61439ea17dd780a3e113d1",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "retainDisplayOptionName",
+      "entry": "0x004C60E0",
+      "end": "0x004C6109",
+      "sha256": "18880d3c3bc5db7202cc1679950afb9fe75e050d232a1fb2ff5a78c6e92f2a99",
+      "opcodes": ["add", "call", "je", "lea", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "collectDisplayOptionModes",
+      "entry": "0x004C6110",
+      "end": "0x004C62C4",
+      "sha256": "e7b4fe442af98f133fedc37961f5a4a2041434dc8ee3ecdd67e49b7e7bbe4c91",
+      "opcodes": ["cmp", "dec", "inc", "ja", "je", "jl", "jmp", "jne", "lea", "mov", "pop", "push", "rep stosd", "ret", "sub", "test", "xor"],
+      "switchTables": [{"operandBase": "0x004C6264", "count": 12, "firstIndex": 0}, {"operandBase": "0x004C6294", "count": 12, "firstIndex": 0}]
+    },
+    {
+      "name": "createDisplayAdapterOptions",
+      "entry": "0x004C62D0",
+      "end": "0x004C630D",
+      "sha256": "c0f1533f0581632fa52ba0b837a05aa64b49f656c865c0fd3475d0b76b760310",
+      "opcodes": ["call", "lea", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "rankDisplayAdapterOptions",
+      "entry": "0x004C63B0",
+      "end": "0x004C64B1",
+      "sha256": "b79be8e3a0c0cb0d0392abcacae0023242cf433254d8a50225e10862d7b5eb2f",
+      "opcodes": ["add", "cmp", "inc", "jbe", "je", "jge", "jl", "jne", "mov", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
       "name": "replaceOwnedRenderReference",
       "entry": "0x004CF240",
       "end": "0x004CF26B",
@@ -1116,6 +1180,13 @@
       "end": "0x005088B3",
       "sha256": "e18aacce29affcdddaa5f641ac1ec12552e0fe9d066e6408941b1792818b8619",
       "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "appendDisplayAdapterToGameList",
+      "entry": "0x00516DF0",
+      "end": "0x00516EB6",
+      "sha256": "d3362a0145945e1aae0c7a1058188969141ac156de2613478b5e0e42c8ea6f19",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jg", "jle", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test", "xor"]
     },
     {
       "name": "updateHarbourWorldTick",
@@ -2466,6 +2537,18 @@
       "address": "0x00657D3C",
       "size": 42,
       "sha256": "6a16f288bd692b1f7425dd779bcfd03b6dea7c9251dfd88d726e1f093033b37b"
+    },
+    {
+      "name": "displaySelectionVirtualSlots",
+      "address": "0x00621290",
+      "size": 8,
+      "sha256": "f2a6dd0f1eb939693f28f48ccb38ad20f50bd388673ade0fdb13042c1d266e09"
+    },
+    {
+      "name": "renderDeviceLabelSeparator",
+      "address": "0x0065470C",
+      "size": 5,
+      "sha256": "180dafc4fe5442979733e607fb4351c3fcbe616baaf91293d417d9bf0a464b77"
     }
   ]
 }

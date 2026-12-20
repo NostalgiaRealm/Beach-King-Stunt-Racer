@@ -9,6 +9,8 @@ const DISCOVER = 0x5cc1f0;
 const HEAD = 0x67794c;
 const ADAPTER_SELECTIONS = [0x677950, 0x677954, 0x677958];
 const NEXT_CONFIGURATION = 0x4b9990;
+const READ_ROOT_CONFIGURATION = 0x4c4140;
+const APP = 0x21000;
 const [build, application, registration, nativeDiscovery, ...extra] = process.argv.slice(2);
 assert(build && application && registration && nativeDiscovery && !extra.length,
     'Usage: node check-linked-directdraw-discovery.mjs BUILD_DIR APP_X86_JSON WINDOW_X86_JSON DISCOVERY_X86_JSON');
@@ -78,6 +80,26 @@ function compareCalls(calls, reference, nativeModule) {
     }
 }
 
+function displayOptions(view, bytes) {
+    const word = address => view.getUint32(address, true);
+    const short = address => view.getUint16(address, true);
+    const hex = (address, count) => Buffer.from(bytes.subarray(address, address + count)).toString('hex');
+    const string = address => Buffer.from(bytes.subarray(address + 6, address + 6 + short(address + 2))).toString('ascii');
+    const groupTable = word(APP + 0x360);
+    const selectedGroup = word(APP + 0x368);
+    const optionTable = word(selectedGroup + 0x0c);
+    const option = word(optionTable);
+    const sharedLabel = word(APP + 0x370);
+    return {
+        groupTable, groupCount: short(APP + 0x364), groupCapacity: short(APP + 0x366), selectedGroup,
+        groupHex: hex(selectedGroup, 32), optionTable, optionCount: short(selectedGroup + 0x10),
+        optionCapacity: short(selectedGroup + 0x12), option, optionHex: hex(option, 40),
+        adapterLabel: string(sharedLabel), modeLabel: string(word(option + 0x0c)), sharedLabel,
+        sharedLabelReferences: short(sharedLabel), dimensionsTable: Array.from(bytes.subarray(option + 0x10, option + 0x28)),
+        flags: word(APP + 0x37c), defaults: [word(APP + 0x374), word(APP + 0x378)],
+    };
+}
+
 function verifyDiscovery(machine, link, windowOracle) {
     const { view } = machine;
     const word = address => view.getUint32(address, true);
@@ -96,11 +118,27 @@ function verifyDiscovery(machine, link, windowOracle) {
     assert.equal(word(0x67795c), 0);
 
     const linked = address => Boolean(link.procedures[address]);
-    if (!linked(NEXT_CONFIGURATION)) {
+    let options;
+    let postWindow = false;
+    if (native.result.options) {
+        // The base app constructor normally initializes these two empty handles.
+        for (const offset of [0x36c, 0x370]) machine.call(0x4b9960, [], { ecx: APP + offset });
+        if (!linked(READ_ROOT_CONFIGURATION)) {
+            assert.throws(() => machine.invoke(native.entry, windowOracle.output.registers),
+                { message: 'Unlinked original call 0x4c4140 from 0x4c403e' });
+            assert.equal(word(APP + 0xcc), 1);
+            postWindow = true;
+        } else {
+            machine.call(0x4c4990, [], { ecx: APP });
+        }
+        options = displayOptions(view, bytes);
+        assert.deepEqual(options, native.result.options);
+    } else if (!linked(NEXT_CONFIGURATION)) {
         // The real post-window caller reaches adapter discovery and then the original display option string.
         assert.throws(() => machine.invoke(native.entry, windowOracle.output.registers),
             { message: 'Unlinked original call 0x4b9990 from 0x4c49fb' });
-        assert.equal(word(0x21000 + 0xcc), 1);
+        assert.equal(word(APP + 0xcc), 1);
+        postWindow = true;
     } else {
         const result = machine.call(DISCOVER);
         assert.equal(result.eax, word(HEAD));
@@ -141,7 +179,7 @@ function verifyDiscovery(machine, link, windowOracle) {
     assert.equal(Buffer.from(modeRecordHex, 'hex').readUInt32LE(initializedBytes), modeStackWord.value);
     assert.deepEqual({ ...display, modeRecordHex: hex(modeRecord, initializedBytes) },
         { ...nativeFields, modeRecordHex: modeRecordHex.slice(0, initializedBytes * 2) });
-    return { startReached: !linked(NEXT_CONFIGURATION), head, dimensions, display,
+    return { postWindow, head, dimensions, display, ...(options ? { options } : {}),
         uninitializedModeWord: word(modeRecord + 40), calls: discoveryCalls, matchesNativeCalls: native.result.calls.length };
 }
 

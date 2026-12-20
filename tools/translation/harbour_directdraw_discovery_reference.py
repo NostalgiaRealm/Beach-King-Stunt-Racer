@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run original post-window DirectDraw discovery and the first display-mode callback."""
+"""Run original post-window DirectDraw discovery, display-mode enumeration and option construction."""
 
 import argparse
 import json
@@ -23,6 +23,7 @@ ENUM_MODES, RELEASE_D3D, RELEASE_DDRAW = 0x3F3400, 0x3F3420, 0x3F3440
 MODULE, DD7, D3D7, DD7_VT, D3D7_VT = 0x50000000, 0x23200, 0x23210, 0x23300, 0x23400
 SCRATCH, ADAPTER_STACK, DEVICE_STACK = 0x23000, 0x321FE0, 0x341FE0
 MODE_STACK, MODE_DESC, ADAPTER_SETUP = 0x361FE0, 0x23180, 0x4B9990
+OPTIONS_STACK, OPTIONS_RETURN, EMPTY_CONSTRUCTOR = 0x381FE0, 0x4C4032, 0x4B9960
 ENUMERATE_EXPORT, CREATE_EXPORT, DDRAW_NAME = 0x66486C, 0x6647DC, 0x6647F0
 LIST_GLOBAL, CREATE_GLOBAL, FORMATTER = 0x67794C, 0x67795C, 0x56571F
 
@@ -58,6 +59,13 @@ MODE_CODE = {
 }
 FORMAT_HEADS = {FORMATTER, 0x56A4BD, 0x56ABFE, 0x56AC33, 0x56AC64, 0x56AC9C, 0x56ACA9, 0x56ACB9}
 FORMAT_DATA = {0x629E88, 0x629EE4, 0x65FDF0, 0x660008, 0x664860}
+OPTION_HEADS = {
+    EMPTY_CONSTRUCTOR, ADAPTER_SETUP, 0x4B8CD0, 0x4B9AD0, 0x4B9B20, 0x4B9B70, 0x4B9C70, 0x4BCFF0,
+    0x4BD3D0, 0x4BD400, 0x4BD490, 0x4C0800, 0x4C0910, 0x4C1BD0, 0x4C1CA0, 0x4C2750,
+    0x4C4E70, 0x4C60E0, 0x4C6110, 0x4C62D0, 0x4C63B0, 0x516DF0, 0x565D50, 0x5662A6,
+}
+OPTION_DATA = {0x621290, 0x653E24, 0x6544E0, 0x65470C}
+OPTION_SELECTION_CALLBACK = (0x405020, 0x405023, "e598d0c3ba86d917b177d7adde0556aa99bc355543c57aee0a3e50b684dd7e99")
 PROFILE = {
     "moduleHandle": MODULE, "scratchBase": SCRATCH, "adapterDescription": "Primary Display Driver",
     "adapterName": "display", "deviceDescription": "Direct3D HAL", "deviceName": "Direct3D HAL",
@@ -82,11 +90,13 @@ class DirectDrawOracle(RegistrationOracle):
         self.mode_stack_word = mode_stack_word
         super().__init__(cpu, admitted)
 
-    def attach_discovery(self, image, manifest, mode, formatter):
+    def attach_discovery(self, image, manifest, mode, formatter, options):
         self.cpu.mem_protect(0x003F3000, 0x1000, UC_PROT_READ | UC_PROT_WRITE | UC_PROT_EXEC)
         self.cpu.mem_protect(0x00400000, 0x21F000, UC_PROT_READ | UC_PROT_WRITE | UC_PROT_EXEC)
         if mode:
             self.attach_mode_code(image, manifest, formatter)
+        if options:
+            self.attach_option_code(image, manifest)
         for start, (end, expected) in self.code.items():
             body = image_slice(image, start, end)
             require(sha256(body).hexdigest() == expected, f"Original discovery code changed at {start:#x}")
@@ -103,6 +113,8 @@ class DirectDrawOracle(RegistrationOracle):
         self.cpu.mem_map(ADAPTER_STACK & ~0xFFF, 0x2000, UC_PROT_READ | UC_PROT_WRITE)
         self.cpu.mem_map(DEVICE_STACK & ~0xFFF, 0x2000, UC_PROT_READ | UC_PROT_WRITE)
         self.cpu.mem_map(MODE_STACK & ~0xFFF, 0x2000, UC_PROT_READ | UC_PROT_WRITE)
+        if options:
+            self.cpu.mem_map(OPTIONS_STACK & ~0xFFF, 0x2000, UC_PROT_READ | UC_PROT_WRITE)
         for offset, key in [(0, "adapterDescription"), (0x20, "adapterName"),
                             (0x40, "deviceDescription"), (0x60, "deviceName")]:
             self.cpu.mem_write(SCRATCH + offset, PROFILE[key].encode("ascii") + b"\0")
@@ -138,6 +150,23 @@ class DirectDrawOracle(RegistrationOracle):
         for address, row in data.items():
             contents = image_slice(image, address, address + row["size"])
             require(sha256(contents).hexdigest() == row["sha256"], f"Original formatter data mismatch at {address:#x}")
+            self.cpu.mem_write(address, contents)
+
+    def attach_option_code(self, image, manifest):
+        rows = {int(row["entry"], 16): row for row in manifest["procedures"] if int(row["entry"], 16) in OPTION_HEADS}
+        require(rows.keys() == OPTION_HEADS, "Missing original string or display-option procedure")
+        for row in rows.values():
+            start = int(row.get("codeStart", row["entry"]), 16)
+            self.code[start] = (int(row["end"], 16), row["sha256"])
+        # The reference also accepts the 283-procedure stage before its literal ret 4 was added to the manifest.
+        address, end, digest = OPTION_SELECTION_CALLBACK
+        self.code[address] = (end, digest)
+        data = {int(row["address"], 16): row for row in manifest["data"] if int(row["address"], 16) in OPTION_DATA}
+        require(data.keys() == OPTION_DATA, "Missing original display-option data")
+        for address, row in data.items():
+            contents = image_slice(image, address, address + row["size"])
+            require(len(contents) == row["size"] and sha256(contents).hexdigest() == row["sha256"],
+                    f"Original display-option data mismatch at {address:#x}")
             self.cpu.mem_write(address, contents)
 
     def observe(self, cpu, address, length, user):
@@ -256,10 +285,9 @@ class DirectDrawOracle(RegistrationOracle):
         return {"target": FORMATTER, "esp": esp, "returnVa": ret,
                 "args": [out, fmt, adapter, description], "format": "%s on %s"}
 
-    def run_discovery(self, mode):
+    def run_discovery(self, mode, boundary):
         suspended = []
         entry = CONTINUATION
-        boundary = ADAPTER_SETUP if mode else FORMATTER
         for _ in range(10):
             stop = HOST_RETURN if mode and suspended else boundary
             self.cpu.emu_start(entry, stop, count=20000)
@@ -315,7 +343,59 @@ class DirectDrawOracle(RegistrationOracle):
                                   "preloaded": self.mode_stack_word, "value": stack_word},
                 "defaults": {address: self.word(address) for address in (0x677950, 0x677954, 0x677958)}}
 
-    def discover(self, mode):
+    def initialize_options(self):
+        require(self.hex(APP + 0x360, 0x20) == "00" * 0x20, "Expected the original cold display-option fields")
+        context = self.cpu.context_save()
+        try:
+            for slot in (APP + 0x36C, APP + 0x370):
+                self.cpu.mem_write(OPTIONS_STACK, words(HOST_RETURN))
+                for register, value in {**REGISTERS, "esp": OPTIONS_STACK, "eflags": 0x202, "ecx": slot}.items():
+                    self.cpu.reg_write(getattr(x86, "UC_X86_REG_" + register.upper()), value)
+                self.cpu.emu_start(EMPTY_CONSTRUCTOR, HOST_RETURN, count=20000)
+                require(self.cpu.reg_read(x86.UC_X86_REG_EIP) == HOST_RETURN and
+                        self.cpu.reg_read(x86.UC_X86_REG_EAX) == slot and
+                        self.cpu.reg_read(x86.UC_X86_REG_ESP) == OPTIONS_STACK + 4 and
+                        self.expected_return is None, "Original empty display-option constructor did not return")
+        finally:
+            self.cpu.context_restore(context)
+        empty_string = self.word(0x67510C)
+        require(empty_string and self.word(APP + 0x36C) == self.word(APP + 0x370) == empty_string and
+                self.hex(empty_string, 7) == "030000000a0000", "Original display-option strings did not share the empty singleton")
+
+    def selected_options(self, display):
+        group_table = self.word(APP + 0x360)
+        group_count, group_capacity = struct.unpack("<HH", self.cpu.mem_read(APP + 0x364, 4))
+        require(group_table and (group_count, group_capacity) == (1, 1), "Expected one original display-option group")
+        group = self.word(group_table)
+        require(group and self.word(APP + 0x368) == group and self.word(group) == 0x625000,
+                "Original display-option selection did not choose the constructed group")
+        option_table = self.word(group + 0xC)
+        option_count, option_capacity = struct.unpack("<HH", self.cpu.mem_read(group + 0x10, 4))
+        require(option_table and (option_count, option_capacity) == (1, 1), "Expected one original option for the adapter")
+        option = self.word(option_table)
+        require(option and self.word(option) == 0x624FF8 and self.word(option + 8) == display["device"],
+                "Original display option did not retain the enumerated device")
+        shared_label = self.word(group + 8)
+        label = PROFILE["identifierDescription"].encode("ascii")
+        require(shared_label and self.word(option + 0xC) == self.word(APP + 0x370) == shared_label and
+                bytes(self.cpu.mem_read(shared_label, 7 + len(label))) == struct.pack("<HHH", 3, len(label), 26) + label + b"\0",
+                "Original option labels did not retain the adapter description")
+        empty = self.word(APP + 0x36C)
+        require(empty == self.word(0x67510C) and self.hex(empty, 7) == "020000000a0000",
+                "Original option selection did not release its previous empty label")
+        table = list(self.cpu.mem_read(option + 0x10, 24))
+        require(table == [int(index == 11) for index in range(24)], "Original 640×480×32 option changed")
+        flags = self.word(APP + 0x37C)
+        defaults = [self.word(APP + offset) for offset in (0x374, 0x378)]
+        require(flags == 0x101 and defaults == [5, 0], "Original selected display defaults changed")
+        return {"groupTable": group_table, "groupCount": group_count, "groupCapacity": group_capacity,
+                "selectedGroup": group, "groupHex": self.hex(group, 0x20), "optionTable": option_table,
+                "optionCount": option_count, "optionCapacity": option_capacity, "option": option,
+                "optionHex": self.hex(option, 0x28), "adapterLabel": label.decode("ascii"),
+                "modeLabel": label.decode("ascii"), "sharedLabel": shared_label, "sharedLabelReferences": 3,
+                "dimensionsTable": table, "flags": flags, "defaults": defaults}
+
+    def discover(self, mode, options):
         descriptor = self.word(APP + 0x14)
         require(self.word(descriptor + 4) == PRIMARY and self.word(descriptor + 8) == CHILD
                 and self.word(LIST_GLOBAL) == 0 and self.word(CREATE_GLOBAL) == 0,
@@ -323,17 +403,25 @@ class DirectDrawOracle(RegistrationOracle):
         require(self.cpu.reg_read(x86.UC_X86_REG_EIP) == CONTINUATION, "Missing native registration continuation")
         self.graphics = True
         heap_before = len(self.calls)
-        self.run_discovery(mode)
+        if options:
+            self.initialize_options()
+        self.run_discovery(mode, OPTIONS_RETURN if options else ADAPTER_SETUP if mode else FORMATTER)
         require(self.word(APP + 0xCC) == 1, "Original graphics discovery phase changed")
         if mode:
             require(self.references == 0 and self.format_boundary is not None,
                     "Original discovery leaked references or omitted its formatter")
-            esp = self.cpu.reg_read(x86.UC_X86_REG_ESP)
-            require(self.word(esp) == 0x4C49FB and self.word(esp + 4) == 0x6544E0,
-                    "Unexpected continuation into the original adapter option string initializer")
-            boundary = {"target": ADAPTER_SETUP, "esp": esp, "returnVa": self.word(esp),
-                        "ecx": self.cpu.reg_read(x86.UC_X86_REG_ECX)}
             extra = {"formatter": self.format_boundary, "display": self.selected_mode()}
+            esp = self.cpu.reg_read(x86.UC_X86_REG_ESP)
+            if options:
+                require({0x4C4990, 0x4C4E70, 0x4C6110, OPTION_SELECTION_CALLBACK[0]} <= self.original_entries and
+                        self.cpu.reg_read(x86.UC_X86_REG_ESI) == APP, "Original display-option caller or callbacks changed")
+                boundary = {"target": OPTIONS_RETURN, "esp": esp, "returnedFrom": 0x4C4990}
+                extra["options"] = self.selected_options(extra["display"])
+            else:
+                require(self.word(esp) == 0x4C49FB and self.word(esp + 4) == 0x6544E0,
+                        "Unexpected continuation into the original adapter option string initializer")
+                boundary = {"target": ADAPTER_SETUP, "esp": esp, "returnVa": self.word(esp),
+                            "ecx": self.cpu.reg_read(x86.UC_X86_REG_ECX)}
         else:
             require(self.hex(self.word(LIST_GLOBAL), 12) == "00" * 12, "Unfinished adapter list unexpectedly populated")
             boundary, extra = self.formatter_arguments(), {}
@@ -349,12 +437,14 @@ def main():
     parser.add_argument("--executable", type=Path, default=Path("work/media/disc/Beach King.exe"))
     parser.add_argument("--manifest", type=Path, default=Path(__file__).with_name("davilex-harbour-link.json"))
     parser.add_argument("--through-mode", action="store_true", help="Run the real CRT and native mode callback through release")
+    parser.add_argument("--through-options", action="store_true", help="Run through original option construction and stop before Application.ini")
     parser.add_argument("--format-delta", type=Path, help="Verified formatter manifest rows if not in the primary manifest")
     parser.add_argument("--mode-stack-word", type=lambda value: int(value, 0),
                         help="Optional 32-bit marker in the preexisting native mode callback stack slot")
     args = parser.parse_args()
-    if args.mode_stack_word is not None and (not args.through_mode or not 0 <= args.mode_stack_word <= 0xFFFFFFFF):
-        parser.error("--mode-stack-word requires --through-mode and an unsigned 32-bit value")
+    mode = args.through_mode or args.through_options
+    if args.mode_stack_word is not None and (not mode or not 0 <= args.mode_stack_word <= 0xFFFFFFFF):
+        parser.error("--mode-stack-word requires --through-mode or --through-options and an unsigned 32-bit value")
     image, manifest = args.executable.read_bytes(), json.loads(args.manifest.read_bytes())
     require(sha256(image).hexdigest() == PE_SHA256 == manifest["imageSha256"], "Expected the original Davilex PC PE")
     oracle = DirectDrawOracle(*new_machine(image, manifest, app_prefix=False, full_app=True), args.mode_stack_word)
@@ -362,8 +452,8 @@ def main():
     oracle.attach_window_scope(args.executable, image)
     windows = oracle.register_and_create(app)
     formatter = json.loads(args.format_delta.read_bytes()) if args.format_delta else manifest
-    oracle.attach_discovery(image, manifest, args.through_mode, formatter)
-    result = oracle.discover(args.through_mode)
+    oracle.attach_discovery(image, manifest, mode, formatter, args.through_options)
+    result = oracle.discover(mode, args.through_options)
     print(json.dumps({"schema": 1, "peSha256": PE_SHA256, "entry": CONTINUATION, "profile": PROFILE,
                       "priorWindow": windows["output"], "result": result}, indent=2))
 
