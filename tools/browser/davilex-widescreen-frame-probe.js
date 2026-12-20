@@ -10,14 +10,15 @@
     const hudLeft = (width - hudWidth) / 2;
     const fixed = { width, height, hudWidth, hudHeight: height, hudLeft, hudTop: 0,
         sceneWidth: width, sceneHeight: height, worldViewportWidth: width, worldViewportLeft: 0 };
-    const roles = { world: 1, sky: 2, hud: 3, screen: 4, auxiliary: 6 };
+    const roles = { world: 1, sky: 2, hud: 3, screen: 4, menu: 5, auxiliary: 6 };
+    const logicalRect = { left: 0, top: 0, right: logicalWidth, bottom: logicalHeight };
     const activeCaptures = new WeakSet();
     const fadeCorners = [[0, logicalHeight], [logicalWidth, logicalHeight], [logicalWidth, 0],
         [0, logicalHeight], [logicalWidth, 0], [0, 0]];
 
     function frame() {
         return { role: 0, target: null, targetId: 0, ds: null, sceneCleared: false, auxiliary: false, auxiliaryId: 0,
-            skyDraws: 0, worldDraws: 0, hudDraws: 0, copies: 0, depthRects: [], stage: 'scene',
+            skyDraws: 0, worldDraws: 0, hudDraws: 0, menuDraws: 0, copies: 0, depthRects: [], stage: 'scene',
             error: null, active: false, replayedWorld: false, replayedHud: false, measured: {}, marks: [],
             flareProbe: null, flareDraws: 0, sceneFade: null, hudFade: false };
     }
@@ -521,7 +522,7 @@
                     }
                     if (f.mask === (CLEAR_COLOR | CLEAR_DEPTH) &&
                         !current.worldDraws && !current.skyDraws && f.colormask === 15 &&
-                        contains(f, { left: 0, top: 0, right: logicalWidth, bottom: logicalHeight })) {
+                        contains(f, logicalRect)) {
                         current.sceneCleared = true;
                         if (current.active) replay(rec, false);
                     } else if (f.mask === CLEAR_DEPTH && current.worldDraws) {
@@ -555,21 +556,29 @@
                     if (current.role === roles.world) current.worldDraws++;
                     else current.skyDraws++;
                     if (current.active) replay(rec, false);
-                } else if (current.stage === 'hud' && current.role === roles.hud) {
+                } else if (current.stage === 'hud' && current.role === roles.hud && !current.menuDraws) {
                     if (ex.raster.depth_mode && !current.depthRects.some(rect => contains(rect, drawScissor(ex)))) {
                         current.error = `HUD depth scissor ${JSON.stringify(drawScissor(ex))} exceeds its clears ${JSON.stringify(current.depthRects)}`;
                         return;
                     }
                     current.hudDraws++;
                     if (current.active) replay(rec, true);
+                } else if (current.stage === 'hud' && current.role === roles.menu && !current.hudDraws &&
+                    current.depthRects.some(rect => rect.z === 1 && contains(rect, logicalRect))) {
+                    // Pause redraws the 3D world and independently clears the
+                    // original menu's depth. Keep the menu in its centered
+                    // viewport while the live world covers the whole display.
+                    current.menuDraws++;
+                    if (current.active) replay(rec, true);
                 } else current.error = `unclassified draw role ${current.role} in ${current.stage}`;
             }
 
             function supported(rec) {
                 const f = rec.fields;
+                const foreground = current.hudDraws ? current.auxiliary : current.menuDraws;
                 return !current.error && (!current.sceneFade || current.hudFade) && !incompleteFlareProbe(current) &&
-                    current.auxiliary && current.sceneCleared && current.skyDraws
-                    && current.worldDraws && current.hudDraws && current.depthRects.length && f.rt === current.targetId
+                    foreground && current.sceneCleared && current.skyDraws
+                    && current.worldDraws && current.depthRects.length && f.rt === current.targetId
                     && !f.x && !f.y && !f.dst_x && !f.dst_y && f.w === logicalWidth && f.h === logicalHeight;
             }
 
@@ -582,6 +591,7 @@
                     hud: [size.hudLeft, size.hudTop, size.hudWidth, size.hudHeight],
                     portrait: !!size.portrait, lensAspect: size.portrait ? 4 / 3 : size.width / size.height,
                     presentSeq: record.seq, samples: surfaces.scene.viewportMsaa?.samples || 0,
+                    originalMenuDraws: current.menuDraws,
                     originalFlareDraws: current.flareDraws, originalFlareProbe: current.flareProbe?.phase === 'done',
                     originalSceneFadeDraws: Number(Boolean(current.sceneFade)), originalHudFadeDraws: Number(current.hudFade),
                     ...(measure ? { viewport: current.measured, depthClears: current.depthRects,

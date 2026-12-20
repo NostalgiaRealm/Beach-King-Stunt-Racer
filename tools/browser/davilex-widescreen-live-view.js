@@ -91,7 +91,6 @@
         const originalUnmap = renderer._unmapExclusiveInputPoint;
         let shown = false;
         let lastStamp = 0;
-        let lastTime = 0;
         let fallbackCanvas;
         let raf = 0;
         let limits;
@@ -167,10 +166,11 @@
             host.style.display = 'none';
         }
 
-        function tick(time) {
-            if (window.wine !== wine || !wine.running ||
-                wine.instance.exports.get_d3dim_cpu_present_seq() >>> 0 !== lastStamp ||
-                time - lastTime > 650) hide();
+        function tick() {
+            // A slow frame keeps its wide view until the original renderer
+            // replaces it or leaves the active full-window presentation.
+            if (window.wine !== wine || !wine.running || !renderer._exclusiveFullscreen ||
+                wine.instance.exports.get_d3dim_cpu_present_seq() >>> 0 !== lastStamp) hide();
             raf = requestAnimationFrame(tick);
         }
 
@@ -233,7 +233,6 @@
                         drawBounds();
                     }
                     lastStamp = frame.stamp;
-                    lastTime = performance.now();
                     shown = true;
                     return true;
                 } catch {
