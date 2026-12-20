@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
+import { request as requestHttps } from 'node:https';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { Readable } from 'node:stream';
+import { advanceOriginalMovies, installMovieIdentity } from './browser/advance-original-movies.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const upstream = process.argv[2] || 'http://127.0.0.1:8098/';
-const terminal = process.argv[3] === '--terminal';
+const terminal = process.argv.includes('--terminal');
+const independentMovies = process.argv.includes('--host-movies');
 const evidence = resolve('work/evidence');
 await mkdir(evidence, { recursive: true });
 const output = await mkdtemp(resolve(evidence, 'web-request-limit-'));
@@ -27,13 +29,17 @@ const refusal = terminal ? [
     { path: /\/media\/.*\.(iso|game)$/, phase: 'harbour', status: 429, after: 'date' },
     { path: /\/media\/.*\.(iso|game)$/, phase: 'harbour', status: 503 },
 ];
+if (independentMovies && !terminal) {
+    refusal.push({ path: /\/movie-codec\/[^/]+\.wasm$/, phase: 'cold', status: 503, after: '1' });
+}
 let phase = 'cold';
 
 const server = createServer(async (req, res) => {
+    let record;
     try {
         const url = new URL(req.url, upstream);
         const range = req.headers.range;
-        const record = { path: url.pathname, phase, range, started: Date.now() };
+        record = { path: url.pathname, phase, range, started: Date.now() };
         requests.push(record);
         const scripted = refusal.find(rule => !rule.sent && rule.phase === phase && rule.path.test(record.path));
         while (recent.length && recent[0] <= record.started - 550) recent.shift();
@@ -54,25 +60,46 @@ const server = createServer(async (req, res) => {
             return;
         }
         if (eligible) recent.push(record.started);
-        const headers = new Headers();
+        const headers = {};
         for (const key of ['range', 'if-range', 'if-none-match', 'if-modified-since']) {
-            if (req.headers[key]) headers.set(key, req.headers[key]);
+            if (req.headers[key]) headers[key] = req.headers[key];
         }
-        const response = await fetch(url, { method: req.method, headers, redirect: 'manual' });
-        record.status = response.status;
-        record.length = response.headers.get('Content-Length');
-        record.contentRange = response.headers.get('Content-Range');
+        const response = await new Promise((resolve, reject) => {
+            const send = url.protocol === 'https:' ? requestHttps : request;
+            const upstreamRequest = send(url, { method: req.method, headers, agent: false }, resolve);
+            upstreamRequest.on('error', reject);
+            res.once('close', () => {
+                if (!res.writableFinished) upstreamRequest.destroy();
+            });
+            upstreamRequest.end();
+        });
+        record.status = response.statusCode;
+        record.length = response.headers['content-length'];
+        record.contentRange = response.headers['content-range'];
         if (range) {
             const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(record.contentRange || '');
-            assert.equal(response.status, 206);
+            assert.equal(response.statusCode, 206);
             assert(match);
             assert.equal(Number(record.length), Number(match[2]) - Number(match[1]) + 1);
         }
-        res.writeHead(response.status, Object.fromEntries(response.headers));
-        if (response.body) Readable.fromWeb(response.body).pipe(res);
-        else res.end();
+        const { connection, 'keep-alive': keepAlive, ...forward } = response.headers;
+        res.writeHead(response.statusCode, forward);
+        response.on('error', error => {
+            if (!res.destroyed) {
+                record.error = error.message;
+                result.proxyError ||= { path: record.path, range, error: error.message };
+                res.destroy();
+            }
+        });
+        if (range) {
+            record.streamedBytes = 0;
+            response.on('data', chunk => { record.streamedBytes += chunk.length; });
+            res.on('finish', () => { record.bodyComplete = true; });
+        }
+        response.pipe(res);
     } catch (error) {
-        result.proxyError = String(error);
+        if (res.destroyed && error.code === 'ECONNRESET') return;
+        result.proxyError ||= { path: record?.path, range: record?.range, error: String(error), code: error.code };
         res.destroy();
     }
 });
@@ -83,7 +110,7 @@ let browser;
 let page;
 try {
     browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-    page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+    page = await browser.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true });
     page.on('pageerror', error => result.browserErrors.push(error.message));
     page.on('console', message => {
         if (['warning', 'error'].includes(message.type())) result.browserErrors.push(message.text());
@@ -91,6 +118,7 @@ try {
     await page.addInitScript(() => navigator.serviceWorker?.addEventListener('message', event => {
         if (event.data?.type === 'beach-server-wait') (window.beachWaitEvents ||= []).push(event.data);
     }));
+    await installMovieIdentity(page);
     await page.goto(proxy);
     await page.getByRole('link', { name: 'English' }).click();
     if (terminal) {
@@ -115,25 +143,31 @@ try {
         await page.waitForFunction(() => window.wineShell?.runningApps.length === 1, null, { timeout: 50000 });
         result.controller = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
         assert(result.controller?.endsWith('/fetch-worker.js'));
+        const key = async (target, name, delay = 1200, hold = 175) => {
+            await target.keyboard.down(name);
+            await target.waitForTimeout(hold);
+            await target.keyboard.up(name);
+            await target.waitForTimeout(delay);
+        };
+        await advanceOriginalMovies(page, key, () => { result.repeatedIntroInput = true; });
         await page.waitForTimeout(8000);
         await page.mouse.click(408, 400);
-        const key = async (name, delay = 1200, hold = 175) => {
-            await page.keyboard.down(name);
-            await page.waitForTimeout(hold);
-            await page.keyboard.up(name);
-            await page.waitForTimeout(delay);
-        };
-        for (let i = 0; i < 4; i++) await key('Enter');
+        for (let i = 0; i < 4; i++) await key(page, 'Enter');
         await page.screenshot({ path: resolve(output, '01-harbour-card.png') });
         phase = 'harbour';
-        await key('Enter', 15500);
+        await key(page, 'Enter', 15500);
         await page.screenshot({ path: resolve(output, '02-harbour-flythrough.png') });
-        await key('Escape', 4500);
-        await key('ArrowUp', 700, 3800);
+        await key(page, 'Escape', 4500);
+        await key(page, 'ArrowUp', 700, 3800);
         await page.screenshot({ path: resolve(output, '03-harbour-throttle.png') });
         result.notices = await page.evaluate(() => window.beachWaitEvents || []);
         assert(result.notices.some(event => event.state === 'waiting'));
         assert(refusal.every(rule => rule.sent), 'every configured failure must be reached');
+        const completedRanges = requests.filter(request => request.status === 206 && request.bodyComplete);
+        assert(completedRanges.some(request => request.phase === 'harbour'), 'must transfer a completed arena media body');
+        for (const request of completedRanges) {
+            assert.equal(request.streamedBytes, Number(request.length), `incorrect byte count ${request.path} ${request.range}`);
+        }
         for (const [index, first] of requests.entries()) {
             if (![429, 503].includes(first.status)) continue;
             const next = requests.slice(index + 1).find(request => request.path !== '/runtime/fetch-worker.js');

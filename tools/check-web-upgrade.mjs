@@ -4,6 +4,7 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { advanceOriginalMovies, installMovieIdentity } from './browser/advance-original-movies.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -35,36 +36,6 @@ function activate(release) {
     execFileSync('python3', ['tools/stage-web-release.py', staging, release, '--activate'], { stdio: 'ignore' });
 }
 
-async function advanceOriginalMovies(page, phase) {
-    if (!await page.evaluate(() => window.BeachKingOriginalMovies || window.BeachKingHostMovies)) return;
-    const first = await page.waitForFunction(() => window.upgradeTestMovie(), null, { timeout: 24000 });
-    try {
-        await page.waitForTimeout(1400);
-        await press(page, 'e', 0);
-        const second = await page.waitForFunction(previous => {
-            const current = window.upgradeTestMovie();
-            return current !== previous && current;
-        }, first, { timeout: 12000 });
-        try {
-            await page.waitForTimeout(1700);
-            const view = await page.locator('#screen-wrap').boundingBox();
-            assert(view, 'expected a visible original movie');
-            await page.touchscreen.tap(view.x + view.width / 2, view.y + view.height / 2);
-            await page.waitForTimeout(1700);
-            if (await second.evaluate(previous => window.upgradeTestMovie() === previous)) {
-                (observations.repeatedIntroInput ||= []).push(phase);
-                await press(page, 'e', 0);
-            }
-            await page.waitForFunction(previous => window.upgradeTestMovie() !== previous,
-                second, { timeout: 30000 });
-        } finally {
-            await second.dispose();
-        }
-    } finally {
-        await first.dispose();
-    }
-}
-
 async function open(profile, phase, release) {
     const context = await chromium.launchPersistentContext(resolve(output, profile), {
         viewport: { width: 1024, height: 768 },
@@ -73,11 +44,7 @@ async function open(profile, phase, release) {
     });
     contexts.add(context);
     const page = context.pages()[0];
-    await page.addInitScript(() => {
-        window.upgradeTestMovie = () => window.wineShell?.runningApps.at(-1)?.wine?.mediaStreamHost?.active ||
-            Object.values(window.wineShell?.renderer?.windows || {}).find(win =>
-                /^filtergraphwindow$/i.test(win?.className) && /^activemovie window$/i.test(win?.title));
-    });
+    await installMovieIdentity(page);
     const cdp = await context.newCDPSession(page);
     const events = traces[phase] = [];
     const requests = new Map();
@@ -106,7 +73,9 @@ async function open(profile, phase, release) {
         assert(controller?.endsWith(`/releases/${release}/runtime/fetch-worker.js`),
             `expected the version-specific release worker, found ${controller}`);
     }
-    await advanceOriginalMovies(page, phase).catch(async error => {
+    await advanceOriginalMovies(page, press, () => {
+        (observations.repeatedIntroInput ||= []).push(phase);
+    }).catch(async error => {
         await page.screenshot({path:resolve(output, `${phase}-movie-incomplete.png`)}).catch(() => {});
         throw error;
     });
