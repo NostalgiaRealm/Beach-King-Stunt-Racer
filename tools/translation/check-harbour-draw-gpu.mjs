@@ -138,12 +138,20 @@ if (fixtures.has('--publish')) {
         return presenter(submission);
     });
     assert.equal(publish.peSha256, capture.source.peSha256);
-    assert.deepEqual(outcomes.map(({ name }) => name), ['flip', 'flip-retries-after-busy', 'blt-full-surface']);
+    const expectedPresents = native.cases.filter(trial => trial.calls.some(({ name, hresult }) =>
+        (name === 'Flip' || name === 'Blt') && hresult === 0)).map(({ name }) => name);
+    assert.deepEqual(outcomes.map(({ name }) => name), expectedPresents);
     assert.equal(pushed.length, outcomes.length);
     for (const command of pushed) {
         assert.deepEqual({ rt: command.fields.rt, x: command.fields.x, y: command.fields.y,
             w: command.fields.w, h: command.fields.h }, { rt: fields.rt, x: fields.x ?? 0, y: fields.y ?? 0,
             w: fields.w, h: fields.h }, 'Compiled publish target and bounds differ from the captured draw');
+    }
+    if (native.layout.window) {
+        const offset = outcomes.findIndex(({ name }) => name === 'blt-offset-window');
+        assert(offset >= 0);
+        assert.equal(pushed[offset].fields.dst_x, native.layout.window.x);
+        assert.equal(pushed[offset].fields.dst_y, native.layout.window.y);
     }
     records = records.map(record => record.op === 'PRESENT' ? pushed[0] : record);
     evidence.present = { wasmSha256: publish.wasmSha256, ...outcomes[0], record: pushed[0] };

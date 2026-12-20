@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DirectDrawPresentHost } from '../../web/recompiled/directdraw-present.mjs';
 import { GuestMachine } from '../../web/recompiled/guest-machine.mjs';
+import { Win32ClientArea } from '../../web/recompiled/win32-client-area.mjs';
 
 export async function verifyLinkedPublish(directory, nativeFixture, present) {
     assert(directory && nativeFixture, 'Usage: node check-linked-publish.mjs BUILD_DIR PUBLISH_NATIVE_JSON');
@@ -35,7 +36,20 @@ export async function verifyLinkedPublish(directory, nativeFixture, present) {
 
     const calls = [];
     const presents = [];
+    const windowCalls = [];
     let trial;
+    if (layout.window) {
+        const clientArea = new Win32ClientArea(machine, hwnd => hwnd === layout.window.hwnd ? layout.window : null);
+        const pointAt = address => [machine.view.getInt32(address, true), machine.view.getInt32(address + 4, true)];
+        machine.bindImport('USER32.DLL!ClientToScreen', 8, esp => {
+            const hwnd = word(esp + 4);
+            const point = word(esp + 8);
+            const client = pointAt(point);
+            const result = clientArea.clientToScreen(esp);
+            windowCalls.push({ esp, returnVa: word(esp), hwnd, point, client, screen: pointAt(point), result });
+            return result;
+        });
+    }
     const host = new DirectDrawPresentHost(() => machine.memory, submission => {
         const expected = trial.calls[calls.length];
         assert.equal(submission.method, expected.name);
@@ -75,6 +89,7 @@ export async function verifyLinkedPublish(directory, nativeFixture, present) {
         assert.equal(sha256(scratch), trial.memory.beforeSha256, trial.name);
         calls.length = 0;
         presents.length = 0;
+        windowCalls.length = 0;
         host.registerSurface(layout.front, { backBuffer: layout.back });
         host.registerSurface(layout.back, { lost: trial.name === 'lost-back-buffer' });
         for (const binding of bindings) {
@@ -87,9 +102,10 @@ export async function verifyLinkedPublish(directory, nativeFixture, present) {
         assert.equal(machine.x87ControlWord, trial.output.fpcw);
         assert.equal(memory[layout.renderTarget + layout.publishFlagOffset], trial.output.published);
         assert.deepEqual(calls, trial.calls, `${trial.name} DirectDraw ABI`);
+        assert.deepEqual(windowCalls, trial.windowCalls ?? [], `${trial.name} ClientToScreen ABI`);
         for (const binding of bindings) write(binding.address, binding.original);
         assert.equal(sha256(scratch), trial.memory.afterSha256, `${trial.name} final guest bytes`);
-        results.push({ name: trial.name, deviceCalls: [...calls], presentRequests: [...presents] });
+        results.push({ name: trial.name, deviceCalls: [...calls], windowCalls: [...windowCalls], presentRequests: [...presents] });
     }
     return { wasmSha256: link.wasmSha256, peSha256: original.peSha256, cases: results, exactGuestScratch: true };
 }
