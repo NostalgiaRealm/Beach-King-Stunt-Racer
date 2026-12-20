@@ -9,7 +9,7 @@ layout(location=1) in vec3 normal;
 layout(location=2) in vec4 bgra;
 layout(location=3) in vec2 uv;
 uniform mat4 world, view, projection, texMatrix;
-uniform vec2 aspectScale;
+uniform vec4 framing;
 uniform int coords;
 uniform bool lighting;
 uniform vec4 material;
@@ -22,7 +22,7 @@ out float distanceToEye;
 void main(){
     vec4 eye = view * world * vec4(position,1.);
     vec4 clip = projection * eye;
-    clip.xy *= aspectScale;
+    clip.xy = clip.xy * framing.xy + clip.w * framing.zw;
     gl_Position = vec4(clip.xy, 2.*clip.z-clip.w, clip.w);
     vec3 n = normalize(mat3(view * world) * normal);
     vec3 tex = vec3(uv, 0.);
@@ -216,7 +216,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    let frameDraws = 0, movie = false, world = false, menu = false, hud = false;
+    let frameDraws = 0, movie = false, world = false, menu = false, hud = false, loading = false;
     // D3D7 copies each transform on SetTransform. Reference identity is valid
     // until the device receives a replacement, including a camera restore.
     let activeView, activeProjection, activeWorld, activeTexMatrix;
@@ -352,13 +352,14 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         stats.arena = world;
         stats.hud = hud;
         stats.menu = menu;
+        stats.loading = loading;
         stats.paused = menu && world && !hud;
         stats.lastDraws = frameDraws;
         onPresent?.(stats, frameDraws);
         frameDraws = 0;
         movie = false;
         world = false;
-        menu = hud = false;
+        menu = hud = loading = false;
         return 0;
     }
     function drawIndexed({ device, primitive, vertices: data, stride, fvf, indices: order, indexCount }) {
@@ -387,13 +388,19 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         // The beach backdrop has a finite sky and ground. Its original camera
         // is separate from the logo, character and menu text. The load picture
         // is an opaque pair of textured quads behind a separate progress bar.
-        const background = device.camera === 'menu' && !world && fvf === 322 &&
-            (Math.abs(matrix(view)[14] - 34.255905) < 0.0002 ||
-                (!frameDraws && indexCount === 12 && data.byteLength === 8 * 24 && !rs.get(27)));
-        const frameAspect = background ? 1 : ratio;
+        const backdrop = device.camera === 'menu' && !world && fvf === 322;
+        const artwork = backdrop && !frameDraws && indexCount === 12 && data.byteLength === 8 * 24 && !rs.get(27);
+        if (artwork) loading = true;
+        const sky = backdrop && Math.abs(matrix(view)[14] - 34.255905) < 0.0002;
+        const frameAspect = artwork ? -ratio : sky ? 1 : ratio;
         if (aspect !== frameAspect) {
             aspect = frameAspect;
-            gl.uniform2f(u.aspectScale, Math.min(1, 1 / aspect), Math.min(1, aspect));
+            if (artwork) {
+                // Cover the viewport without distorting the source picture. Keep the
+                // character's head in view at the top and left of the original sheet.
+                const x = Math.max(1, 1 / ratio), y = Math.max(1, ratio);
+                gl.uniform4f(u.framing, x, y, (x - 1) * 0.48, 1 - y);
+            } else gl.uniform4f(u.framing, Math.min(1, 1 / aspect), Math.min(1, aspect), 0, 0);
         }
         const uvMatrix = stage.get(24) ? transforms.get(16) : null;
         if (activeTexMatrix !== uvMatrix) gl.uniformMatrix4fv(u.texMatrix, false, matrix(activeTexMatrix = uvMatrix));
