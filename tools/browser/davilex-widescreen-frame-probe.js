@@ -147,17 +147,15 @@
         const allocated = [];
         function attach(width, height, existing) {
             if (existing?.w === width && existing.h === height) return existing;
-            const color = ex._createColor({ name: 'Davilex widescreen capture', seq: 0 }, width, height);
+            const record = { name: 'Davilex widescreen capture', seq: 0 };
+            const color = ex._createColor(record, width, height);
             allocated.push(color);
-            color.depth = gl.createRenderbuffer();
-            if (!color.depth) throw new Error('Failed to allocate widescreen depth');
-            gl.bindRenderbuffer(gl.RENDERBUFFER, color.depth);
-            if (ex._allocateDepthStorage) {
-                const { format, error } = ex._allocateDepthStorage(color.depth, gl.DEPTH_COMPONENT16, width, height);
-                if (error !== gl.NO_ERROR) throw new Error(`Widescreen depth allocation failed (0x${error.toString(16)})`);
-                color.depthFormat = format;
-            } else gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
-            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, color.depth);
+            ex._staleErrors(record);
+            const depth = ex._createDepthStorage(gl.DEPTH_COMPONENT16, width, height);
+            if (depth.error !== gl.NO_ERROR) throw new Error(`Widescreen depth allocation failed (0x${depth.error.toString(16)})`);
+            color.depthStorage = depth;
+            color.depthFormat = depth.depthFormat;
+            ex._attachDepthStorage(depth);
             if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
                 throw new Error('Widescreen color and depth framebuffer incomplete');
             return color;
@@ -165,7 +163,7 @@
         function release(color) {
             if (!color) return;
             ex._deleteColor(color);
-            if (color.depth) gl.deleteRenderbuffer(color.depth);
+            if (color.depthStorage) ex._deleteDepthStorage(color.depthStorage);
         }
         let scene, composition;
         try {
@@ -369,19 +367,25 @@
                         else current.replayedWorld = true;
                         const key = hud ? 'hud' : 'world';
                         if (measure && !current.measured[key]) {
-                            const previous = gl.getParameter(gl.RENDERBUFFER_BINDING);
-                            const attached = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,
-                                gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
-                            gl.bindRenderbuffer(gl.RENDERBUFFER, attached);
+                            let depth = [surface.w, surface.h];
+                            const type = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,
+                                gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+                            if (type === gl.RENDERBUFFER) {
+                                const previous = gl.getParameter(gl.RENDERBUFFER_BINDING);
+                                const attached = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,
+                                    gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+                                gl.bindRenderbuffer(gl.RENDERBUFFER, attached);
+                                depth = [gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH),
+                                    gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_HEIGHT)];
+                                gl.bindRenderbuffer(gl.RENDERBUFFER, previous);
+                            }
                             current.measured[key] = {
                                 viewport: Array.from(gl.getParameter(gl.VIEWPORT)),
                                 color: [surface.w, surface.h],
-                                depth: [gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH),
-                                    gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_HEIGHT)],
+                                depth,
                                 samples: gl.getParameter(gl.SAMPLES),
                                 complete: gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE,
                             };
-                            gl.bindRenderbuffer(gl.RENDERBUFFER, previous);
                         }
                     } else ex._clear(rec);
                 } finally {

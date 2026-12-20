@@ -1,0 +1,132 @@
+diff --git a/lib/gpu-stream-webgl.js b/lib/gpu-stream-webgl.js
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -651,6 +651,55 @@
+       return { format, error };
+     }
+
++    _createDepthStorage(format, width, height) {
++      const gl = this.gl;
++      const rb = gl.createRenderbuffer();
++      if (!rb) return { error: gl.OUT_OF_MEMORY };
++      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
++      const storage = this._allocateDepthStorage(rb, format, width, height);
++      if (storage.error === gl.NO_ERROR) return { rb, depthFormat: storage.format, error: gl.NO_ERROR };
++      gl.deleteRenderbuffer(rb);
++
++      // Some WebGL2 contexts reject both renderbuffer formats. A depth-only
++      // texture keeps the D16 format without using renderbuffer allocation.
++      if (format !== gl.DEPTH_COMPONENT16 || this.backend.version !== 2 ||
++          storage.error !== gl.INVALID_OPERATION || gl.isContextLost()) return storage;
++      const depthTexture = gl.createTexture();
++      if (!depthTexture) return { error: gl.OUT_OF_MEMORY };
++      const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
++      let allocated = false;
++      try {
++        gl.bindTexture(gl.TEXTURE_2D, depthTexture);
++        gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
++        const storageError = this._glError();
++        if (storageError !== gl.NO_ERROR) return { error: storageError };
++        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
++        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
++        const parameterError = this._glError();
++        if (parameterError !== gl.NO_ERROR) return { error: parameterError };
++        allocated = true;
++        this._stats.depthTextureFallbacks = (this._stats.depthTextureFallbacks || 0) + 1;
++        return { depthTexture, depthFormat: format, error: gl.NO_ERROR };
++      } finally {
++        if (!allocated) gl.deleteTexture(depthTexture);
++        gl.bindTexture(gl.TEXTURE_2D, previous);
++      }
++    }
++
++    _attachDepthStorage(depth, attach = true) {
++      const gl = this.gl;
++      const slot = depth.stencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT;
++      if (depth.depthTexture)
++        gl.framebufferTexture2D(gl.FRAMEBUFFER, slot, gl.TEXTURE_2D, attach ? depth.depthTexture : null, 0);
++      else gl.framebufferRenderbuffer(gl.FRAMEBUFFER, slot, gl.RENDERBUFFER, attach ? depth.rb : null);
++    }
++
++    _deleteDepthStorage(depth) {
++      const gl = this.gl;
++      if (depth.depthTexture) gl.deleteTexture(depth.depthTexture);
++      else if (depth.rb) gl.deleteRenderbuffer(depth.rb);
++    }
++
+     _create(rec) {
+       const f = rec.fields, gl = this.gl, b = this.backend;
+       this._define(rec, f.id, f.kind);
+@@ -688,19 +737,15 @@
+       } else if (f.kind === KIND.DS) {
+         const stencil = f.fmt === FMT.D24S8;
+         if ((f.fmt !== FMT.D16 && !stencil) || f.levels !== 1) this._unsupported(rec, `DS fmt ${f.fmt} levels ${f.levels} (want D16 or D24S8, 1)`);
+-        const rb = gl.createRenderbuffer();
+-        if (!rb) this._fail(rec, 'renderbuffer allocation failed');
+-        gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+         const stale = this._staleErrors(rec);
+         const internal = !stencil ? gl.DEPTH_COMPONENT16 : this.backend.version === 2 ? gl.DEPTH24_STENCIL8 : gl.DEPTH_STENCIL;
+         const scale = this._targetScale(w, h);
+-        const { format: depthFormat, error } = this._allocateDepthStorage(rb, internal, w * scale, h * scale);
++        const { rb, depthTexture, depthFormat, error } = this._createDepthStorage(internal, w * scale, h * scale);
+         if (error !== gl.NO_ERROR) {
+-          gl.deleteRenderbuffer(rb);
+-          this._fail(rec, `${stencil ? 'D24S8' : 'D16'} renderbuffer ${w}x${h} allocation failed (GL error 0x${error.toString(16)}`
++          this._fail(rec, `${stencil ? 'D24S8' : 'D16'} depth storage ${w}x${h} allocation failed (GL error 0x${error.toString(16)}`
+             + (stale.length ? `, earlier unreported 0x${stale.map(x => x.toString(16)).join(',0x')})` : ')'));
+         }
+-        this.res.set(f.id, { kind: KIND.DS, gl: true, rb, w, h, stencil, bits: stencil ? 24 : 16, depthFormat, fresh: true });
++        this.res.set(f.id, { kind: KIND.DS, gl: true, rb, w, h, stencil, bits: stencil ? 24 : 16, depthTexture, depthFormat, fresh: true });
+       } else if (f.kind === KIND.TEX2D) {
+         if (f.fmt !== FMT.A8B8G8R8) this._unsupported(rec, `TEX2D fmt ${f.fmt} (only A8B8G8R8; producers convert at UPLOAD)`);
+         const chain = fullChain(w, h);
+@@ -799,10 +844,8 @@
+     }
+
+     _detachDepth(rt) {
+-      const gl = this.gl;
+       this._bindFbo((rt.physical || rt).fbo);
+-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, rt.depth && rt.depth.stencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT,
+-        gl.RENDERBUFFER, null);
++      this._attachDepthStorage(rt.depth, false);
+       rt.depth = null;
+     }
+
+@@ -821,7 +864,7 @@
+         if (this.target && this.target.ds === r) this.target = null;
+         if (this.occlusion && this.occlusion.ds === r) this._fail(rec, `DS ${id} released inside an occlusion query`);
+         for (const o of this.res.values()) if (o.kind === KIND.RT && o.depth === r) this._detachDepth(o);
+-        gl.deleteRenderbuffer(r.rb);
++        this._deleteDepthStorage(r);
+       } else if (r.kind === KIND.TEX2D || r.kind === KIND.CUBE) {
+         if (r.copyFbo) {
+           if (this.boundFbo === r.copyFbo) this._bindFbo(null);
+@@ -994,7 +1037,7 @@
+       this._bindFbo((rt.physical || rt).fbo);
+       if (rt.depth !== ds) {
+         if (rt.depth) this._detachDepth(rt);
+-        if (ds) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, ds.stencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, ds.rb);
++        if (ds) this._attachDepthStorage(ds);
+         if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) this._fail(rec, 'color/depth framebuffer incomplete');
+         rt.depth = ds;
+       }
+@@ -2056,8 +2099,8 @@
+       }
+       this._bindFbo(c.fbo);
+       if (c.depth !== ds) {
+-        if (c.depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, c.depth.stencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+-        if (ds) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, ds.stencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, ds.rb);
++        if (c.depth) this._attachDepthStorage(c.depth, false);
++        if (ds) this._attachDepthStorage(ds);
+         c.depth = ds;
+         if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) this._fail(rec, 'occlusion count framebuffer incomplete');
+       }
+@@ -2612,7 +2655,7 @@
+             if (r.physical) this._deleteColor(r.physical);
+             if (r.snap) b.deleteTexture(r.snap.tex);
+           }
+-          else if (r.kind === KIND.DS) gl.deleteRenderbuffer(r.rb);
++          else if (r.kind === KIND.DS) this._deleteDepthStorage(r);
+           else if (r.kind === KIND.TEX2D || r.kind === KIND.CUBE) {
+             if (r.copyFbo) gl.deleteFramebuffer(r.copyFbo);
+             b.deleteTexture(r.tex);
