@@ -17,7 +17,7 @@ Run the original 2003 Win32 PC program and its original data. The full specifica
 
 Rick set macOS acceptance to packaging and archive verification for Apple silicon and Intel. Native macOS runtime testing is outside the scope of port acceptance and full parity.
 
-Use the same source revision and chooser for web, Windows, Linux and macOS. Hash original runtime inputs and keep a per-edition file mapping. Deduplicate identical resources while preserving original language data and isolated incompatible saves. Use only inputs covered by the redistribution scope. If an input cannot ship, record which input and how to assemble the local variant from Rick's own media. Check the original PC campaign and all ordinary workflows in each offered language before release.
+Use the same source revision and chooser for web, Windows, Linux and macOS. Hash original runtime inputs and keep a per-edition file mapping. Deduplicate identical resources while preserving original language data and isolated incompatible saves. Use only inputs covered by the redistribution scope. If an input cannot ship, record which input and how to assemble the local variant from Rick's own media. Before release, test each offered language to the scope under [Testing scope](#testing-scope).
 
 Verify Chromium, Firefox and WebKit through Playwright as soon as there is a runnable browser target. Start from fresh profiles and perform a real gameplay interaction per engine. Repeat affected checks after fixes and on the release build. Also verify mobile Chrome portrait and landscape with simultaneous inputs, saved graphics options and the required benchmark in a quiet window.
 
@@ -25,13 +25,25 @@ The publication destination is `https://games.nostalgiarealm.com/beachkingstuntr
 
 Keep the game-specific analysis tools in `/mnt/Storage/Cloud/YouTube/Games/Beach King Stunt Racer (2003, PC)/Tools/`. The archived `index-media.py` was restored by the shared assembler and produced the exact checked-in manifest from the two working media copies. Keep reusable general applications once under `/mnt/Storage/Cloud/Programs/`.
 
-## Test scheduling and full parity
+## Testing scope
 
-Keep one active implementation goal covering the full [saved specification](docs/request.txt). Use the [functional coverage and open release checks](docs/functional-parity.md) to resume after an intermediate milestone. [Shared port goal rules](</home/rick/Documents/Work/Ports/preferences/port-goals.md>)
+[The shared testing rule](</home/rick/Documents/Work/Ports/preferences/functional-parity.md>) (Rick, 2026-12-20, 17:11) decides how much testing this port needs. It overrides the earned-campaign and exhaustive-parity requirements in [docs/request.txt](docs/request.txt) and the morning's direction to run the full parity pass. A release is done when no known crash, hang, softlock or progression blocker is open and these pass:
+
+- **Shared layers:** the existing checks for provisioning, loading, rendering, movies, audio, input, saves and the cogwheel settings.
+- **Representative arena:** St. Tropez Harbour in Beach King mode, Davilex English, from a clean profile with real inputs. Earn the first clear (score and diamonds), fail or time out once and retry, then Savegames → Save, exit, relaunch and Load; check progress and settings.
+- **Smoke test:** each other offered language and Cosmi English to Harbour with sound and input; other arenas and modes briefly where a save makes that cheap.
+- **Configurations:** Playwright Chromium, Firefox and WebKit from fresh profiles; Android Chrome (touch, both orientations, resize during play); the Windows and Linux packages to a visible first screen, Windows in a fresh Wine prefix; macOS by archive verification only; fullscreen and resize; the cogwheel at representative scale stops and each MSAA level.
+- **Website release:** first launch, a returning profile and one open tab across the update, and the request-limit test (links above). **Memory and speed:** peak heap and the Harbour benchmark (8× CPU, 800×360, DPR 2) in a quiet window.
+
+Not required: the earned campaign to completion, every arena, diamond, bonus, ending or edition, a case per arena. Deeper testing only when Rick asks; agree the scope first. README and release notes state plainly what was tested; never claim full parity.
+
+## Test scheduling and the parity job
+
+Keep one active implementation goal covering the [saved specification](docs/request.txt), with testing limited to the scope above. Use the [open release checks](docs/functional-parity.md) to resume after an intermediate milestone. [Shared port goal rules](</home/rick/Documents/Work/Ports/preferences/port-goals.md>)
 
 Before starting or scheduling work, check for active or planned decompilation, porting and test runs on this host. Rick explicitly authorizes and directs you to coordinate scheduling with the other active game project chats, including each chat's subagents. If runs overlap, agree who runs CPU-heavy work when, including parallel functional suites, builds and emulators. Reserve non-overlapping quiet benchmark windows with a date, start and end times and time zone. Wait for affected chats to confirm or reschedule before starting competing work. Protect uninterrupted live tests and continue lighter work while waiting. Leave other chats' files and processes alone. Check actual resource contention before and during runs, release the slot promptly when finished and repeat measurements affected by overlap.
 
-On 2026-12-20 Rick directed the full parity pass to begin on the pinned r10 preview before release acceptance. Continue the earned campaign and other release checks alongside this pass. Repeat affected checks on the final release candidate. Other extended automated jobs still require opt-in. The executable `./parity-job` supports `status`, `pause` (`stop`), `resume` (`start`) and `check`. Pause stops every owned process and retains finished results. Resume repeats interrupted cases and continues remaining cases. Status writes readable progress, pending cases and cases requiring a developer. Use named user services, set no end date, verify a real pause/resume and give Rick the commands. Follow [pausable-jobs.md](</home/rick/Documents/Work/Ports/preferences/pausable-jobs.md>) and [low-token-waiting.md](</home/rick/Documents/Work/Ports/preferences/low-token-waiting.md>).
+The full parity pass on the pinned r10 preview (started 2026-12-20, 13:31 CET; [matrix](docs/full-parity.md)) is no longer required. Keep its results as evidence; its untested rows are not open work. Extended automated jobs run only when Rick asks. The executable `./parity-job` supports `status`, `pause` (`stop`), `resume` (`start`) and `check`. Pause stops every owned process and retains finished results. Resume repeats interrupted cases and continues remaining cases. Follow [pausable-jobs.md](</home/rick/Documents/Work/Ports/preferences/pausable-jobs.md>) and [low-token-waiting.md](</home/rick/Documents/Work/Ports/preferences/low-token-waiting.md>).
 
 ## Acquiring missing editions
 

@@ -1,5 +1,7 @@
 # Full parity testing
 
+> **2026-12-20, 17:11:** the full matrix is no longer required. [The shared testing rule](</home/rick/Documents/Work/Ports/preferences/functional-parity.md>) and [AGENTS.md](../AGENTS.md#testing-scope) set the scope: shared-layer checks, Harbour played with save and relaunch, a smoke test of the rest and the listed configurations. Untested rows are not open work; recorded results stay as evidence and open defects stay open.
+
 The local matrix covers the two verified PC releases. Davilex has English, Dutch, French and German options. Cosmi's Bikini Beach release has English. Each regional case names the original disc, projected media, game executable and installed language. The separate loose Dutch executable and the Russian retail lead sit outside the current chooser. [PC play checklist](pc-play-checklist.md) · [Arena objectives](arena-objectives.md) · [Release media](release-media.md) · [Cosmi reference](bikini-beach-reference.md)
 
 The current draft has **1,928 cases**. The original-to-port comparisons use the same release and language with Chromium as the representative port. The hosts below have startup, gameplay, audio, exit and independent reopen cases for every offered option. macOS ships as portable Apple silicon and Intel packages with archive verification outside the runtime matrix.
