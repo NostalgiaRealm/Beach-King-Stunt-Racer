@@ -162,7 +162,7 @@ async function capture(origin, output) {
         }
         try {
             await phase('released-before', 240);
-            report.entityWatchArmed = await page.evaluate(() => window.harbourInputObserver.watchEntityUpdate());
+            report.componentWatchArmed = await page.evaluate(() => window.harbourInputObserver.watchComponentUpdate());
             await phase('throttle', 390, 'ArrowUp', true);
             const moving = page.evaluate(() => window.harbourInputPose({ durationMs: 500, intervalMs: 65 }));
             await phase('steer-held', 390, 'ArrowRight', true);
@@ -186,7 +186,11 @@ async function capture(origin, output) {
         const race = report.anchors.some(anchor => anchor.edge && anchor.sceneFrame?.member?.child?.race);
         const raceEntries = report.trace.memberWatch?.entries?.length ?? 0;
         const entityEntries = report.trace.entityWatch?.entries?.some(entry => entry.phase === 'throttle' || entry.phase === 'steer-held');
-        report.status = race && entityEntries ? 'PAIRED_INPUT_WITH_RACE_ENTITY_UPDATE'
+        const componentEntries = report.trace.componentWatch?.entries?.filter(entry =>
+            entry.phase === 'throttle' || entry.phase === 'steer-held') ?? [];
+        report.status = race && componentEntries.some(entry => entry.returned) ? 'PAIRED_INPUT_WITH_RACE_COMPONENT_RETURN'
+            : race && componentEntries.length ? 'PAIRED_INPUT_WITH_RACE_COMPONENT_ENTRY'
+            : race && entityEntries ? 'PAIRED_INPUT_WITH_RACE_ENTITY_UPDATE'
             : race && raceEntries === 2 ? 'PAIRED_INPUT_WITH_RACE_SLOT_ENTRIES'
             : race && raceEntries === 1 ? 'PAIRED_INPUT_WITH_RACE_SLOT_ENTRY'
             : race ? 'PAIRED_INPUT_WITH_RACE_STATE'
@@ -198,7 +202,10 @@ async function capture(origin, output) {
             : report.anchors.some(anchor => anchor.edge && anchor.parent) ? 'PAIRED_INPUT_WITH_PARENT'
             : report.anchors.some(anchor => anchor.edge) ? 'PAIRED_INPUT' : 'NO_INPUT_EDGE';
         console.log(JSON.stringify({ status: report.status, distance: report.distance, anchors: report.anchors,
-            memberWatch: report.trace.memberWatch, entityWatch: report.trace.entityWatch }));
+            memberWatch: report.trace.memberWatch, entityWatch: report.trace.entityWatch,
+            componentWatch: report.trace.componentWatch && { status: report.trace.componentWatch.status,
+                rejected: report.trace.componentWatch.rejected,
+                entries: report.trace.componentWatch.entries.map(({ phase, returned }) => ({ phase, returned: !!returned })) } }));
     } catch (error) {
         report.status = 'FAIL';
         report.failure = String(error);
@@ -284,6 +291,19 @@ function installObserver() {
         [0x0041d58d, [0x39, 0x5d, 0x0c]],
         [0x0040ce6d, [0x8b, 0x4e, 0x1c, 0x57, 0x8b, 0x11, 0xff, 0x52, 0x04]],
     ];
+    const componentEntry = 0x0041f6e0;
+    const componentTable = 0x0061fa78;
+    const componentCall = 0x0040ce73, componentReturn = 0x0040ce76;
+    const componentLayout = [
+        ...entityLayout,
+        [entityUpdate, [0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c, 0x24, 0x14, 0x8b, 0xf1]],
+        [0x0040ce5d, [0x89, 0x44, 0x24, 0x14]],
+        [componentEntry, [0x56, 0x57, 0x8b, 0xf1, 0x33, 0xff, 0x66, 0x8b, 0x7e, 0x0c]],
+        [0x0041f6f9, [0x8b, 0x46, 0x08, 0x8b, 0x55, 0x00]],
+        [0x0041f705, [0x8b, 0x0c, 0xb8, 0xd9, 0x81, 0xe4, 0x00, 0x00, 0x00]],
+        [0x0041f794, [0x88, 0x91, 0xf0, 0, 0, 0, 0x75, 0x06, 0x8b, 0x01, 0x56, 0xff, 0x50, 0x50]],
+        [0x0041f7ad, [0xc2, 0x04, 0x00]],
+    ];
     let active;
 
     function current() {
@@ -299,12 +319,13 @@ function installObserver() {
         active = null;
         capture.stopMemberWatch?.(reason);
         capture.stopEntityWatch?.(reason);
+        capture.stopComponentWatch?.(reason);
         clearTimeout(capture.deadline);
         return (window.harbourInputResult = { reason, started: capture.started, ended: performance.now(),
             records: capture.records, skipped: capture.skipped, cappedRepeats: capture.cappedRepeats,
             sceneRejected: capture.sceneRejected, memberRejected: capture.memberRejected,
             childRejected: capture.childRejected, raceRejected: capture.raceRejected,
-            memberWatch: capture.memberWatch, entityWatch: capture.entityWatch });
+            memberWatch: capture.memberWatch, entityWatch: capture.entityWatch, componentWatch: capture.componentWatch });
     }
 
     function observe(action) {
@@ -499,6 +520,127 @@ function installObserver() {
         const slot0c = privateWord(capture, table + 0x0c);
         if (slot0c === null || slot0c < textStart || slot0c >= textEnd) return;
         return { state, address, table, slot0c, bytes: wordBytes([slot0c]), call: 0x0041db8a, returnVa: 0x0041db8d };
+    }
+
+    function floatWord(word) {
+        if (word === null) return null;
+        const data = new DataView(new ArrayBuffer(4));
+        data.setUint32(0, word, true);
+        const value = data.getFloat32(0, true);
+        return { word, value: Number.isFinite(value) ? value : null };
+    }
+
+    function componentRecords(capture, component) {
+        const countWord = privateWord(capture, component + 0x0c);
+        const list = privateWord(capture, component + 8);
+        const count = countWord === null ? null : countWord & 0xffff;
+        const records = [];
+        if (list && count && count <= 64) {
+            for (let index = count - 1; index >= 0 && records.length < 8; index--) {
+                const address = privateWord(capture, list + index * 4);
+                const table = address && privateWord(capture, address);
+                if (!table || table < 0x0061f000 || table + 0x54 > 0x00644683) break;
+                const slot50 = privateWord(capture, table + 0x50);
+                const active = privateWord(capture, address + 0xf0);
+                records.push({ index, address, table, expiryTarget: slot50 >= textStart && slot50 < textEnd ? slot50 : null,
+                    duration: floatWord(privateWord(capture, address + 0xe4)),
+                    end: floatWord(privateWord(capture, address + 0xe8)),
+                    fraction: floatWord(privateWord(capture, address + 0xec)),
+                    active: active === null ? null : active & 0xff });
+            }
+        }
+        return { list, count, records, complete: count !== null && records.length === count };
+    }
+
+    function watchComponentUpdate() {
+        const capture = current();
+        const member = capture?.lastMember;
+        const controller = member?.child;
+        if (!controller || capture.componentWatch || window.__waProfileEipHit) return false;
+        const { ex } = capture;
+        const race = raceChild(capture, member, controller);
+        if (!race || !componentLayout.every(([start, bytes]) =>
+            bytes.every((byte, index) => ex.guest_read8(start + index) === byte))) return false;
+        const state = privateWord(capture, race.address + 0x20);
+        const list = state && privateWord(capture, state + 0x3d);
+        const entity = list && privateWord(capture, list);
+        const component = entity && privateWord(capture, entity + 0x1c);
+        if (!component || !validReceiver()) return false;
+
+        const result = { status: 'armed', target: componentEntry, race: race.address, state, list,
+            index: 0, count: 1, entityId: 1, entity, component, table: componentTable,
+            rejected: { caller: 0, receiver: 0, context: 0, return: 0 }, entries: [] };
+        const phases = new Set();
+        let misses = 0;
+        let pending;
+        capture.componentWatch = result;
+
+        function validReceiver() {
+            return privateWord(capture, controller.address + 8) === race.address &&
+                privateWord(capture, controller.address + 0x0c) === 2 &&
+                privateWord(capture, race.address + 0x20) === state &&
+                privateWord(capture, state + 0x3d) === list &&
+                ((privateWord(capture, state + 0x41) ?? 0) & 0xffff) === 1 &&
+                privateWord(capture, list) === entity && privateWord(capture, entity + 0x0c) === 1 &&
+                privateWord(capture, entity + 0x1c) === component &&
+                privateWord(capture, component) === componentTable &&
+                privateWord(capture, componentTable + 4) === componentEntry;
+        }
+
+        function stopWatch(reason) {
+            if (result.status !== 'armed') return;
+            clearTimeout(timer);
+            ex.set_trace_eip_range(0, 0, 0);
+            if (window.__waProfileEipHit === onEip) delete window.__waProfileEipHit;
+            result.status = reason;
+        }
+
+        function reject(reason) {
+            result.rejected[reason]++;
+            if (++misses >= 8) stopWatch('unmatched-entry-cap');
+        }
+
+        function onEip(eip, thread) {
+            if (thread || current() !== capture) return;
+            const esp = ex.get_esp() >>> 0;
+            if (pending) {
+                if (eip !== componentReturn) return;
+                const { entry, originEsp } = pending;
+                if (esp !== originEsp + 8 || (ex.get_esi() >>> 0) !== entity || (ex.get_edi() >>> 0) !== entry.argument ||
+                    privateWord(capture, esp + 16) !== entityReturn || !validReceiver()) return reject('return');
+                entry.returned = { eip, esp, at: performance.now(), snapshot: componentRecords(capture, component) };
+                pending = undefined;
+                if (result.entries.length >= 5) stopWatch('phase-cap');
+                else ex.set_trace_eip_range(1, componentEntry, componentEntry);
+                return;
+            }
+            if (eip !== componentEntry || phases.has(capture.phase)) return;
+            // 40CE30 saved four registers, then passed the original frame argument.
+            if (privateWord(capture, esp) !== componentReturn || privateWord(capture, esp + 24) !== entityReturn ||
+                privateWord(capture, esp + 88) !== entityParentReturn) return reject('caller');
+            if ((ex.get_ecx() >>> 0) !== component || (ex.get_esi() >>> 0) !== entity || !validReceiver())
+                return reject('receiver');
+            const argument = privateWord(capture, esp + 4);
+            // 40CE5D reuses its incoming argument's stack word. EDI preserves the forwarded pointer.
+            if (!argument || (ex.get_edi() >>> 0) !== argument) return reject('context');
+            const words = [0, 4, 8, 0x0c, 0x10].map(offset => privateWord(capture, argument + offset));
+            if (words.some(word => word === null) || !words[3] || words[3] !== privateWord(capture, state + 0xc0))
+                return reject('context');
+            const entry = { eip, call: componentCall, caller: componentReturn, entityCaller: entityReturn,
+                raceCaller: entityParentReturn, receiver: component, argument, esp, phase: capture.phase,
+                at: performance.now(), context: { words, time: floatWord(words[0]), elapsed: floatWord(words[1]) },
+                snapshot: componentRecords(capture, component) };
+            result.entries.push(entry);
+            phases.add(capture.phase);
+            pending = { entry, originEsp: esp };
+            ex.set_trace_eip_range(1, componentReturn, componentReturn);
+        }
+
+        const timer = setTimeout(() => stopWatch('deadline'), 1550);
+        capture.stopComponentWatch = stopWatch;
+        window.__waProfileEipHit = onEip;
+        ex.set_trace_eip_range(1, componentEntry, componentEntry);
+        return true;
     }
 
     function watchEntityUpdate() {
@@ -789,7 +931,7 @@ function installObserver() {
     }
 
     window.harbourInputObserver = {
-        install, stop, watchMemberCall, watchEntityUpdate,
+        install, stop, watchMemberCall, watchEntityUpdate, watchComponentUpdate,
         arm(identity, distance) {
             const apps = window.wineShell?.runningApps;
             const wine = apps?.[0]?.wine;
@@ -926,6 +1068,13 @@ if (process.argv[2] === '--self-test') {
         [0x0041dbe0, [0x51, 0x8b, 0x0c, 0xba, 0xe8, 0x47, 0xf2, 0xfe, 0xff]],
         [0x0041d58d, [0x39, 0x5d, 0x0c]],
         [0x0040ce6d, [0x8b, 0x4e, 0x1c, 0x57, 0x8b, 0x11, 0xff, 0x52, 0x04]],
+        [0x0040ce30, [0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c, 0x24, 0x14, 0x8b, 0xf1]],
+        [0x0040ce5d, [0x89, 0x44, 0x24, 0x14]],
+        [0x0041f6e0, [0x56, 0x57, 0x8b, 0xf1, 0x33, 0xff, 0x66, 0x8b, 0x7e, 0x0c]],
+        [0x0041f6f9, [0x8b, 0x46, 0x08, 0x8b, 0x55, 0x00]],
+        [0x0041f705, [0x8b, 0x0c, 0xb8, 0xd9, 0x81, 0xe4, 0x00, 0x00, 0x00]],
+        [0x0041f794, [0x88, 0x91, 0xf0, 0, 0, 0, 0x75, 0x06, 0x8b, 0x01, 0x56, 0xff, 0x50, 0x50]],
+        [0x0041f7ad, [0xc2, 0x04, 0x00]],
     ];
     let inspectedCodeBytes = 0;
     let outerStackReads = 0;
@@ -1184,6 +1333,57 @@ if (process.argv[2] === '--self-test') {
     assert.deepEqual(entityReceipt.entries.map(entry => [entry.index, entry.entityId, entry.receiver, entry.callback?.slot04]),
         [[1, 29, otherEntity, undefined], [0, 17, entity, 0x00458000]]);
     console.log('Qualified original entity entries by exact caller, race state and indexed receiver');
+
+    const record = 0x7db12d00, recordsList = 0x7db12c20, recordTable = 0x00624610, contextAddress = 0x7db12390;
+    memory.setUint32(backing(component), 0x0061fa78, true);
+    setTable(0x0061fa78, [0x0041f6e0], 4);
+    memory.setUint32(backing(component) + 8, recordsList, true);
+    memory.setUint16(backing(component) + 0x0c, 1, true);
+    memory.setUint32(backing(recordsList), record, true);
+    memory.setUint32(backing(record), recordTable, true);
+    setTable(recordTable, [0x00458100], 0x50);
+    memory.setFloat32(backing(record) + 0xe4, 0.5, true);
+    memory.setFloat32(backing(record) + 0xe8, 2.5, true);
+    memory.setFloat32(backing(record) + 0xec, 1, true);
+    memory.setUint8(backing(record) + 0xf0, 1);
+    memory.setFloat32(backing(contextAddress), 2.25, true);
+    memory.setFloat32(backing(contextAddress) + 4, 0.0625, true);
+    window.harbourInputObserver.arm(identity, 2);
+    racePoll('released-before', false);
+    assert.equal(window.harbourInputObserver.watchComponentUpdate(), false);
+    memory.setUint16(backing(worldState) + 0x41, 1, true);
+    memory.setUint32(backing(entity) + 0xc, 1, true);
+    assert.equal(window.harbourInputObserver.watchComponentUpdate(), true);
+    window.harbourInputObserver.phase('throttle');
+    esp = 0x9000;
+    esi = entity;
+    edi = contextAddress;
+    ecx = component;
+    memory.setUint32(stackPage, 0x0040ce76, true);
+    memory.setUint32(stackPage + 4, contextAddress, true);
+    memory.setUint32(stackPage + 24, 0x0041dbe9, true);
+    memory.setUint32(stackPage + 28, 0x3f800000, true);
+    memory.setUint32(stackPage + 88, 0x0041a2c9, true);
+    window.__waProfileEipHit(0x0041f6e0, 0);
+    memory.setUint32(backing(contextAddress) + 0x0c, worldAddress, true);
+    window.__waProfileEipHit(0x0041f6e0, 0);
+    window.__waProfileEipHit(0x0040ce76, 0);
+    esp += 8;
+    memory.setFloat32(backing(record) + 0xec, 0.5, true);
+    window.__waProfileEipHit(0x0040ce76, 0);
+    const componentReceipt = window.harbourInputObserver.stop('test-complete').componentWatch;
+    assert.equal(window.__waProfileEipHit, undefined);
+    assert.deepEqual(memberTraceRanges.slice(-4),
+        [[1, 0x0041f6e0, 0x0041f6e0], [1, 0x0040ce76, 0x0040ce76], [1, 0x0041f6e0, 0x0041f6e0], [0, 0, 0]]);
+    assert.deepEqual(componentReceipt.rejected, { caller: 0, receiver: 0, context: 1, return: 1 });
+    assert.equal(componentReceipt.entries.length, 1);
+    const [componentEvidence] = componentReceipt.entries;
+    assert.equal(componentEvidence.context.time.value, 2.25);
+    assert.equal(componentEvidence.context.elapsed.value, 0.0625);
+    assert.equal(componentEvidence.snapshot.records[0].fraction.value, 1);
+    assert.equal(componentEvidence.returned.snapshot.records[0].fraction.value, 0.5);
+    assert.equal(componentEvidence.snapshot.records[0].expiryTarget, 0x00458100);
+    console.log('Qualified only the sole ID-1 component with matching frame context and original return');
 } else {
     const [url, folder] = process.argv.slice(2);
     assert(url && folder, 'Usage: node tools/translation/capture-harbour-input.mjs LOOPBACK_URL NEW_WORK_DIR');
