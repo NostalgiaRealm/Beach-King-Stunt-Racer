@@ -575,7 +575,12 @@
 
             function supported(rec) {
                 const f = rec.fields;
-                const foreground = current.hudDraws ? current.auxiliary : current.menuDraws;
+                // The first complete driving frames after Resume can omit the
+                // 128×128 reflection pass and its copy. Their world and HUD
+                // still render after the original full-depth clear.
+                const hudWithoutReflection = !current.auxiliaryId && !current.copies && !current.flareProbe &&
+                    current.depthRects.some(rect => rect.z === 1 && contains(rect, logicalRect));
+                const foreground = current.hudDraws ? current.auxiliary || hudWithoutReflection : current.menuDraws;
                 return !current.error && (!current.sceneFade || current.hudFade) && !incompleteFlareProbe(current) &&
                     foreground && current.sceneCleared && current.skyDraws
                     && current.worldDraws && current.depthRects.length && f.rt === current.targetId
