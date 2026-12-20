@@ -9,13 +9,25 @@ const STEREO = 2;
 const DAVILEX_FILE_CALLBACKS = [0x4f62d0, 0x4f62f0, 0x4f6300, 0x4f6320];
 const FAST_2D_PROVIDER = 0x56000000;
 const FAST_2D_NAME = 0x657d3c;
+const FAST_2D_SOUND_SPEED = Math.fround(0.355); // Miles velocity is measured in world units per millisecond.
+const FAST_2D_VELOCITY_EPSILON = Math.fround(0.0001);
+const POSITION_PARAMS = ['positionX', 'positionY', 'positionZ'];
+const LISTENER_ORIENTATION_PARAMS = ['forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'];
+const SOURCE_ORIENTATION_PARAMS = ['orientationX', 'orientationY', 'orientationZ'];
 const MAX_FAST_2D_WAVE_BYTES = 0x800000;
+const SOUND_INFO_BYTES = 36;
 const ansi = new TextDecoder('windows-1252');
 const floatBits = new DataView(new ArrayBuffer(4));
 
 function fromFloatBits(word) {
     floatBits.setUint32(0, word, true);
     return floatBits.getFloat32(0, true);
+}
+
+function setSpatialVector(node, properties, legacyMethod, values) {
+    if (properties.every(property => typeof node[property]?.value === 'number')) {
+        properties.forEach((property, i) => { node[property].value = values[i]; });
+    } else if (typeof node[legacyMethod] === 'function') node[legacyMethod](...values);
 }
 
 function readPath(view, pointer) {
@@ -25,18 +37,32 @@ function readPath(view, pointer) {
     return length > 0 ? ansi.decode(bytes.subarray(0, length)) : null;
 }
 
-function readResidentFile(vfs, path) {
+function readSoundPath(view, pointer) {
+    const path = readPath(view, pointer);
+    if (!path || !/^file:/i.test(path)) return path;
+    // The original file callback routes file: to the installed game directory.
+    const local = path.slice(5).replaceAll('/', '\\');
+    return /^data\\(?:music|sound)\\[a-z0-9_ -]+\.wav$/i.test(local) ? local : null;
+}
+
+function withSoundFile(vfs, path, missing, read) {
     const { handle } = vfs.createFileResult(path, GENERIC_READ, OPEN_EXISTING);
-    if (!handle) return null;
+    if (!handle) return missing;
     try {
         const size = vfs.getFileSize(handle);
-        if (!Number.isSafeInteger(size) || size < 12 || size > 0x7fffffff) return null;
-        const bytes = new Uint8Array(size);
-        const result = vfs.readFile(handle, bytes, size);
-        return result.ok && result.bytesRead === size ? bytes : null;
+        return Number.isSafeInteger(size) && size >= 0 && size <= 0x7fffffff ? read(handle, size) : missing;
     } finally {
         vfs.closeHandle(handle);
     }
+}
+
+function readResidentFile(vfs, path) {
+    return withSoundFile(vfs, path, null, (handle, size) => {
+        if (size < 12) return null;
+        const bytes = new Uint8Array(size);
+        const result = vfs.readFile(handle, bytes, size);
+        return result.ok && result.bytesRead === size ? bytes : null;
+    });
 }
 
 function pcm16(bytes) {
@@ -83,6 +109,13 @@ function copyPcm(context, wave) {
     return buffer;
 }
 
+function guestWave(view, image) {
+    if (!image || image + 12 > view.byteLength) return null;
+    const bytes = view.getUint32(image + 4, true) + 8;
+    if (bytes < 12 || bytes > MAX_FAST_2D_WAVE_BYTES || image + bytes > view.byteLength) return null;
+    return pcm16(new Uint8Array(view.buffer, image, bytes));
+}
+
 function retireSource(stream, stop) {
     const source = stream.source;
     if (!source) return;
@@ -93,13 +126,13 @@ function retireSource(stream, stop) {
 }
 
 function sourceFrame(stream) {
-    return stream.anchorFrame + Math.max(0, stream.context.currentTime - stream.anchorTime) * stream.rate;
+    return stream.anchorFrame + Math.max(0, stream.context.currentTime - stream.anchorTime) * (stream.effectiveRate ?? stream.rate);
 }
 
 function scheduleEnd(stream) {
     if (!stream.loops || stream.loops === 1) return;
     const remaining = stream.frames * stream.loops - sourceFrame(stream);
-    stream.source.stop(stream.context.currentTime + Math.max(0, remaining) / stream.rate);
+    stream.source.stop(stream.context.currentTime + Math.max(0, remaining) / (stream.effectiveRate ?? stream.rate));
 }
 
 function startSource(stream, frame) {
@@ -108,7 +141,7 @@ function startSource(stream, frame) {
     const source = context.createBufferSource();
     source.buffer = stream.buffer;
     source.loop = stream.loops !== 1;
-    source.playbackRate.value = stream.rate / stream.sampleRate;
+    source.playbackRate.value = (stream.effectiveRate ?? stream.rate) / stream.sampleRate;
     source.connect(stream.gain);
     source.onended = () => {
         if (stream.source === source) retireSource(stream, false);
@@ -135,6 +168,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
     const drivers = new Map();
     const driverWindows = new Map();
     const streams = new Map();
+    const samples = new Map();
     const voices = new Map();
     const hasStartup = imports.some(({ name }) => name.toUpperCase() === 'MSS32.DLL!_AIL_STARTUP@0');
     const hasFast2D = imports.some(({ name }) => name.toUpperCase() === 'MSS32.DLL!_AIL_ENUMERATE_3D_PROVIDERS@12');
@@ -163,6 +197,35 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         return 0;
     }
 
+    function fileSize(filename) {
+        const path = residentFileCallbacks && readSoundPath(machine.view, filename);
+        return path ? withSoundFile(vfs, path, -1, (_handle, size) => size) : -1;
+    }
+
+    function fileRead(filename, destination) {
+        const view = machine.view;
+        const path = residentFileCallbacks && readSoundPath(view, filename);
+        if (!path || !destination || destination >= view.byteLength) return 0;
+        // The original allocator passes its own buffer from the earlier size query.
+        return withSoundFile(vfs, path, 0, (handle, size) => {
+            if (size > view.byteLength - destination) return 0;
+            const result = vfs.readFile(handle, new Uint8Array(view.buffer, destination, size), size);
+            return result.ok && result.bytesRead === size ? destination : 0;
+        });
+    }
+
+    function waveInfo(image, output) {
+        const view = machine.view;
+        if (!output || output + SOUND_INFO_BYTES > view.byteLength) return 0;
+        const wave = guestWave(view, image);
+        if (!wave) return 0;
+        const data = image + wave.offset;
+        const words = [wave.tag, data, wave.length, wave.rate, wave.bits, wave.channels,
+            wave.frames * wave.channels, wave.align, data];
+        words.forEach((value, i) => view.setUint32(output + i * 4, value, true));
+        return 1;
+    }
+
     function openDigitalDriver(rate, bits, channels, flags, context = audioContext?.()) {
         if (disposed || !rate || (bits !== 8 && bits !== 16) || (channels !== 1 && channels !== 2) || flags) return 0;
         if (!context || context.state === 'closed') return 0;
@@ -187,6 +250,9 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         if (fast2D?.driver === handle) closeFast2D(FAST_2D_PROVIDER);
         for (const [streamHandle, stream] of streams) {
             if (stream.driver === handle) closeStream(streamHandle);
+        }
+        for (const [sampleHandle, sample] of samples) {
+            if (sample.driver === handle) releaseSample(sampleHandle);
         }
         return 0;
     }
@@ -221,7 +287,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         const selected = [...drivers].find(([, context]) => supportsFast2D(context));
         if (!selected) return 1;
         const [driver, context] = selected;
-        fast2D = { driver, context, listener: 0, voiceLimit: 0 };
+        fast2D = { driver, context, listener: 0, voiceLimit: 0, position: [0, 0, 0], velocity: [0, 0, 0] };
         return 0;
     }
 
@@ -263,7 +329,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         gain.connect(pan);
         pan.connect(destination ?? context.destination);
         const handle = nextHandle++;
-        voices.set(handle, { context, gain, pan, source: null, loops: 1 });
+        voices.set(handle, { context, gain, pan, source: null, loops: 1, position: [0, 0, 0], velocity: [0, 0, 0] });
         return handle;
     }
 
@@ -277,20 +343,51 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         return 0;
     }
 
-    function setVoiceFile(handle, image) {
-        const voice = voices.get(handle);
-        const view = machine.view;
-        if (!voice) return 0;
-        retireSource(voice, true);
-        voice.buffer = null;
-        if (!image || image + 12 > view.byteLength) return 0;
-        const bytes = view.getUint32(image + 4, true) + 8;
-        if (bytes < 12 || bytes > MAX_FAST_2D_WAVE_BYTES || image + bytes > view.byteLength) return 0;
-        const wave = pcm16(new Uint8Array(view.buffer, image, bytes));
-        if (!wave || wave.channels !== 1) return 0;
-        const buffer = copyPcm(voice.context, wave);
-        Object.assign(voice, { buffer, frames: wave.frames, sampleRate: wave.rate, rate: wave.rate });
+    function setSampleWave(sample, image, mono) {
+        if (!sample) return 0;
+        retireSource(sample, true);
+        sample.buffer = null;
+        const wave = guestWave(machine.view, image);
+        if (!wave || (mono && wave.channels !== 1)) return 0;
+        const buffer = copyPcm(sample.context, wave);
+        Object.assign(sample, { buffer, frames: wave.frames, sampleRate: wave.rate, rate: wave.rate, effectiveRate: wave.rate });
+        if (mono) retuneVoice(sample);
         return 1;
+    }
+
+    function allocateSample(driver) {
+        const context = drivers.get(driver);
+        if (!context || context.state === 'closed') return 0;
+        const gain = context.createGain();
+        const pan = context.createStereoPanner();
+        gain.connect(pan);
+        pan.connect(destination ?? context.destination);
+        const handle = nextHandle++;
+        samples.set(handle, { driver, context, gain, pan, source: null, loops: 1 });
+        return handle;
+    }
+
+    function initializeSample(handle) {
+        const sample = samples.get(handle);
+        if (sample) {
+            retireSource(sample, true);
+            sample.buffer = null;
+            sample.loops = 1;
+            setVolume(sample, 127);
+            setPan(sample, 64);
+        }
+        return 0;
+    }
+
+    function releaseSample(handle) {
+        const sample = samples.get(handle);
+        if (sample) {
+            samples.delete(handle);
+            retireSource(sample, true);
+            sample.gain.disconnect();
+            sample.pan.disconnect();
+        }
+        return 0;
     }
 
     function setVoiceDistance(handle, maximumBits, minimumBits) {
@@ -305,26 +402,60 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
     }
 
     function setPosition(handle, ...coordinates) {
-        const target = handle && fast2D?.listener === handle ? fast2D.context.listener : voices.get(handle)?.pan;
+        const listener = handle && fast2D?.listener === handle;
+        const owner = listener ? fast2D : voices.get(handle);
         const [x, y, z] = coordinates.map(fromFloatBits);
-        if (target && [x, y, z].every(Number.isFinite)) {
-            target.positionX.value = x;
-            target.positionY.value = y;
-            target.positionZ.value = -z;
+        if (owner && [x, y, z].every(Number.isFinite)) {
+            owner.position = [x, y, z];
+            const node = listener ? fast2D.context.listener : owner.pan;
+            setSpatialVector(node, POSITION_PARAMS, 'setPosition', [x, y, -z]);
+            if (listener) for (const voice of voices.values()) retuneVoice(voice);
+            else retuneVoice(owner);
         }
         return 0;
     }
 
-    function setListenerOrientation(handle, ...coordinates) {
+    function setVelocity(handle, ...coordinates) {
+        const listener = handle && fast2D?.listener === handle;
+        const owner = listener ? fast2D : voices.get(handle);
+        const velocity = coordinates.map(fromFloatBits);
+        if (owner && velocity.every(Number.isFinite)) {
+            owner.velocity = velocity;
+            if (listener) for (const voice of voices.values()) retuneVoice(voice);
+            else retuneVoice(owner);
+        }
+        return 0;
+    }
+
+    function retuneVoice(voice) {
+        if (!voice.buffer || !fast2D) return;
+        const listener = fast2D;
+        // Stock Miles Fast 2D (Mssfast.m3d: 226015B8..22601672) uses
+        // the relative speed, signed by the change over one millisecond.
+        const delta = voice.velocity.map((value, i) => value - listener.velocity[i]);
+        let rate = voice.rate;
+        voice.doppler ||= voice.velocity.some(value => Math.abs(value) > FAST_2D_VELOCITY_EPSILON)
+            || listener.velocity.some(value => Math.abs(value) > FAST_2D_VELOCITY_EPSILON);
+        if (voice.doppler) {
+            const displacement = voice.position.map((value, i) => value - listener.position[i]);
+            const projected = displacement.map((value, i) => value + delta[i]);
+            const speed = Math.hypot(...delta);
+            const approaching = Math.hypot(...projected) < Math.fround(Math.hypot(...displacement));
+            const denominator = FAST_2D_SOUND_SPEED + (approaching ? -speed : speed);
+            const adjusted = Math.round(voice.rate * FAST_2D_SOUND_SPEED / denominator);
+            if (adjusted > 0 && adjusted <= 0x7fffffff) rate = adjusted;
+        }
+        updatePlaybackRate(voice, rate);
+    }
+
+    function setOrientation(handle, ...coordinates) {
+        const listener = handle && fast2D?.listener === handle;
+        const node = listener ? fast2D.context.listener : voices.get(handle)?.pan;
         const [x, y, z, upX, upY, upZ] = coordinates.map(fromFloatBits);
-        if (handle && fast2D?.listener === handle && [x, y, z, upX, upY, upZ].every(Number.isFinite)) {
-            const listener = fast2D.context.listener;
-            listener.forwardX.value = x;
-            listener.forwardY.value = y;
-            listener.forwardZ.value = -z;
-            listener.upX.value = upX;
-            listener.upY.value = upY;
-            listener.upZ.value = -upZ;
+        if (node && [x, y, z, upX, upY, upZ].every(Number.isFinite)) {
+            if (listener) {
+                setSpatialVector(node, LISTENER_ORIENTATION_PARAMS, 'setOrientation', [x, y, -z, upX, upY, -upZ]);
+            } else setSpatialVector(node, SOURCE_ORIENTATION_PARAMS, 'setOrientation', [x, y, -z]);
         }
         return 0;
     }
@@ -332,7 +463,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
     function openStream(driver, filename, streamMemory) {
         const context = drivers.get(driver);
         if (!residentFileCallbacks || !context || context.state === 'closed' || streamMemory !== 0) return 0;
-        const path = readPath(machine.view, filename);
+        const path = readSoundPath(machine.view, filename);
         if (!path) return 0;
         let wave, buffer, gain, pan;
         try {
@@ -393,8 +524,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         return 0;
     }
 
-    function setPan(handle, level) {
-        const stream = streams.get(handle);
+    function setPan(stream, level) {
         if (stream) {
             const pan = Math.max(0, Math.min(127, level | 0));
             stream.pan.pan.value = pan < 64 ? (pan - 64) / 64 : (pan - 64) / 63;
@@ -402,17 +532,24 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         return 0;
     }
 
-    function setRate(stream, rate) {
-        if (!stream || (rate | 0) <= 0) return 0;
+    function updatePlaybackRate(stream, rate) {
+        if (rate === (stream.effectiveRate ?? stream.rate)) return;
         if (stream.source) {
             stream.anchorFrame = sourceFrame(stream);
             stream.anchorTime = stream.context.currentTime;
         }
-        stream.rate = rate;
+        stream.effectiveRate = rate;
         if (stream.source) {
             stream.source.playbackRate.value = rate / stream.sampleRate;
             scheduleEnd(stream);
         }
+    }
+
+    function setRate(stream, rate, spatial = false) {
+        if (!stream || (rate | 0) <= 0) return 0;
+        if (!spatial) updatePlaybackRate(stream, rate);
+        stream.rate = rate;
+        if (spatial) retuneVoice(stream);
         return 0;
     }
 
@@ -425,6 +562,9 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         // The Web Audio implementation supplies its provider directly.
         ['_AIL_set_redist_directory@4', [1, () => 0]],
         ['_AIL_set_file_callbacks@16', [4, setFileCallbacks]],
+        ['_AIL_file_size@4', [1, fileSize]],
+        ['_AIL_file_read@8', [2, fileRead]],
+        ['_AIL_WAV_info@8', [2, waveInfo]],
         ['_AIL_set_DirectSound_HWND@8', [2, (driver, hwnd) => {
             if (!drivers.has(driver) || !findWindow?.(hwnd)) return 0;
             driverWindows.set(driver, hwnd);
@@ -442,14 +582,15 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         ['_AIL_open_3D_listener@4', [1, openListener]],
         ['_AIL_close_3D_listener@4', [1, closeListener]],
         ['_AIL_set_3D_position@16', [4, setPosition]],
-        ['_AIL_set_3D_orientation@28', [7, setListenerOrientation]],
+        ['_AIL_set_3D_velocity_vector@16', [4, setVelocity]],
+        ['_AIL_set_3D_orientation@28', [7, setOrientation]],
         ['_AIL_allocate_3D_sample_handle@4', [1, allocateVoice]],
         ['_AIL_release_3D_sample_handle@4', [1, releaseVoice]],
-        ['_AIL_set_3D_sample_file@8', [2, setVoiceFile]],
+        ['_AIL_set_3D_sample_file@8', [2, (handle, image) => setSampleWave(voices.get(handle), image, true)]],
         ['_AIL_set_3D_sample_distances@12', [3, setVoiceDistance]],
         ['_AIL_set_3D_sample_loop_count@8', [2, (handle, count) => setLoopCount(voices.get(handle), count)]],
         ['_AIL_set_3D_sample_volume@8', [2, (handle, level) => setVolume(voices.get(handle), level)]],
-        ['_AIL_set_3D_sample_playback_rate@8', [2, (handle, rate) => setRate(voices.get(handle), rate)]],
+        ['_AIL_set_3D_sample_playback_rate@8', [2, (handle, rate) => setRate(voices.get(handle), rate, true)]],
         ['_AIL_start_3D_sample@4', [1, handle => startPlayback(voices.get(handle))]],
         ['_AIL_stop_3D_sample@4', [1, handle => {
             const voice = voices.get(handle);
@@ -457,11 +598,26 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
             return 0;
         }]],
         ['_AIL_3D_sample_status@4', [1, handle => playbackStatus(voices.get(handle))]],
+        ['_AIL_allocate_sample_handle@4', [1, allocateSample]],
+        ['_AIL_init_sample@4', [1, initializeSample]],
+        ['_AIL_set_sample_file@12', [3, (handle, image, block) => block === 0xffffffff ? setSampleWave(samples.get(handle), image, false) : 0]],
+        ['_AIL_set_sample_loop_count@8', [2, (handle, count) => setLoopCount(samples.get(handle), count)]],
+        ['_AIL_set_sample_volume@8', [2, (handle, level) => setVolume(samples.get(handle), level)]],
+        ['_AIL_set_sample_pan@8', [2, (handle, level) => setPan(samples.get(handle), level)]],
+        ['_AIL_set_sample_playback_rate@8', [2, (handle, rate) => setRate(samples.get(handle), rate)]],
+        ['_AIL_start_sample@4', [1, handle => startPlayback(samples.get(handle))]],
+        ['_AIL_stop_sample@4', [1, handle => {
+            const sample = samples.get(handle);
+            if (sample) retireSource(sample, true);
+            return 0;
+        }]],
+        ['_AIL_sample_status@4', [1, handle => playbackStatus(samples.get(handle))]],
+        ['_AIL_release_sample_handle@4', [1, releaseSample]],
         ['_AIL_open_stream@12', [3, openStream]],
         ['_AIL_stream_info@20', [5, streamInfo]],
         ['_AIL_set_stream_loop_count@8', [2, (handle, count) => setLoopCount(streams.get(handle), count)]],
         ['_AIL_set_stream_volume@8', [2, (handle, level) => setVolume(streams.get(handle), level)]],
-        ['_AIL_set_stream_pan@8', [2, setPan]],
+        ['_AIL_set_stream_pan@8', [2, (handle, level) => setPan(streams.get(handle), level)]],
         ['_AIL_set_stream_playback_rate@8', [2, (handle, rate) => setRate(streams.get(handle), rate)]],
         ['_AIL_start_stream@4', [1, handle => startPlayback(streams.get(handle))]],
         ['_AIL_stream_status@4', [1, handle => playbackStatus(streams.get(handle))]],

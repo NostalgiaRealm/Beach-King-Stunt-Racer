@@ -1,5 +1,19 @@
 # Functional parity and compatibility evidence
 
+## Compiled browser checks
+
+The scoped checks on the playable [A2 build](translation.md#browser-gameplay) started on December 21. The private Davilex English build ran from a fresh profile in each case.
+
+- Chromium showed both movies, accepted one E press per movie and followed the original menus into Harbour. At 960×540 the [jump](../work/translation/web-a2-tests/worldlit/14-jump.png), [Pause](../work/translation/web-a2-tests/worldlit/16-pause.png) and [Resume](../work/translation/web-a2-tests/worldlit/17-resume.png) all used the full display with proportional overlays. The main menu background exposed edges outside the original view. That issue remains open.
+- An ordinary Up, D, A, D and brake sequence produced a [Left Ski](../work/translation/web-a2-tests/stunt1/13-ski.png), [Perfect Landing](../work/translation/web-a2-tests/stunt1/14-score.png) and [600 banked points](../work/translation/web-a2-tests/stunt1/17-resume.png). [Input and render observations](../work/translation/web-a2-tests/stunt1/report.json) also show the buggy's movement, a live HUD, its replacement with Pause and return to driving.
+- Firefox first failed on listener positioning while opening Harbour. The audio host now detects both AudioParam and method-based spatial audio. The [fresh Firefox run](../work/translation/web-a2-tests/firefox2/report.json) reached [Jump](../work/translation/web-a2-tests/firefox2/14-jump.png) and [Pause](../work/translation/web-a2-tests/firefox2/16-pause.png), then returned to the HUD. Both browsers recorded nonzero samples from the game's Web Audio mixer. Physical speaker output was outside these automated checks.
+
+- Playwright WebKitGTK reached the [jump](../work/translation/web-a2-tests/wk2/out/14-jump.png) but a timed Enter press arrived before Pause finished opening. The revised test waits for the menu animation, checks movement of the original buggy and nonzero game audio, and requires a return to the HUD. The [fresh WebKitGTK run](../work/translation/web-a2-tests/wk3/out/report.json) passed and [returned to driving](../work/translation/web-a2-tests/wk3/out/17-resume.png). This was a Linux container with a private X display.
+
+These are functional development checks. Release acceptance remains open under [the project guide](../AGENTS.md#testing-scope).
+
+## Earlier builds and reference results
+
 The [December 20 A2 bulk startup check](translation.md#davilex-bulk-build-and-startup) passed the original Davilex application initialization and first game-loop turn with tracing disabled. [The movie checks](translation.md#intro-to-first-menu-frame) reached the first menu draw and publication after normal logo completion and after two separate skips. These CPU checks cover renderer calls and keyboard handling. The browser and desktop results below belong to their named builds. The translated version still needs the in-scope release pass.
 
 > **2026-12-20, 17:11:** the full matrix is no longer required. [The shared testing rule](</home/rick/Documents/Work/Ports/preferences/functional-parity.md>) and [AGENTS.md](../AGENTS.md#testing-scope) set the scope: shared-layer checks, Harbour played with save and relaunch, a smoke test of the rest and the listed configurations. Untested rows are not open work; recorded results stay as evidence and open defects stay open.

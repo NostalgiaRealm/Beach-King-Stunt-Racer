@@ -9,6 +9,27 @@ const MAX_TEXTURE_STAGES = 8;
 const MAX_TEXTURE_STAGE_STATE = 24;
 const TEXCOORD_COMPONENTS = [2, 3, 4, 1];
 
+// Original Davilex return addresses after calling the NetImmerse camera.
+const cameras = new Map([
+    [0x612f5f, 'world'], [0x560184, 'world'], [0x4e8655, 'sky'], [0x4e85c3, 'sky'],
+    [0x558c94, 'hud'], [0x54e49b, 'screen'], [0x4b5789, 'menu'],
+    [0x4c4456, 'auxiliary'], [0x617f4c, 'auxiliary'],
+]);
+
+function identifyProjection(device, stack, esp) {
+    const site = stack.getUint32(0, true);
+    if (site === 0x5d15fa) {
+        device.savedCameras.push(device.camera);
+        device.camera = 'screen';
+    } else if (site === 0x5d166e) {
+        device.camera = device.savedCameras.pop() ?? 'unknown';
+    } else {
+        const caller = site === 0x5d0559 && esp + 280 <= stack.buffer.byteLength
+            ? new DataView(stack.buffer, esp + 276, 4).getUint32(0, true) : 0;
+        device.camera = cameras.get(caller) ?? 'unknown';
+    }
+}
+
 export function vertexStride(fvf) {
     const position = fvf & 0x0e;
     const textureSets = (fvf >>> 8) & 0x0f;
@@ -45,13 +66,49 @@ export class Direct3D7Host {
     registerDevice(receiver, renderTarget = 0) {
         const device = { stages: Array.from({ length: MAX_TEXTURE_STAGES }, () => new Map()),
             textures: new Uint32Array(MAX_TEXTURE_STAGES), transforms: new Map(), renderStates: new Map(),
-            material: null, viewport: null, inScene: false, renderTarget };
+            material: null, viewport: null, inScene: false, renderTarget, camera: 'unknown', savedCameras: [],
+            lights: new Map(), enabledLights: new Set(), lightRevision: 0 };
         this.#devices.set(receiver, device);
         return device;
     }
 
     unregisterDevice(receiver) {
         this.#devices.delete(receiver);
+    }
+
+    setLight(esp) {
+        const stack = this.#stack(esp, 4);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const slot = stack.getUint32(8, true);
+        const address = stack.getUint32(12, true);
+        if (!device || !address || address + 104 > stack.buffer.byteLength) return E_INVALIDARG;
+        const type = this.#memory().getUint32(address, true);
+        if (type < 1 || type > 3) return E_INVALIDARG;
+        // D3DLIGHT7 begins with a DWORD type followed by 25 floats.
+        const data = new Float32Array(stack.buffer.slice(address, address + 104));
+        data[0] = type;
+        device.lights.set(slot, data);
+        device.lightRevision++;
+        return S_OK;
+    }
+
+    lightEnable(esp) {
+        const stack = this.#stack(esp, 4);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const slot = stack.getUint32(8, true);
+        if (!device) return E_INVALIDARG;
+        if (stack.getUint32(12, true)) {
+            if (device.enabledLights.size >= 8 && !device.enabledLights.has(slot)) return E_INVALIDARG;
+            if (!device.lights.has(slot)) {
+                const directional = new Float32Array(26);
+                directional[0] = 3;
+                directional[1] = directional[2] = directional[3] = directional[18] = 1;
+                device.lights.set(slot, directional);
+            }
+            device.enabledLights.add(slot);
+        } else device.enabledLights.delete(slot);
+        device.lightRevision++;
+        return S_OK;
     }
 
     registerVertexBuffer(receiver, address, byteLength, fvf) {
@@ -120,6 +177,7 @@ export class Direct3D7Host {
         if (!device || !address || address + 64 > stack.buffer.byteLength) return E_INVALIDARG;
         // Retain original float bits, including signed zeros in the game matrices.
         device.transforms.set(transform, new Uint8Array(stack.buffer, address, 64).slice());
+        if (transform === 3) identifyProjection(device, stack, esp);
         return S_OK;
     }
 

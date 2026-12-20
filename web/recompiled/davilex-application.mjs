@@ -1,5 +1,5 @@
 import { GuestMachine } from './guest-machine.mjs';
-import { bindWin32ReadOnlyFiles } from './win32-files.mjs';
+import { bindWin32Files } from './win32-files.mjs';
 import { Win32Heap } from './win32-heap.mjs';
 import { bindWin32Version } from './win32-version.mjs';
 import { Win32Windows } from './win32-windows.mjs';
@@ -24,7 +24,7 @@ const GAME_INITIALIZERS = [0x4dc570, 0x559770, 0x575cf0, 0x59d220];
 /** Bind the original Davilex application to a mounted installation and disc in one guest address space. */
 export async function createDavilexApplication(link, program, vfs, {
     onCursorVisibility, onMessage, onTexture, onInputCall, drawIndexed, clear, present, trace, audioContext, destination,
-    openMovie, onMovieChange, onMovieError,
+    openMovie, onMovieChange, onMovieError, profile,
 } = {}) {
     if (link.edition !== 'davilex' || link.procedures[APPLICATION_ENTRY] !== 'startOriginalApplicationAndWindows') {
         throw new Error('Expected the compiled Davilex application entry');
@@ -55,8 +55,12 @@ export async function createDavilexApplication(link, program, vfs, {
         });
     }
     bindPerformanceCounter(machine);
+    if (link.imports.some(row => row.name === 'WINMM.DLL!timeGetTime')) {
+        machine.bindImport('WINMM.DLL!timeGetTime', 0, () => Math.floor(performance.now()) >>> 0);
+    }
+    const getAudioContext = typeof audioContext === 'function' ? audioContext : () => audioContext;
     const sound = bindMilesStreams(machine, link.imports, vfs, {
-        audioContext, destination, findWindow: hwnd => windows.window(hwnd),
+        audioContext: getAudioContext, destination, findWindow: hwnd => windows.window(hwnd),
     });
     const windows = new Win32Windows(machine, {
         scratchBase: 0x32000, scratchBytes: 96, lastError, onCursorVisibility, onMessage,
@@ -69,7 +73,7 @@ export async function createDavilexApplication(link, program, vfs, {
     bindWin32Modules(machine, { 'DDRAW.DLL': graphics.bind() }, { lastError });
     const movies = openMovie ? new AMStreamHost(machine, {
         scratchBase: 0x3e000, heap,
-        media: new MediaStreamHost({ openMovie, audioContext: () => audioContext,
+        media: new MediaStreamHost({ openMovie, audioContext: getAudioContext,
             onActiveChange: onMovieChange, onError: onMovieError, sampleCurrent: true }),
         checkDirectDraw: address => graphics.isDirectDraw(address),
         retainDirectDraw: address => graphics.retainDirectDraw(address),
@@ -78,7 +82,7 @@ export async function createDavilexApplication(link, program, vfs, {
     const input = new DirectInputDiscovery(machine, {
         scratchBase: 0x30000, findWindow: hwnd => windows.window(hwnd), observe: onInputCall,
     }).bind();
-    const files = bindWin32ReadOnlyFiles(machine, link.imports, vfs, { lastError });
+    const files = bindWin32Files(machine, link.imports, vfs, { lastError, profile });
     let started = false, disposed = false;
     return {
         machine, windows, graphics, input, messages, pump, movies,

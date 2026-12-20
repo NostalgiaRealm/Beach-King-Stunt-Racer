@@ -19,17 +19,23 @@ const INITIALIZE = 0x4f1060;
 const REGISTERS = { ebx: 0x13572468, ebp: 0x24681357, esi: 0x1234abcd, edi: 0xabcdef12 };
 const hash = data => createHash('sha256').update(data).digest('hex');
 
-function audioRecording() {
+function audioRecording(legacySpatial = false) {
     function node(properties = {}) {
         return { connection: null, connect(target) { this.connection = target; }, disconnect() { this.connection = null; }, ...properties };
     }
     const vector = keys => Object.fromEntries(keys.map(key => [key, { value: 0 }]));
     const position = ['positionX', 'positionY', 'positionZ'];
+    const orientation = ['orientationX', 'orientationY', 'orientationZ'];
+    const listenerOrientation = ['forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'];
+    const spatial = names => legacySpatial ? {
+        setPosition(...values) { this.position = values; },
+        setOrientation(...values) { this.orientation = values; },
+    } : vector([...position, ...names]);
     const record = {};
     const context = {
         state: 'running', currentTime: 50, destination: {},
-        listener: vector([...position, 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ']),
-        createPanner() { return record.pan = node(vector(position)); },
+        listener: spatial(listenerOrientation),
+        createPanner() { return record.pan = node(spatial(orientation)); },
         createGain() { return record.gain = node({ gain: { value: 1 } }); },
         createBuffer(channels, frames, rate) {
             assert.equal(channels, 1);
@@ -149,8 +155,8 @@ async function checkOriginalManager(link, program, audioContext, expectedReady) 
     }
 }
 
-function checkVoice(wave) {
-    const { context, record } = audioRecording();
+function checkVoice(wave, legacySpatial = false) {
+    const { context, record } = audioRecording(legacySpatial);
     const view = new DataView(new ArrayBuffer(0x680000));
     const memory = new Uint8Array(view.buffer);
     const image = 0x8000;
@@ -160,6 +166,7 @@ function checkVoice(wave) {
         'set_3D_provider_preference@12': 3, 'open_3D_listener@4': 1, 'allocate_3D_sample_handle@4': 1,
         'set_3D_sample_file@8': 2, 'set_3D_sample_distances@12': 3, 'set_3D_sample_loop_count@8': 2,
         'set_3D_sample_volume@8': 2, 'set_3D_sample_playback_rate@8': 2, 'set_3D_position@16': 4,
+        'set_3D_velocity_vector@16': 4,
         'set_3D_orientation@28': 7, 'start_3D_sample@4': 1, '3D_sample_status@4': 1, 'stop_3D_sample@4': 1,
         'release_3D_sample_handle@4': 1, 'close_3D_provider@4': 1, 'shutdown@0': 0,
     };
@@ -207,6 +214,7 @@ function checkVoice(wave) {
         call('set_3D_sample_playback_rate@8', handle, 44100);
         call('set_3D_position@16', handle, float(3), float(4), float(8));
         call('set_3D_position@16', listener, float(0), float(1), float(2));
+        call('set_3D_orientation@28', handle, ...[1, 0, 1, 0, 1, 0].map(float));
         call('set_3D_orientation@28', listener, ...[0, 0, 1, 0, 1, 0].map(float));
         call('start_3D_sample@4', handle);
         const { source } = record;
@@ -217,13 +225,34 @@ function checkVoice(wave) {
         assert.equal(gain.gain.value, 64 / 127);
         assert.equal(pan.refDistance, 5);
         assert.equal(pan.maxDistance, 200);
-        assert.deepEqual([pan.positionX.value, pan.positionY.value, pan.positionZ.value], [3, 4, -8]);
-        assert.equal(context.listener.positionZ.value, -2);
-        assert.equal(context.listener.forwardZ.value, -1);
+        if (legacySpatial) {
+            assert.deepEqual(pan.position, [3, 4, -8]);
+            assert.deepEqual(pan.orientation, [1, 0, -1]);
+            assert.deepEqual(context.listener.position, [0, 1, -2]);
+            assert.deepEqual(context.listener.orientation, [0, 0, -1, 0, 1, -0]);
+        } else {
+            assert.deepEqual([pan.positionX.value, pan.positionY.value, pan.positionZ.value], [3, 4, -8]);
+            assert.deepEqual([pan.orientationX.value, pan.orientationY.value, pan.orientationZ.value], [1, 0, -1]);
+            assert.equal(context.listener.positionZ.value, -2);
+            assert.equal(context.listener.forwardZ.value, -1);
+        }
         assert.equal(source.connection, gain);
         assert.equal(gain.connection, pan);
         assert.equal(pan.connection, context.destination);
         assert.deepEqual([source.buffer.frames, source.buffer.rate], [43681, 22050]);
+        // Stock Fast 2D's 0.355 units/ms and original 44,100 Hz base rate.
+        const rates = [];
+        function velocity(target, x, expected) {
+            call('set_3D_velocity_vector@16', target, float(x), 0, 0);
+            assert.equal(source.playbackRate.value, expected / 22050);
+            assert.equal(record.source, source, 'Retuning must retain the playing source');
+            rates.push(expected);
+        }
+        velocity(handle, -0.02, 46733);
+        velocity(listener, -0.02, 44100);
+        velocity(listener, 0, 46733);
+        velocity(handle, 0.02, 41748);
+        velocity(handle, 0, 44100);
         const data = source.buffer.data;
         const decoded = Buffer.alloc(data.length * 2);
         for (let frame = 0; frame < data.length; frame++) decoded.writeInt16LE(data[frame] * 32768, frame * 2);
@@ -241,7 +270,8 @@ function checkVoice(wave) {
         call('close_3D_provider@4', PROVIDER);
         assert.equal(call('allocate_3D_sample_handle@4', PROVIDER), 0);
         call('shutdown@0');
-        return { waveSha256: ORIGINAL_VOICE, pcmSha256: hash(decoded), frames: data.length, voiceLimit: 16 };
+        return { waveSha256: ORIGINAL_VOICE, pcmSha256: hash(decoded), frames: data.length, voiceLimit: 16, rates,
+            spatialApi: legacySpatial ? 'setPosition/setOrientation' : 'AudioParam' };
     } finally {
         bridge.dispose();
     }
@@ -266,4 +296,5 @@ console.log(JSON.stringify({ wasmSha256: link.wasmSha256,
     incompatibleAudioContext: await checkOriginalManager(link, program, () => ({ state: 'running' }), 0),
     singleCharacterSearch: await checkOriginalSingleCharacterSearch(link, program),
     voice: checkVoice(wave),
+    legacyVoice: checkVoice(wave, true),
     scope: 'Compiled original manager and provider initialization with a recording Web Audio boundary. The separate PCM voice test calls the host ABI.' }, null, 2));

@@ -36,6 +36,34 @@ node tools/translation/check-linked-movies.mjs "$out" work/web-preview --menu > 
 
 In the [natural logo run](../work/translation/davilex-a2-movie-sqrt/test-natural.json) the original player reached end of stream, started the intro and accepted Escape. In the [second run](../work/translation/davilex-a2-movie-sqrt/test-both.json) separate presses skipped each clip. Both reached 19 indexed draws and a Flip with 12 distinct menu upload hashes. Texture hashes and index data agreed. Five of the 19 vertex hashes differed between the two runs with different timing. The checks record draw submissions only. Visible browser output, audio-device playback, Harbour, play and Pause layout, the 8× frame rate and other editions still require live checks.
 
+### Browser gameplay
+
+The December 21 Davilex build has SHA-256 `252a9c67e5cfde83cbebe7339551fe3244b1211de087f3ab414bad7b00e56c0f`. It compiles 10,088 procedures, with 454 extra callback candidates and 32 explicit traps on unsupported entries. The original C runtime installs `0x566E74` through an absolute slot. Discovery now matches immediate writes to those slots with indirect calls. The [Qhull adapter](../tools/translation/a2_continuations.py) keeps the original collision builder's recovery when it encounters coplanar geometry. The compiled CRT performs cleanup and the [guard](../web/recompiled/guest-continuations.mjs) validates the jump buffer, restores the registers and resumes the original code at `0x5F3626`.
+
+Use the bulk output above, the staged original ISO and the movie codec directory described in [browser media](browser-media.md). This is a private development build. Run the server from the project root.
+
+```bash
+node tools/translation/check-disc-install.mjs work/web-preview --harbour-audio
+node tools/translation/check-player-input.mjs
+node tools/translation/check-win32-profile.mjs
+node tools/translation/stage-player.mjs "$out" work/web-preview work/translation/player-test
+node tools/serve-preview.mjs work/translation/player-test 8231
+```
+
+In a second terminal, set `PLAYWRIGHT_MODULE` to an installed Playwright module if needed. Each run creates a fresh browser profile and a new evidence directory. Keep tests sequential. The Chromium command uses hardware ANGLE Vulkan on the development machine.
+
+```bash
+export PLAYWRIGHT_MODULE="$PWD/../A2 Racer 4/node_modules/playwright"
+BK_TEST_WIDTH=960 BK_TEST_HEIGHT=540 node tools/translation/check-player.mjs \
+  http://127.0.0.1:8231/ work/translation/drive-1 chromium drive
+node tools/translation/check-player.mjs http://127.0.0.1:8231/ work/translation/ski-1 chromium ski
+node tools/translation/check-player.mjs http://127.0.0.1:8231/ work/translation/firefox-1 firefox drive
+```
+
+The [player](../web/recompiled/player.mjs) links the compiled application to the range-backed disc, a virtual installation, DirectInput, Web Audio and WebGL 2. Only the standalone filesystem, ISO and byte reader libraries come from the old preview. No Win32 emulator starts. The installer leaves both original AVI files on the disc. Duplicating them on the installed drive caused the game to skip both. The renderer reports texture filtering and alpha modulation so that the original menu draws highlighted and faded items correctly. World, HUD and Pause are identified by their original camera calls. Indexed geometry and the buggy's world matrix are observed without writing game state.
+
+The CPU audio check and the browser screenshots cover separate things. The [audio receipt](../work/translation/miles-menu-audio/harbour-qhull-drive.json) contains the original music, voice, engine and sea samples, positive gains and 188.1 world units of travel under throttle. [Browser evidence](functional-parity.md#compiled-browser-checks) covers display, input and Web Audio. Keep the 8× performance result separate from these functional replays.
+
 ## Build-time translation of original Beach King code
 
 Rick selected the A2 Racer 4 build-time approach for the release. On December 20 the RedCat PE loader and A2-derived lifter compiled the complete original Davilex renderer transform helper at `0x005DA8F0–0x005DA9BB` (end exclusive). The helper contains 57 x86 instructions and makes no calls. It is a conditional callee of an observed Harbour draw path. Its live frequency remains unmeasured. [Original Harbour draw ranges](../work/reference/harbour-uop/r9-gameplay-head-spans.json) · [Counted call-path evidence](../work/reference/harbour-uop/davilex-r9-reviewed-heads-1/result.json)

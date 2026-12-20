@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const [url, directory, engine = 'chromium', route = 'title', ...extra] = process.argv.slice(2);
+assert(url && directory && extra.length === 0);
+assert(['title','main','character','location','arena','loading','harbour','drive','ski'].includes(route));
+const require = createRequire(import.meta.url);
+const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const address = new URL(url);
+assert(['localhost', '127.0.0.1'].includes(address.hostname));
+address.searchParams.set('diagnostics', '1');
+await mkdir(directory);
+const args = ['--use-angle=vulkan', '--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE', '--ignore-gpu-blocklist'];
+const browser = await playwright[engine].launch({ headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) });
+const evidence = { engine, version: browser.version(), route, console: [], errors: [], states: [] };
+let page;
+async function capture(name) {
+    const state = await page.evaluate(() => {
+        const { glError, audioPeak, ...rest } = window.beachKingReport ?? {};
+        return { ...rest, glError: glError?.(), audioPeak: audioPeak?.() };
+    });
+    const item = { name, ...state };
+    evidence.states.push(item);
+    await page.screenshot({path:join(directory, name + '.png'),timeout:6000});
+    console.log(name, state.phase, state.movie, state.graphics?.frames, state.graphics?.draws, state.audioPeak);
+    if (state.error) throw new Error(state.error);
+    assert.equal(state.glError, 0);
+    return item;
+}
+
+async function until(condition) {
+    await page.waitForFunction(condition, null, { timeout: 27000 });
+}
+async function press(code) {
+    await page.keyboard.down(code);
+    await sleep(145);
+    await page.keyboard.up(code);
+}
+try {
+    const width = Number(process.env.BK_TEST_WIDTH ?? 640);
+    const height = Number(process.env.BK_TEST_HEIGHT ?? 480);
+    page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.BK_DPR ?? 1) });
+    page.on('console', message => {
+        if (evidence.console.length < 50) evidence.console.push([message.type(), message.text().slice(0,600)]);
+    });
+    page.on('pageerror', error => evidence.errors.push(error.stack));
+    page.on('requestfailed', request => {
+        if (evidence.errors.length < 20) evidence.errors.push([request.url(), request.failure()?.errorText]);
+    });
+    await page.goto(address.href, { waitUntil: 'load' });
+    assert(await page.evaluate(() => Boolean(window.beachKingReport)), 'Player module failed to load');
+    await page.selectOption('select', process.env.BK_LANGUAGE || 'en');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.movie?.includes('davilead'));
+    await sleep(800);
+    await capture('01-logo');
+    await press('KeyE');
+    await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.movie?.includes('intro'));
+    await sleep(850);
+    await capture('02-intro');
+    await press('KeyE');
+    await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.scenes >= 30);
+    await sleep(800);
+    const title = await capture('03-title');
+    assert.equal(title.movie, null);
+    assert(title.graphics.draws > 0);
+    if (route !== 'title') {
+        const steps = ['04-main','05-character','06-location','07-arena','08-loading','09-harbour'];
+        for (const [index, label] of steps.entries()) {
+            if (index !== 5) await press('Enter');
+            if (index === 5) await until(() => window.beachKingReport.phase === 'error'
+                || window.beachKingReport.graphics.arenaFrames > 5);
+            await sleep(index === 4 ? 2400 : index === 5 ? 350 : 1600);
+            await capture(label);
+            if (route === label.slice(3)) break;
+        }
+        if (['harbour', 'drive', 'ski'].includes(route)) {
+            assert(evidence.states.at(-1).graphics.arena, 'Expected the original Harbour world projection');
+        }
+        if (route === 'drive' || route === 'ski') {
+            await press('Escape');
+            await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
+            for (const [label, delay] of [['10-after-skip', 900], ['11-grid', 1500], ['12-ready', 1600]]) {
+                await sleep(delay);
+                await capture(label);
+            }
+            await page.keyboard.down('ArrowUp');
+            if (route === 'ski') {
+                await sleep(790);
+                await page.keyboard.down('KeyD');
+                await sleep(90);
+                await page.keyboard.up('KeyD');
+                await sleep(50);
+                await page.keyboard.down('KeyA');
+                await sleep(125);
+                await page.keyboard.up('KeyA');
+                await sleep(235);
+                await page.keyboard.down('KeyD');
+                await sleep(110);
+                await page.keyboard.up('KeyD');
+                await sleep(200);
+                await page.keyboard.up('ArrowUp');
+                await page.keyboard.down('ArrowDown');
+                await sleep(415);
+                await page.keyboard.up('ArrowDown');
+                await capture('13-ski');
+                await sleep(1300);
+                await capture('14-score');
+            } else {
+                await sleep(1450);
+                await capture('13-drive');
+                await page.keyboard.down('Space');
+                await sleep(900);
+                await page.keyboard.up('Space');
+                await sleep(580);
+                await capture('14-jump');
+                await page.keyboard.up('ArrowUp');
+                await sleep(1150);
+                await capture('15-land');
+            }
+            const ready = evidence.states.find(state => state.name === '12-ready');
+            const moving = evidence.states.at(-1);
+            assert(ready.graphics.hud && moving.graphics.hud, 'Expected the original player HUD');
+            assert(Math.hypot(...moving.graphics.car.map((value, i) => value - ready.graphics.car[i])) > 50,
+                'Buggy must move under original input');
+            assert(evidence.states.some(s => s.graphics?.hud && s.audioPeak > 0.001), 'Expected audible game samples');
+            const frames = await page.evaluate(() => window.beachKingReport.graphics.frames);
+            await press('Escape');
+            // The original menu builds up over several scene draws. Wait for
+            // its animation before sending Resume, even on a slow GPU.
+            await page.waitForFunction(start => window.beachKingReport.phase === 'error'
+                || (window.beachKingReport.graphics.paused && window.beachKingReport.graphics.frames >= start + 40),
+                frames, { timeout: 11000 });
+            assert((await capture('16-pause')).graphics.paused);
+            await press('Enter');
+            await page.waitForFunction(() => window.beachKingReport.phase === 'error'
+                || window.beachKingReport.graphics.hud, null, { timeout: 8500 });
+            await sleep(900);
+            const resumed = await capture('17-resume');
+            assert(resumed.graphics.hud && !resumed.graphics.paused);
+        }
+    }
+    assert.deepEqual(evidence.errors, []);
+    evidence.passed = true;
+} catch (error) {
+    evidence.failure = error.stack;
+    if (page) await capture('failure').catch(() => {});
+    console.error(error.stack, evidence.console.slice(-4), evidence.errors.slice(-3));
+    process.exitCode = 1;
+} finally {
+    await writeFile(join(directory, 'report.json'), JSON.stringify(evidence, null, 2));
+    await browser.close();
+}

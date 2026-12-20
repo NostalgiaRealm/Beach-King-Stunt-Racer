@@ -1,0 +1,72 @@
+.bk-touch {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    user-select: none;
+    --bk-cell: clamp(44px, min(12vw, 18vh), 52px);
+    --bk-gap: 5px;
+    --bk-left: max(8px, env(safe-area-inset-left));
+    --bk-right: max(8px, env(safe-area-inset-right));
+    --bk-top: max(8px, env(safe-area-inset-top));
+    --bk-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.bk-touch[hidden], .bk-touch[data-mode="menu"] [data-driving] { display: none; }
+.bk-touch-top, .bk-touch-select, .bk-touch-steering, .bk-touch-right { position: absolute; }
+.bk-touch-top, .bk-touch-select { top: var(--bk-top); }
+.bk-touch-top { left: var(--bk-left); display: flex; gap: var(--bk-gap); }
+.bk-touch-select { right: calc(var(--bk-right) + var(--beach-king-gear-clearance, 54px)); }
+.bk-touch-steering { left: var(--bk-left); bottom: var(--bk-bottom); }
+.bk-touch-right {
+    right: var(--bk-right);
+    bottom: var(--bk-bottom);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--bk-gap);
+}
+
+.bk-touch button {
+    pointer-events: auto;
+    touch-action: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 2px 6px;
+    color: #fff;
+    background: rgb(15 23 35 / 78%);
+    border: 1px solid rgb(255 255 255 / 28%);
+    border-radius: 7px;
+    font: 600 13px/1.1 system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.bk-touch button[data-active] { color: #0e223c; background: #e7f2ff; }
+.bk-touch button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.bk-touch-pad { display: grid; grid: repeat(3, var(--bk-cell)) / repeat(3, var(--bk-cell)); }
+.bk-touch-pad button { padding: 0; font-size: 19px; }
+.bk-touch-pad [data-dir="up"] { grid-area: 1 / 2; }
+.bk-touch-pad [data-dir="down"] { grid-area: 3 / 2; }
+.bk-touch-pad [data-dir="left"] { grid-area: 2 / 1; }
+.bk-touch-pad [data-dir="right"] { grid-area: 2 / 3; }
+.bk-touch-pad-label {
+    display: grid;
+    grid-area: 2 / 2;
+    place-items: center;
+    color: #fff;
+    font: 600 11px/1 system-ui, sans-serif;
+    text-shadow: 0 1px 3px #000;
+}
+
+.bk-touch-pedals { display: grid; grid-template-columns: repeat(2, minmax(62px, auto)); gap: var(--bk-gap); }
+.bk-touch-pedals [data-key="ShiftRight"] { grid-column: span 2; }
+
+@media (orientation: landscape) and (min-width: 480px) {
+    .bk-touch-right { flex-direction: row; }
+}
+
+@media (max-width: 359px) {
+    .bk-touch-top, .bk-touch { --bk-gap: 3px; }
+    .bk-touch-top button, .bk-touch-select button { padding-inline: 4px; font-size: 12px; }
+    .bk-touch-select { right: calc(var(--bk-right) + var(--beach-king-gear-clearance, 48px)); }
+}

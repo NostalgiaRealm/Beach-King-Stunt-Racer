@@ -89,9 +89,17 @@ export class DirectDrawDiscovery {
             this.#renderer = new Direct3D7Host(() => machine.view, drawIndexed, {
                 clear, findVertexBuffer: receiver => this.#vertexBuffers?.findVertexBuffer(receiver),
             });
-            this.#put(descriptor + 0x58, 8); // D3DPSHADECAPS_COLORGOURAUDRGB
-            this.#put(descriptor + 0x5c, 1); // D3DPTEXTURECAPS_PERSPECTIVE
+            // Report the single texture stage implemented by the WebGL renderer.
+            // NetImmerse checks these before it chooses the alpha and filtering paths.
+            this.#put(descriptor + 0x58, 0x4008); // Gouraud color and blended alpha.
+            this.#put(descriptor + 0x5c, 5); // Perspective-correct textures with alpha.
+            this.#put(descriptor + 0x60, 0x03000303); // Point and linear min/mag.
+            this.#put(descriptor + 0x64, 0x0b); // Decal, modulate and modulate alpha.
+            this.#put(descriptor + 0x68, 7); // Wrap, mirror and clamp.
             this.#put(descriptor + 0x78, 0x400); // DDBD_16 depth
+            this.#put(descriptor + 0xb4, 0x0f); // Disable, select argument 1 or 2, modulate.
+            this.#put(descriptor + 0xb8, 0x10001); // One stage, one sampled texture.
+            this.#put(descriptor + 0xbc, 8); // Maximum active lights.
             this.#bindDevice();
         }
 
@@ -331,7 +339,8 @@ export class DirectDrawDiscovery {
         ]);
         for (const [offset, method, count] of [
             [0x14, 'BeginScene', 1], [0x18, 'EndScene', 1], [0x28, 'Clear', 7], [0x2c, 'SetTransform', 3],
-            [0x30, 'GetTransform', 3], [0x34, 'SetViewport', 2], [0x40, 'SetMaterial', 2], [0x50, 'SetRenderState', 3],
+            [0x30, 'GetTransform', 3], [0x34, 'SetViewport', 2], [0x40, 'SetMaterial', 2],
+            [0x48, 'SetLight', 3], [0x50, 'SetRenderState', 3], [0xb0, 'LightEnable', 3],
             [0x80, 'DrawIndexedPrimitiveVB', 8],
             [0x8c, 'SetTexture', 3], [0x94, 'SetTextureStageState', 4],
             [0x98, 'ValidateDevice', 2],
