@@ -45,6 +45,7 @@ class CodeRange:
     opcodes: frozenset[str]
     yields: tuple[HostYield, ...] = ()
     switches: tuple[SwitchTable, ...] = ()
+    fallthrough: HostYield | None = None
 
 
 def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=()):
@@ -72,6 +73,9 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
 
         def decode(self, address):
             scope = self.scope
+            if scope.fallthrough is not None and address == scope.end:
+                # This marker terminates the translated fragment without decoding its native continuation.
+                return registers.Insn(next(self.md.disasm(b"\xc3", address)))
             require(scope.entry <= address < scope.end, f"Decoder left the verified function at {address:#x}")
             instruction = super().decode(address)
             require(instruction.next <= scope.end and instruction.mn in scope.opcodes,
@@ -102,6 +106,12 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
         tails = {block.tail_insn.addr: block.target for block in function.blocks.values() if block.kind == "tail"}
         for edge in scope.yields:
             require(tails.get(edge.site) == edge.continuation, f"Original host-yield branch changed at {edge.site:#x}")
+        if scope.fallthrough is not None:
+            exit_blocks = [block for block in function.blocks.values()
+                           if block.kind == "ret" and block.tail_insn.addr == scope.end]
+            require(len(exit_blocks) == 1 and len(exit_blocks[0].insns) >= 2 and
+                    exit_blocks[0].insns[-2].addr == scope.fallthrough.site,
+                    f"Original host fallthrough changed at {scope.fallthrough.site:#x}")
         switches = {block.tail_insn.ops[0].disp & 0xFFFFFFFF for block in function.blocks.values()
                     if block.kind == "switch"}
         require(all(table.operand_base in switches for table in scope.switches),

@@ -33,14 +33,24 @@ def load_scopes(specification):
             entry <= table.operand_base + 4 * table.first_index and
             table.operand_base + 4 * (table.first_index + table.count) <= end for table in switches),
             f"Invalid original jump table at {entry:#x}")
-        scopes[entry] = CodeRange(entry, end, row["sha256"], frozenset(row["opcodes"]), yields, switches)
+        fallthrough = None
+        if "hostFallthrough" in row:
+            edge = row["hostFallthrough"]
+            fallthrough = HostYield(int(edge["site"], 16), end, edge["unwind"])
+            require(entry <= fallthrough.site < end and 0 <= fallthrough.unwind <= 0xFFFF and
+                    fallthrough.unwind % 4 == 0, f"Invalid host fallthrough at {entry:#x}")
+        scopes[entry] = CodeRange(entry, end, row["sha256"], frozenset(row["opcodes"]), yields, switches, fallthrough)
     require(len({row["name"] for row in specification["procedures"]}) == len(scopes), "Procedure names must be unique")
     return scopes
 
 
-def call_graph(functions, image, registers, host_yields):
+def call_graph(functions, image, registers, host_yields, scopes):
     edges = []
     for function in functions.values():
+        boundary = scopes[function.addr].fallthrough
+        if boundary is not None:
+            edges.append({"caller": function.addr, "site": boundary.site, "kind": "yield-fallthrough",
+                          "target": boundary.continuation, "unwind": boundary.unwind})
         for block in function.blocks.values():
             for instruction in block.insns:
                 if instruction.mn != "call" and not (instruction is block.tail_insn and block.kind.startswith("tail")):
@@ -189,7 +199,7 @@ def link(reference, executable, specification):
     require(not unresolved_x87.intersection(scopes), "A compiled x87 procedure should declare its ABI on the procedure")
     compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries, unresolved_x87)
     host_yields = {edge.site: edge for scope in scopes.values() for edge in scope.yields}
-    edges = call_graph(compiler.funcs, image, registers, host_yields)
+    edges = call_graph(compiler.funcs, image, registers, host_yields, scopes)
     require(unresolved_x87 <= {edge["target"] for edge in edges if edge["kind"] == "unresolved"},
             "An unresolved x87 result must belong to a real untranslated call target")
     import_addresses = imported_addresses(compiler.funcs, image, registers)
@@ -228,6 +238,12 @@ def link(reference, executable, specification):
             return terminator
 
         def x_ret(self, block):
+            boundary = scopes[self.fn.addr].fallthrough
+            if boundary is not None and block.tail_insn.addr == boundary.continuation:
+                self.c.get(registers.L_ESP)
+                self.c.i32(boundary.unwind)
+                self.c.op(types.I32_ADD)
+                self.c.set(registers.L_ESP)
             self.c.get(registers.L_ECX)
             self.c.gset(ecx_return)
             super().x_ret(block)

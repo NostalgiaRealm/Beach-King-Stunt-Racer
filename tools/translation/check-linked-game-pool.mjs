@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { GuestMachine } from '../../web/recompiled/guest-machine.mjs';
+import { initializeHarbourWindows } from '../../web/recompiled/harbour-windows.mjs';
 import { Win32Heap } from '../../web/recompiled/win32-heap.mjs';
 import { bindWin32Version } from '../../web/recompiled/win32-version.mjs';
 import { Win32Windows } from '../../web/recompiled/win32-windows.mjs';
@@ -135,7 +136,86 @@ function verifyWindowPair(machine, link, allocatedDescriptor, publishedApp) {
     return { allocatedDescriptor, title, primary, child, creationMessages, appContextSeeded: !publishedApp };
 }
 
-export async function verifyLinkedGamePool(directory, nativeFixture, { windowPair = false, appPrefix, fullApp } = {}) {
+function verifyWindowRegistration(machine, link, original, initializedApp) {
+    const { bytes, word, hex } = accessMemory(machine);
+    assert.equal(original.schema, 1);
+    assert.equal(original.peSha256, link.imageSha256);
+    assert.deepEqual(initializedApp, original.appInitialization);
+    const { entry, continuation, input, frame, descriptor, wndClass, output } = original;
+    assert.equal(link.procedures[entry], 'registerAndCreateGameWindows');
+    assert(link.calls.some(row => row.kind === 'yield-fallthrough' && row.caller === entry && row.target === continuation));
+    assert.equal(word(APP + 0x14), descriptor);
+    for (const [address, data] of Object.entries(input.writes)) bytes.set(Buffer.from(data, 'hex'), Number(address));
+
+    const calls = [];
+    const creationMessages = [];
+    const readWords = (address, count) => Array.from({ length: count }, (_, n) => word(address + n * 4));
+    const readRect = address => readWords(address, 4).map(value => value | 0);
+    const host = {
+        view: machine.view,
+        layout: machine.layout,
+        call: (address, args) => machine.call(address, args),
+        bindImport(name, stackBytes, implementation) {
+            const { address: iat } = link.imports.find(row => row.name === name);
+            const api = name.split('!')[1];
+            machine.bindImport(name, stackBytes, esp => {
+                const args = readWords(esp + 4, stackBytes / 4);
+                const row = { name: api, iat, esp, returnVa: word(esp), args, returnEsp: esp + stackBytes + 4 };
+                if (api === 'AdjustWindowRect') row.clientRect = readRect(args[0]);
+                calls.push(row);
+                row.result = implementation(esp) >>> 0;
+                if (api === 'AdjustWindowRect') row.outerRect = readRect(args[0]);
+                return row.result;
+            });
+        },
+    };
+    const scratchBase = original.callbackDefaults[0].args[3];
+    const windows = new Win32Windows(host, {
+        scratchBase, scratchBytes: 96,
+        onMessage({ hwnd, proc, msg, wParam, lParam, result }) {
+            if (msg === 0x81 || msg === 1) {
+                creationMessages.push({ hwnd, proc, msg, wParam, createStruct: hex(lParam, 48), result });
+            }
+        },
+    }).bind(link.imports);
+    let registers;
+    const observed = {
+        view: machine.view,
+        layout: machine.layout,
+        invoke(address, supplied) {
+            assert.equal(address, entry);
+            registers = machine.invoke(address, { ...input.registers, ...supplied });
+            return registers;
+        },
+    };
+    const pair = initializeHarbourWindows(observed, windows, { stack: input.stack });
+    assert.deepEqual(initializeHarbourWindows(observed, windows, { stack: input.stack }), pair);
+    const expectedCalls = [...original.registrationCalls, ...original.windowCalls];
+    const callerSites = new Set(expectedCalls.map(row => row.returnVa));
+    assert.deepEqual(calls.filter(row => callerSites.has(row.returnVa)), expectedCalls);
+    // The host reenters the guest on its current thread stack. The oracle uses
+    // a separate callback area so its outer native register state can be restored.
+    const callbackAbi = ({ esp, returnEsp, ...call }) => ({ ...call, stackBytes: returnEsp - esp });
+    const callbacks = calls.filter(row => row.name === 'DefWindowProcA' && row.args[1] === 0x81);
+    assert.deepEqual(callbacks.map(callbackAbi), original.callbackDefaults.map(callbackAbi));
+    assert.deepEqual(creationMessages, original.creationMessages);
+    assert.deepEqual(registers, { ...output.registers, esp: input.stack + 4 });
+    assert.equal(hex(descriptor, 48), output.descriptorHex);
+    assert.equal(hex(wndClass, 40), output.wndClassHex);
+    // The host return sentinel occupies the first unused enclosing stack word.
+    const expectedStack = Buffer.from(output.stackHex, 'hex');
+    expectedStack.writeUInt32LE(0, input.stack - frame.base);
+    assert.equal(hex(frame.base, frame.bytes), expectedStack.toString('hex'));
+    assert.equal(hex(APP, output.appHex.length / 2), output.appHex);
+    assert.equal(word(APP_GLOBAL), output.activeApp);
+    assert.equal(word(APP_GLOBAL + 4), output.activeInstance);
+    assert(pair.primary.visible && pair.render.effectivelyVisible);
+    assert.deepEqual([pair.primary.title, pair.primary.clientWidth, pair.primary.clientHeight], [DISPLAY_TITLE, 640, 480]);
+    assert.deepEqual([pair.render.width, pair.render.height], [640, 480]);
+    return { entry, continuation, exactGuestMemory: true, abiCalls: expectedCalls.length, creationMessages, ...pair };
+}
+
+export async function verifyLinkedGamePool(directory, nativeFixture, { windowPair = false, appPrefix, fullApp, registration } = {}) {
     const [link, program, original] = await Promise.all([
         json(join(directory, 'link.json')), readFile(join(directory, 'program.wasm')), json(nativeFixture),
     ]);
@@ -150,6 +230,7 @@ export async function verifyLinkedGamePool(directory, nativeFixture, { windowPai
     if (appPrefix !== undefined) assert.equal(appPrefix, original.appPrefix, 'Select the matching x86 fixture');
     if (fullApp !== undefined) assert.equal(fullApp, original.fullApp, 'Select the matching full application fixture');
     assert(!windowPair || !original.appPrefix, 'Use the completed cold-pool fixture for the separate window-pair test');
+    assert(!registration || (original.fullApp && !windowPair), 'Window registration requires a fresh completed application fixture');
     assert.equal(link.layout.HEAP_BASE, original.result.heapBase);
     assert.equal(link.layout.STACK_TOP, 0x3e0000);
     const machine = await new GuestMachine(link).instantiate(program);
@@ -244,15 +325,19 @@ export async function verifyLinkedGamePool(directory, nativeFixture, { windowPai
         ...(original.appPrefix ? { stoppedAt: hexVa(NEXT_RENDERER) } : {}),
         ...(original.fullApp ? { globalApp: extra.globalApp, registry: extra.registry, registryReady: extra.registryReady } : {}),
         ...(windowPair ? { windowPair: verifyWindowPair(machine, link, extra.descriptor, original.fullApp) } : {}),
+        ...(registration ? { registration: verifyWindowRegistration(machine, link, await json(registration), linked) } : {}),
     };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     const [directory, nativeFixture, ...flags] = process.argv.slice(2);
-    assert(directory && nativeFixture && flags.every(flag => ['--app-prefix', '--full-app', '--window-pair'].includes(flag)),
-        'Usage: node check-linked-game-pool.mjs BUILD_DIR NATIVE_JSON [--app-prefix|--full-app] [--window-pair]');
+    const registration = flags.find(flag => flag.startsWith('--registration='));
+    assert(directory && nativeFixture && flags.every(flag => flag === registration
+        || ['--app-prefix', '--full-app', '--window-pair'].includes(flag)),
+        'Usage: node check-linked-game-pool.mjs BUILD_DIR NATIVE_JSON [--app-prefix|--full-app] [--window-pair|--registration=NATIVE_JSON]');
     console.log(JSON.stringify(await verifyLinkedGamePool(directory, nativeFixture, {
         windowPair: flags.includes('--window-pair'), appPrefix: flags.includes('--app-prefix') ? true : undefined,
         fullApp: flags.includes('--full-app') ? true : undefined,
+        registration: registration?.slice('--registration='.length),
     })));
 }

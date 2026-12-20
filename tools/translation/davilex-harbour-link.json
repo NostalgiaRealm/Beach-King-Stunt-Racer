@@ -246,6 +246,14 @@
       "opcodes": ["ret", "xor"]
     },
     {
+      "name": "registerAndCreateGameWindows",
+      "entry": "0x0049C960",
+      "end": "0x0049C9EC",
+      "sha256": "2eb609b4c23ff890a4b4d1103083d54e081bea2d03a37ddb19970848b996edac",
+      "opcodes": ["and", "call", "cmp", "je", "jmp", "lea", "mov", "push"],
+      "hostFallthrough": { "site": "0x0049C9EA", "unwind": 4 }
+    },
+    {
       "name": "stepGameMessagePump",
       "entry": "0x0049C9FB",
       "end": "0x0049CAAB",
