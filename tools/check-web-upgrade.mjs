@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { advanceOriginalMovies, installMovieIdentity } from './browser/advance-original-movies.mjs';
+import { harbourClock, harbourMotion } from './browser/harbour-receipt.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -31,6 +32,7 @@ const observations = {};
 const contexts = new Set();
 const version = url => new URL(url).pathname.match(/\/releases\/([^/]+)\//)?.[1];
 const savePath = String.raw`c:\program files (x86)\davilex\beach king\data\common\savegame.usr`;
+const driveOldTab = process.env.BEACH_TEST_OLD_TAB_DRIVE === '1';
 
 function activate(release) {
     execFileSync('python3', ['tools/stage-web-release.py', staging, release, '--activate'], { stdio: 'ignore' });
@@ -84,16 +86,18 @@ async function open(profile, phase, release) {
     return { context, page, events };
 }
 
-async function press(page, name, delay = 1000) {
+async function press(page, name, delay = 1000, hold = 175) {
     await page.keyboard.down(name);
-    await page.waitForTimeout(175);
+    await page.waitForTimeout(hold);
     await page.keyboard.up(name);
     await page.waitForTimeout(delay);
 }
 
-async function openSaveMenu(page) {
-    await page.mouse.click(408, 400);
-    await press(page, 'Enter');
+async function openSaveMenu(page, fromTitle = true) {
+    if (fromTitle) {
+        await page.mouse.click(408, 400);
+        await press(page, 'Enter');
+    }
     await press(page, 'ArrowUp');
     await press(page, 'ArrowUp');
     await press(page, 'Enter', 1600);
@@ -110,7 +114,7 @@ async function saveIdentity(page) {
     return data && { bytes: data.length, sha256: createHash('sha256').update(Buffer.from(data)).digest('hex') };
 }
 
-async function observeSaveWrite(page) {
+async function observeSaveWrite(page, receipt = 'saveWrites') {
     const watch = await page.evaluateHandle(path => {
         const vfs = window.wineShell.runningApps[0].wine._helpCtx.vfs;
         const write = vfs.writeFile;
@@ -127,10 +131,35 @@ async function observeSaveWrite(page) {
     try {
         await press(page, 'Enter', 1500);
     } finally {
-        observations.saveWrites = await watch.evaluate(observer => observer.finish());
+        observations[receipt] = await watch.evaluate(observer => observer.finish());
         await watch.dispose();
     }
-    assert(observations.saveWrites.length, 'the original Save command must issue a guest file write');
+    assert(observations[receipt].length, 'the original Save command must issue a guest file write');
+}
+
+async function driveAndSaveFromOldTab(page) {
+    await press(page, 'Escape', 4500);
+    const before = await page.screenshot({path:resolve(output, 'old-tab-drive-before.png')});
+    const start = harbourClock(before);
+    assert(start.seconds, `original Harbour countdown unavailable: ${start.text}`);
+    await press(page, 'ArrowUp', 700, 3800);
+    const after = await page.screenshot({path:resolve(output, 'old-tab-drive-after.png')});
+    const end = harbourClock(after);
+    const movement = harbourMotion(before, after);
+    observations.oldTabDrive = { start, end, movement };
+    assert(end.seconds && end.seconds < start.seconds && movement > 14, 'the original timer and road both must advance');
+
+    await press(page, 'Escape');
+    await press(page, 'ArrowUp');
+    await page.screenshot({path:resolve(output, 'old-tab-quit-arena.png')});
+    await press(page, 'Enter');
+    await press(page, 'Enter', 6000);
+    await openSaveMenu(page, false);
+    await press(page, 'ArrowDown');
+    await page.screenshot({path:resolve(output, 'old-tab-save-selected.png')});
+    await observeSaveWrite(page, 'oldTabSaveWrites');
+    observations.oldTabSaved = await saveIdentity(page);
+    assert(observations.oldTabSaved?.bytes > 0);
 }
 
 function asset(event) {
@@ -175,8 +204,20 @@ try {
     assert.equal(version(old.page.url()), initialRelease);
     assert(old.events.slice(before).some(asset), 'old tab must request fresh arena media after the switch');
     await old.page.screenshot({ path: resolve(output, 'old-tab-after-switch.png') });
+    if (driveOldTab) await driveAndSaveFromOldTab(old.page);
     await old.context.close();
     contexts.delete(old.context);
+
+    if (driveOldTab) {
+        const oldReopened = await open('open-tab-profile', 'old-profile-after', nextRelease);
+        assert.match(await oldReopened.page.locator('#log').textContent(), /Restored \d+ saved file\(s\)/);
+        observations.oldTabRestored = await saveIdentity(oldReopened.page);
+        assert.deepEqual(observations.oldTabRestored, observations.oldTabSaved,
+            'the new build must restore the save written by the old tab after the switch');
+        verify(oldReopened.events, nextRelease, false);
+        await oldReopened.context.close();
+        contexts.delete(oldReopened.context);
+    }
 
     const reopened = await open('returning-profile', 'returning-after', nextRelease);
     const restored = await reopened.page.locator('#log').textContent();
