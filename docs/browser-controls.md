@@ -35,6 +35,10 @@ While driving, the fixture held Gas with D-pad right, Gas with left-stick steeri
 
 The host inventory had no physical gamepad. In a separate attempt, Linux registered the temporary uinput Xbox-style device and tagged it `ID_INPUT_JOYSTICK=1`. Chromium's focused page returned an empty Gamepad list after the attempted held-button activation. Native enumeration and physical-controller gameplay remain open. [Native enumeration receipt](../work/reference/controller-r8/evidence/live-489uho/result.json)
 
+## Stationary mouse look
+
+Exact r10 Chromium ran the original English game at Harbour with keyboard throttle released. The sweep sent 168 trusted pointer movements with nonzero deltas. The camera panned around the parked buggy as the mapped pointer reached both sides of the original 640-pixel surface. The original Start arch moved across the wide view and the game stayed responsive to keyboard reset. The browser reported 177 additional 1600×720 scenes and zero additional fallbacks across the sweep and reset, including 77 paired original fade frames. The original English manual lists mouse look while stationary or moving slowly. This run exercised stationary look with ordinary absolute mouse input. [Starting view](../work/evidence/harbour-role4-DA8H7y/02-before-wide.png) · [Panned view](../work/evidence/harbour-role4-DA8H7y/02-look-around-4.png) · [Input and render receipt](../work/evidence/harbour-role4-DA8H7y/result.json)
+
 ## Select and Back at reduced CPU speed
 
 On the isolated Android Chrome run, the original game sometimes stayed on the character selector or Harbour flythrough after a tap. Select and Back were configured as one-shot keys, which gave the guest the same minimum pulse regardless of how long the finger was held. Both now follow the held-touch path already used by the pedals. Releasing the finger releases the original key, and a short tap still gets the existing minimum duration. The map keeps its one-shot behavior. The same layout is used by all offered languages.
