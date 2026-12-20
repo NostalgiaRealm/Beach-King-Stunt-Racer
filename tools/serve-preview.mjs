@@ -1,10 +1,14 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { extname, resolve, sep } from 'node:path';
 
 const root = resolve(process.argv[2] || 'work/web-preview');
 const port = Number(process.argv[3] || 8091);
+const cert = process.env.BEACH_PREVIEW_TLS_CERT;
+const key = process.env.BEACH_PREVIEW_TLS_KEY;
+if (Boolean(cert) !== Boolean(key)) throw new Error('Provide both a TLS certificate and private key.');
 const types = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
@@ -12,7 +16,7 @@ const types = {
     '.webmanifest': 'application/manifest+json',
 };
 
-const server = createServer(async (req, res) => {
+async function serve(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { Allow: 'GET, HEAD' }).end();
         return;
@@ -31,12 +35,14 @@ const server = createServer(async (req, res) => {
             return;
         }
         const digest = /-([0-9a-f]{64})\.[^/]+$/.exec(file)?.[1];
+        const immutable = digest || /^\/releases\/[^/]+\//.test(path);
         const headers = {
             'Content-Type': types[extname(file)] || 'application/octet-stream',
             'Content-Security-Policy': "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:",
-            'Cache-Control': digest ? 'public, max-age=31536000, immutable' : 'no-cache',
+            'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
             'Accept-Ranges': 'bytes',
             ETag: `"${digest || `${info.size}-${info.mtimeMs}`}"`,
+            'Last-Modified': info.mtime.toUTCString(),
         };
         if (process.env.BEACH_PREVIEW_ISOLATE === '1') {
             headers['Cross-Origin-Opener-Policy'] = 'same-origin';
@@ -48,7 +54,9 @@ const server = createServer(async (req, res) => {
         }
         let start = 0;
         let end = info.size - 1;
-        const range = req.headers.range;
+        const ifRange = req.headers['if-range'];
+        const range = !ifRange || ifRange === headers.ETag || ifRange === headers['Last-Modified']
+            ? req.headers.range : undefined;
         if (range) {
             const match = /^bytes=(\d+)-(\d+)$/.exec(range);
             if (!match || Number(match[1]) > Number(match[2]) || Number(match[2]) >= info.size) {
@@ -73,6 +81,7 @@ const server = createServer(async (req, res) => {
         if (res.headersSent) res.destroy();
         else res.writeHead(error.code === 'ENOENT' ? 404 : 400).end();
     }
-});
+}
 
-server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/`));
+const server = cert ? createHttpsServer({ cert: readFileSync(cert), key: readFileSync(key) }, serve) : createHttpServer(serve);
+server.listen(port, '127.0.0.1', () => console.log(`${cert ? 'https' : 'http'}://127.0.0.1:${port}/`));

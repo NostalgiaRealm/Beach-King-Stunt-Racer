@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble a local browser preview from the verified Davilex installs."""
+"""Assemble a local browser preview from the verified PC installations."""
 
 import argparse
 import hashlib
@@ -14,8 +14,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_REV = "e03d9bee1cc24d4f66e1a823eb49d02607732f2d"
+RUNTIME_PATCHES = ("berrry-d3d7-lighting-without-normals", "berrry-directdraw-exclusive-origin",
+                   "berrry-d3d-depth-clip-batches", "berrry-d3d-rgb565-sampled-target")
 ISO_SHA = "5c515ff9a05a9a8f32921f091516c5485ea05bc169d4b61877b4a57a1f043cda"
 EXE_SHA = "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573"
+COSMI_ISO_SHA = "6def1ebdfdff39c5b9245e66ca3d7dfc5d4ef98bd3cbca612e040efc0dbbf8b8"
+COSMI_EXE_SHA = "a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f"
 LANG_INI = "data/common/language.ini"
 VARIABLE = {LANG_INI, "data/common/savegame.usr", "install.log", "uninst32.ini",
             "davilowlevelabort.log", "debugbeach king.log", "errorbeach king.log"}
@@ -27,8 +31,8 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def davilex_registry(path):
-    base = r"Software\Wow6432Node\Davilex\Beach King"
+def davilex_registry(path, title):
+    base = rf"Software\Wow6432Node\Davilex\{title}"
     records = []
     key = None
     for line in path.read_text().splitlines():
@@ -47,7 +51,120 @@ def davilex_registry(path):
     return records
 
 
-def stage_media(out, iso):
+def iso_entries(image):
+    output = subprocess.check_output(["node", ROOT / "tools/list-iso-extents.cjs", image], text=True)
+    return json.loads(output)
+
+
+def chunks(path, start, length):
+    with path.open("rb") as stream:
+        stream.seek(start)
+        while length:
+            data = stream.read(min(length, 1024 * 1024))
+            if not data:
+                raise ValueError(f"short media range in {path}")
+            yield data
+            length -= len(data)
+
+
+def iso_hashes(image, records):
+    result = {}
+    for entry in records:
+        digest = hashlib.sha256()
+        for data in chunks(image, entry["offset"], entry["length"]):
+            digest.update(data)
+        result[entry["path"].replace("\\", "/").casefold()] = {**entry, "sha256": digest.hexdigest()}
+    return result
+
+
+def shared_iso(store, baseline, newer, match_by_digest, newer_files, size):
+    segments = []
+
+    def append(source, offset, length):
+        if not length:
+            return
+        if segments and source == segments[-1][0] and offset == sum(segments[-1][1:]):
+            segments[-1][2] += length
+        else:
+            segments.append([source, offset, length])
+
+    def append_own(start, end):
+        append("extras", store.tell(), end - start)
+        for data in chunks(newer, start, end - start):
+            store.write(data)
+
+    cursor = 0
+    for entry in sorted(newer_files.values(), key=lambda entry: entry["offset"]):
+        same = match_by_digest.get(entry["sha256"])
+        offset, length = entry["offset"], entry["length"]
+        if same is None or offset < cursor or not length or length != same["length"]:
+            continue
+        append_own(cursor, offset)
+        append("disc", same["offset"], length)
+        cursor = offset + length
+    append_own(cursor, size)
+    store.flush()
+    if sum(length for _, _, length in segments) != size:
+        raise ValueError("Reconstructed Cosmi media has the wrong length")
+    unpacked = hashlib.sha256()
+    for name, offset, length in segments:
+        source = baseline if name == "disc" else Path(store.name)
+        for data in chunks(source, offset, length):
+            unpacked.update(data)
+    if unpacked.hexdigest() != COSMI_ISO_SHA:
+        raise ValueError("Reconstructed Cosmi media differs from the original disc")
+    return segments
+
+
+def store_installed(store, game, installed, disc_files, stored_files):
+    disc_matches = {entry["sha256"]: entry for entry in disc_files.values()}
+    linked, extras = [], []
+    for key, file in installed.items():
+        name = file["path"].replace("/", "\\")
+        digest = file["sha256"]
+        disc_file = disc_files.get(key) or disc_matches.get(digest)
+        if disc_file and disc_file["sha256"] != digest:
+            disc_file = disc_matches.get(digest)
+        if disc_file:
+            linked.append([name, disc_file["path"].replace("/", "\\")])
+            continue
+        if digest not in stored_files:
+            stored_files[digest] = store.tell()
+            with (game / file["path"]).open("rb") as source:
+                shutil.copyfileobj(source, store)
+        extras.append([name, stored_files[digest], file["bytes"]])
+    return linked, extras
+
+
+def stage_cosmi(store, index, davilex_iso, disc_paths, stored_files):
+    iso = ROOT / "work/media/regional/bikini-beach/Bikini Beach.iso"
+    prefix = ROOT / "work/reference/bikini-beach/wine/home/prefix"
+    title = "Bikini Beach Stunt Racer"
+    game = prefix / "drive_c/Program Files (x86)" / title
+    files = index(game)
+    if sha(iso) != COSMI_ISO_SHA or files[f"{title.lower()}.exe"]["sha256"] != COSMI_EXE_SHA:
+        raise ValueError("Unexpected Cosmi disc or installed executable")
+    ini = (game / files[LANG_INI]["path"]).read_bytes()
+    if b"Language=1" not in ini.splitlines():
+        raise ValueError("Expected the English Cosmi install profile")
+    excluded = VARIABLE | {"bikini beach stunt racer.log"}
+    files = {key: file for key, file in files.items() if key not in excluded}
+    cosmi_files = iso_hashes(iso, iso_entries(iso))
+    iso_by_digest = {}
+    for entry in iso_entries(davilex_iso):
+        original = disc_paths.get(entry["path"].replace("\\", "/").casefold())
+        if original and original["bytes"] == entry["length"]:
+            iso_by_digest[original["sha256"]] = entry
+    segments = shared_iso(store, davilex_iso, iso, iso_by_digest, cosmi_files, iso.stat().st_size)
+    shared_bytes = sum(length for source, _, length in segments if source == "disc")
+    linked, extras = store_installed(store, game, files, cosmi_files, stored_files)
+    print(f"Cosmi disc reconstructed byte-for-byte, sharing {shared_bytes:,} bytes with Davilex")
+    return {"disc": {"name": iso.name, "bytes": iso.stat().st_size, "sha256": COSMI_ISO_SHA, "segments": segments},
+            "discFiles": linked, "extraFiles": extras,
+            "languages": {"en": {"ini": list(ini), "registry": davilex_registry(prefix / "system.reg", title)}}}
+
+
+def stage_media(out, iso, include_cosmi):
     index = runpy.run_path(str(ROOT / "tools/index-media.py"))["index_media"]
     disc_index = json.loads((ROOT / "original-game-decompiled/media-index.json").read_text())["disc"]
     disc_paths = {file["path"].casefold(): file for file in disc_index}
@@ -66,35 +183,25 @@ def stage_media(out, iso):
         elif {key: file["sha256"] for key, file in common.items()} != {
                 key: file["sha256"] for key, file in original[1].items()}:
             raise ValueError(f"installed common payload differs in {lang}")
-        languages[lang] = {"ini": list(ini), "registry": davilex_registry(prefix / "system.reg")}
+        languages[lang] = {"ini": list(ini), "registry": davilex_registry(prefix / "system.reg", "Beach King")}
 
     if sha(iso) != ISO_SHA:
         raise ValueError("unexpected Davilex disc hash")
     disc_name = f"davilex-{ISO_SHA}.iso"
     subprocess.run(["cp", "--reflink=auto", "--", str(iso), str(out / disc_name)], check=True)
     game, common = original
-    disc_files = []
-    extra_files = []
     packed = {}
     extras = out / "extras.game"
     with extras.open("wb") as store:
-        for key, file in common.items():
-            name = file["path"].replace("/", "\\")
-            disc_file = disc_paths.get(key)
-            if disc_file and disc_file["sha256"] == file["sha256"]:
-                disc_files.append([name, disc_file["path"].replace("/", "\\")])
-                continue
-            digest = file["sha256"]
-            if digest not in packed:
-                packed[digest] = store.tell()
-                with (game / file["path"]).open("rb") as source:
-                    shutil.copyfileobj(source, store)
-            extra_files.append([name, packed[digest], file["bytes"]])
+        disc_files, extra_files = store_installed(store, game, common, disc_paths, packed)
+        cosmi = stage_cosmi(store, index, iso, disc_paths, packed) if include_cosmi else None
     extra_name = f"extras-{sha(extras)}.game"
     extras.rename(out / extra_name)
     catalog = {"disc": {"file": disc_name, "bytes": iso.stat().st_size},
                "extras": {"file": extra_name, "bytes": (out / extra_name).stat().st_size},
                "discFiles": disc_files, "extraFiles": extra_files, "languages": languages}
+    if cosmi:
+        catalog["cosmi"] = cosmi
     (out / "catalog.json").write_text(json.dumps(catalog, separators=(",", ":")) + "\n")
     print(f"{len(disc_files)} installed paths share the original disc, {len(extra_files)} use the extras pack")
 
@@ -103,6 +210,13 @@ def stage_runtime(out, runtime):
     revision = subprocess.check_output(["git", "-C", runtime, "rev-parse", "HEAD"], text=True).strip()
     if revision != RUNTIME_REV:
         raise ValueError(f"expected Berrry Wine {RUNTIME_REV}, found {revision}")
+    patches = {}
+    for name in RUNTIME_PATCHES:
+        patch = ROOT / f"tools/browser/{name}.patch"
+        applied = subprocess.run(["git", "-C", runtime, "apply", "--reverse", "--check", patch], capture_output=True)
+        if applied.returncode:
+            raise ValueError(f"{name} is missing from the runtime. Run tools/build-runtime.sh first.")
+        patches[patch.name] = sha(patch)
     for name in ("lib", "fonts", "icons"):
         shutil.copytree(runtime / name, out / name)
     for name in ("host.js", "sw-coi.js", "LICENSE", "manifest.webmanifest"):
@@ -110,15 +224,33 @@ def stage_runtime(out, runtime):
     for name in ("build/wine-assembly.wasm", "build/wine-assembly.compat.wasm", "src/api_table.json"):
         (out / name).parent.mkdir(exist_ok=True)
         shutil.copyfile(runtime / name, out / name)
+    wasm = {path.name: {"bytes": path.stat().st_size, "sha256": sha(path)} for path in sorted((out / "build").glob("*.wasm"))}
+    (out / "provenance.json").write_text(json.dumps({"revision": revision, "patches": patches, "wasm": wasm}, indent=2) + "\n")
     markup = (runtime / "index.html").read_text()
+    runtime_scripts = re.search(r"const WINE_RUNTIME_SCRIPTS = Object\.freeze\(\[([\s\S]*?)\]\);", markup)
+    if not runtime_scripts:
+        raise ValueError("Berrry runtime script graph changed")
+    sources = re.findall(r'^\s*"([^"]+)"\s*,?$', runtime_scripts[1], re.MULTILINE)
+    if not sources or len(set(sources)) != len(sources) or any(
+        name.startswith("/") or ".." in Path(name).parts or not name.endswith(".js") for name in sources
+    ):
+        raise ValueError("Berrry runtime script graph contains unsupported entries")
     anchor = "    window.wineLoadVersionedScripts(WINE_RUNTIME_SCRIPTS);\n  </script>"
     if markup.count(anchor) != 1:
         raise ValueError("Berrry bootstrap changed")
-    markup = markup.replace(anchor, anchor + '\n  <script src="controls.js"></script>'
+    markup = markup.replace(anchor, anchor + '\n  <script src="media-cache.js"></script>'
+                            '\n  <script src="controls.js"></script>'
                             '\n  <script src="register-game.js"></script>')
-    (out / "index.html").write_text(markup)
-    for name in ("controls.js", "register-game.js"):
+    fetch_anchor = '  <script src="build-info.js"></script>'
+    if markup.count(fetch_anchor) != 1:
+        raise ValueError("Berrry build identity changed")
+    markup = markup.replace(fetch_anchor, '  <script src="fetch-retry.js"></script>\n' + fetch_anchor)
+    (out / "game.html").write_text(markup)
+    shutil.copyfile(ROOT / "web/game-bootstrap.html", out / "index.html")
+    for name in ("controls.js", "fetch-retry.js", "media-cache.js", "register-game.js"):
         shutil.copyfile(ROOT / "web" / name, out / name)
+    (out / "fetch-worker.js").write_text(
+        (ROOT / "web/fetch-retry.js").read_text() + "\n" + (ROOT / "web/fetch-worker.js").read_text())
     touch = out / "lib/touch-controls.js"
     source = touch.read_text()
     default_info = "{ code: '', location: 0, repeat: false }"
@@ -128,11 +260,19 @@ def stage_runtime(out, runtime):
             raise ValueError("Berrry touch key dispatch changed")
         source = source.replace(statement, statement.replace(default_info, side_aware_info))
     touch.write_text(source)
+    script_pack = {name: (out / name).read_text() for name in sources}
+    (out / "runtime-scripts.json").write_text(json.dumps(script_pack, ensure_ascii=False, separators=(",", ":")))
+    build = hashlib.sha256()
+    for path in sorted(out.rglob("*")):
+        if path.is_file():
+            build.update(path.relative_to(out).as_posix().encode() + b"\0" + bytes.fromhex(sha(path)))
+    (out / "build-info.js").write_text(f"window.WINE_BUILD = {json.dumps(build.hexdigest())};\n")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--cosmi", action="store_true", help="Include the verified Bikini Beach CD and English install.")
     args = parser.parse_args()
     destination = args.destination.resolve()
     if destination.exists():
@@ -143,9 +283,13 @@ def main():
         for directory in ("media", "runtime"):
             (stage / directory).mkdir(parents=True, exist_ok=True)
         stage_runtime(stage / "runtime", ROOT / "work/vendor/berrry")
-        stage_media(stage / "media", ROOT / "work/media/iso/Beach King Stunt Racer Davilex.iso")
+        stage_media(stage / "media", ROOT / "work/media/iso/Beach King Stunt Racer Davilex.iso", args.cosmi)
         for name in ("index.html", "launcher.css"):
             shutil.copyfile(ROOT / "web" / name, stage / name)
+        if args.cosmi:
+            chooser = stage / "index.html"
+            html = chooser.read_text()
+            chooser.write_text(html.replace("</nav>", '  <a lang="en" href="runtime/?app=beach-cosmi-en&amp;no-threads">Bikini Beach Stunt Racer</a>\n  </nav>'))
         stage.rename(destination)
 
 

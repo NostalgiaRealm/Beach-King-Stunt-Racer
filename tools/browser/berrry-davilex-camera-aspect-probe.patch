@@ -1,0 +1,66 @@
+--- a/src/09ab-handlers-d3dim-core.wat
++++ b/src/09ab-handlers-d3dim-core.wat
+@@ -2540,6 +2540,53 @@
+       (local.set $slot (i32.add (local.get $slot) (i32.const 1)))
+       (br 0))))
+ 
++  ;; Opt-in projection experiment for the verified Davilex Beach King build.
++  ;; The host must verify the original executable hash before enabling it.
++  ;; The guest's own layout and DirectDraw mode keep their original aspect.
++  (global $beach_king_world_projection_x (mut f32) (f32.const 1))
++  (func (export "d3dim_beach_king_camera_aspect") (param $aspect f32) (result i32)
++    (if (i32.eqz (i32.and (f32.ge (local.get $aspect) (f32.const 0.5))
++                          (f32.le (local.get $aspect) (f32.const 5))))
++      (then (return (i32.const 0))))
++    (global.set $beach_king_world_projection_x
++      (f32.div (f32.const 1.333333373) (local.get $aspect)))
++    (i32.const 1))
++
++  ;; Match the original NetImmerse SetCamera and its verified world or
++  ;; sky call site. The overlay, menus and special render passes use other
++  ;; calls to SetCamera. Restoration of a saved projection must not apply
++  ;; the correction again.
++  (func $d3dim_beach_king_adjust_projection (param $this i32) (param $xtype i32)
++    (local $factor f32) (local $esp i32) (local $caller i32)
++    (local $state i32) (local $matrix i32)
++    (local.set $factor (global.get $beach_king_world_projection_x))
++    (if (i32.or (i32.ne (local.get $xtype) (i32.const 3))
++                (f32.eq (local.get $factor) (f32.const 1)))
++      (then (return)))
++    (local.set $esp (i32.load offset=16 (global.get $reg_base)))
++    (if (i32.ne (call $gl32 (local.get $esp)) (i32.const 0x005D0559))
++      (then (return)))
++    (local.set $caller (call $gl32 (i32.add (local.get $esp) (i32.const 276))))
++    (if (i32.eqz
++          (i32.or (i32.or (i32.eq (local.get $caller) (i32.const 0x004E85C3))
++                          (i32.eq (local.get $caller) (i32.const 0x004E8655)))
++                  (i32.or (i32.eq (local.get $caller) (i32.const 0x00560184))
++                          (i32.eq (local.get $caller) (i32.const 0x00612F5F)))))
++      (then (return)))
++    (local.set $state (call $d3ddev_state (local.get $this)))
++    (if (i32.eqz (local.get $state)) (then (return)))
++    (local.set $matrix (call $g2w (i32.add (local.get $state) (i32.const 128))))
++    ;; D3D uses row-vector positions, so column one generates clip-space X.
++    ;; Change it in the device copy while leaving guest source bytes intact.
++    (f32.store (local.get $matrix)
++      (f32.mul (f32.load (local.get $matrix)) (local.get $factor)))
++    (f32.store offset=16 (local.get $matrix)
++      (f32.mul (f32.load offset=16 (local.get $matrix)) (local.get $factor)))
++    (f32.store offset=32 (local.get $matrix)
++      (f32.mul (f32.load offset=32 (local.get $matrix)) (local.get $factor)))
++    (f32.store offset=48 (local.get $matrix)
++      (f32.mul (f32.load offset=48 (local.get $matrix)) (local.get $factor))))
++
+   (func $d3dim_set_transform (param $this i32) (param $xtype i32) (param $lpmat i32)
+     (if (call $d3dim_immediate_forbid (local.get $this)) (then (return)))
+     (if (i32.ne (local.get $lpmat) (i32.const 0)) (then (if (call $d3dim_sb_record (local.get $this) (i32.const 2) (local.get $xtype) (local.get $lpmat) (i32.const 64)) (then (return)))))
+@@ -2553,7 +2600,8 @@
+         (call $g2w (local.get $lpmat)) (i32.const 0) (i32.const 0))
+       (call $d3dim_bind_transform_handle (local.get $this) (local.get $xtype) (i32.const 0))
+       (call $d3dim_apply_transform (local.get $this) (local.get $xtype)
+-        (call $g2w (local.get $lpmat)))))
++        (call $g2w (local.get $lpmat)))
++      (call $d3dim_beach_king_adjust_projection (local.get $this) (local.get $xtype))))
+     (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
+ 
+   (func $d3dim_get_transform (param $this i32) (param $xtype i32) (param $lpmat i32)

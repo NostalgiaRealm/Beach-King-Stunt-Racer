@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beach King Stunt Racer</title>
+  <style>
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center;
+           color: white; background: #172335; font: 16px system-ui, sans-serif; }
+    a { color: inherit; }
+  </style>
+</head>
+<body>
+  <a id="open" href="game.html">Open game</a>
+  <script>
+    const url = new URL('game.html', location.href);
+    url.search = location.search;
+    url.hash = location.hash;
+    const language = new URLSearchParams(location.search).get('app')?.split('-').at(-1);
+    const open = document.getElementById('open');
+    open.href = url.href;
+    open.textContent = { nl: 'Spel openen', fr: 'Ouvrir le jeu', de: 'Spiel öffnen' }[language] || 'Open game';
+    if (language && /^[a-z]{2}$/.test(language)) document.documentElement.lang = language;
+
+    (async () => {
+      try {
+        if (['https:', 'http:'].includes(location.protocol) && 'serviceWorker' in navigator) {
+          await Promise.race([
+            (async () => {
+              await navigator.serviceWorker.register('fetch-worker.js', { scope: './' });
+              await navigator.serviceWorker.ready;
+            })(),
+            new Promise(resolve => setTimeout(resolve, 3500)),
+          ]);
+        }
+      } catch (_) {
+        // The game page still retries through its own fetch gate.
+      }
+      location.replace(url.href);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+--- a/src/09ab-handlers-d3dim-core.wat
++++ b/src/09ab-handlers-d3dim-core.wat
+@@ -9343,12 +9343,14 @@
+   ;; Reconnect geometric clipping to the GPU stream route. Most draws need
+   ;; only a bounds scan; allocate bounded scratch only for a crossing draw.
+   ;; Five polygon vertices per plane and at most three output fan triangles.
++  ;; Submit consecutive clipped triangles under the original draw state in
++  ;; bounded, ordered batches instead of dispatching once per input triangle.
+   (func $d3dim_route_depth_clipped
+     (param $this i32) (param $prim i32) (param $vertices i32) (param $count i32) (result i32)
+     (local $stride i32) (local $src i32) (local $i i32) (local $v i32) (local $outside i32)
+     (local $scratch i32) (local $a i32) (local $b i32) (local $out i32) (local $state i32)
+     (local $k i32) (local $j i32) (local $nprim i32) (local $n i32) (local $emitted i32) (local $type i32)
+-    (local $prov i32)
++    (local $prov i32) (local $batch_vertices i32) (local $batch i32)
+     (local.set $stride (call $d3dim_tl_stride))
+     (local.set $src (call $g2w (local.get $vertices)))
+     (block $scanned (loop $scan
+@@ -9376,11 +9378,15 @@
+         (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $points)))
+       (return (i32.const 1))))
+     (local.set $state (call $d3ddev_state (local.get $this)))
+-    (local.set $scratch (call $heap_alloc (i32.const 760)))
++    (local.set $batch_vertices (i32.const 768)) ;; 256 complete triangles
++    (local.set $scratch (call $heap_alloc
++      (select (i32.add (i32.const 400) (i32.mul (local.get $batch_vertices) (local.get $stride)))
++        (i32.const 760) (i32.gt_u (local.get $prim) (i32.const 3)))))
+     (if (i32.eqz (local.get $scratch)) (then (unreachable)))
+     (local.set $a (call $g2w (local.get $scratch)))
+     (local.set $b (i32.add (local.get $a) (i32.const 200)))
+     (local.set $out (i32.add (local.get $a) (i32.const 400)))
++    (local.set $batch (i32.add (local.get $scratch) (i32.const 400)))
+     (local.set $type (if (result i32) (i32.ge_u (global.get $d3dim_supplied_projection) (i32.const 2))
+       (then (i32.add (global.get $d3dim_supplied_projection) (i32.const 3)))
+       (else (select (i32.const 4) (i32.const 3) (global.get $d3dim_supplied_projection)))))
+@@ -9417,9 +9423,13 @@
+         (local.set $j (i32.add (local.get $j) (i32.const 1))) (br_if $copy (i32.lt_u (local.get $j) (i32.const 3))))
+       (local.set $n (call $d3dim_clip_tl_polygon (local.get $state) (local.get $a) (i32.const 3) (local.get $b) (i32.const 0)))
+       (local.set $n (call $d3dim_clip_tl_polygon (local.get $state) (local.get $b) (local.get $n) (local.get $a) (i32.const 1)))
+-      (local.set $j (i32.const 1)) (local.set $emitted (i32.const 0))
++      (local.set $j (i32.const 1))
+       (block $fanned (loop $fan
+         (br_if $fanned (i32.ge_u (i32.add (local.get $j) (i32.const 1)) (local.get $n)))
++        (if (i32.eq (local.get $emitted) (local.get $batch_vertices)) (then
++          (call $d3dim_worker_try_draw (local.get $this) (i32.const 4) (local.get $type)
++            (local.get $batch) (local.get $emitted))
++          (local.set $emitted (i32.const 0))))
+         (local.set $v (i32.add (local.get $out) (i32.mul (local.get $emitted) (local.get $stride))))
+         (call $memcpy (local.get $v) (local.get $a) (local.get $stride))
+         (call $memcpy (i32.add (local.get $v) (local.get $stride)) (i32.add (local.get $a) (i32.mul (local.get $j) (local.get $stride))) (local.get $stride))
+@@ -9427,10 +9437,10 @@
+           (i32.add (local.get $a) (i32.mul (i32.add (local.get $j) (i32.const 1)) (local.get $stride))) (local.get $stride))
+         (local.set $emitted (i32.add (local.get $emitted) (i32.const 3)))
+         (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $fan)))
+-      (if (local.get $emitted) (then
+-        (call $d3dim_worker_try_draw (local.get $this) (i32.const 4) (local.get $type)
+-          (i32.add (local.get $scratch) (i32.const 400)) (local.get $emitted))))
+       (local.set $k (i32.add (local.get $k) (i32.const 1))) (br $primitive)))
++    (if (local.get $emitted) (then
++      (call $d3dim_worker_try_draw (local.get $this) (i32.const 4) (local.get $type)
++        (local.get $batch) (local.get $emitted))))
+     (call $heap_free (local.get $scratch))
+     (i32.const 1))
+ 

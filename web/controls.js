@@ -212,7 +212,7 @@
         return controllerCleanup;
     }
 
-    if (/^beach-(en|nl|fr|de)$/.test(new URLSearchParams(location.search).get('app'))) {
+    if (/^beach-(en|nl|fr|de|cosmi-en)$/.test(new URLSearchParams(location.search).get('app'))) {
         document.documentElement.classList.add('beach-king-controls');
         const style = document.createElement('style');
         style.textContent = css;

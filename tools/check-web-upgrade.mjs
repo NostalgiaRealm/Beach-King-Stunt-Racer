@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const [origin, staging, initialRelease, nextRelease] = process.argv.slice(2);
+if (!origin?.startsWith('https://') || !staging || !initialRelease || !nextRelease) {
+    throw new Error('Usage: node tools/check-web-upgrade.mjs https://127.0.0.1:PORT STAGING OLD NEW');
+}
+const evidence = resolve('work/evidence');
+await mkdir(evidence, { recursive: true });
+const output = await mkdtemp(resolve(evidence, 'web-upgrade-'));
+const traces = {};
+const observations = {};
+const contexts = new Set();
+const version = url => new URL(url).pathname.match(/\/releases\/([^/]+)\//)?.[1];
+
+function activate(release) {
+    execFileSync('python3', ['tools/stage-web-release.py', staging, release, '--activate'], { stdio: 'ignore' });
+}
+
+async function open(profile, phase, release) {
+    const context = await chromium.launchPersistentContext(resolve(output, profile), {
+        viewport: { width: 1024, height: 768 },
+        ignoreHTTPSErrors: true,
+    });
+    contexts.add(context);
+    const page = context.pages()[0];
+    const cdp = await context.newCDPSession(page);
+    const events = traces[phase] = [];
+    const requests = new Map();
+    await cdp.send('Network.enable');
+    cdp.on('Network.requestWillBeSent', ({ requestId, request }) => requests.set(requestId, request));
+    cdp.on('Network.responseReceived', ({ requestId, response }) => {
+        if (new URL(response.url).origin !== new URL(origin).origin) return;
+        const headers = Object.fromEntries(Object.entries(response.headers).map(([k, v]) => [k.toLowerCase(), v]));
+        const sent = Object.fromEntries(Object.entries(requests.get(requestId)?.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+        events.push({ id: requestId, path: new URL(response.url).pathname, status: response.status,
+            fromDiskCache: response.fromDiskCache, fromServiceWorker: response.fromServiceWorker,
+            range: sent.range, ifRange: sent['if-range'], contentRange: headers['content-range'],
+            length: headers['content-length'], etag: headers.etag, lastModified: headers['last-modified'] });
+    });
+    cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
+        const event = events.find(x => x.id === requestId);
+        if (event) event.encodedDataLength = encodedDataLength;
+    });
+    await page.goto(origin);
+    await page.getByRole('link', { name: 'English' }).click();
+    assert.equal(version(page.url()), release);
+    await page.waitForFunction(() => window.wineShell?.runningApps.length === 1, null, { timeout: 24000 });
+    await page.waitForTimeout(6500);
+    await page.screenshot({ path: resolve(output, `${phase}-startup.png`) });
+    return { context, page, events };
+}
+
+async function press(page, name, delay = 1000) {
+    await page.keyboard.down(name);
+    await page.waitForTimeout(175);
+    await page.keyboard.up(name);
+    await page.waitForTimeout(delay);
+}
+
+function asset(event) {
+    return /^\/media\/[^/]+\.(iso|game)$/.test(event.path);
+}
+
+function verify(events, release, requirePayload = true) {
+    if (requirePayload) assert(events.some(asset), `missing payload traffic for ${release}`);
+    for (const event of events) {
+        const urlVersion = event.path.match(/\/releases\/([^/]+)\//)?.[1];
+        assert(!urlVersion || urlVersion === release, `mixed release request ${event.path}`);
+        if (!asset(event)) continue;
+        assert.equal(event.status, 206);
+        const match = String(event.contentRange).match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+        assert(match, `missing Content-Range for ${event.path}`);
+        assert.equal(Number(event.length), Number(match[2]) - Number(match[1]) + 1);
+        assert.match(event.etag, /^"[a-f0-9]{64}"$/);
+    }
+}
+
+try {
+    activate(initialRelease);
+    const returning = await open('returning-profile', 'returning-before', initialRelease);
+    await returning.page.mouse.click(408, 400);
+    await press(returning.page, 'Enter');
+    await press(returning.page, 'ArrowUp');
+    await press(returning.page, 'ArrowUp');
+    await press(returning.page, 'Enter', 1600);
+    for (let i = 0; i < 3; i++) await press(returning.page, 'ArrowDown');
+    await press(returning.page, 'Enter', 1600);
+    await press(returning.page, 'ArrowDown');
+    await returning.page.screenshot({ path: resolve(output, 'returning-before-save.png') });
+    await press(returning.page, 'Enter', 1500);
+    await returning.context.close();
+    contexts.delete(returning.context);
+
+    const old = await open('open-tab-profile', 'old-tab', initialRelease);
+    await old.page.mouse.click(408, 400);
+    await press(old.page, 'Enter');
+    const before = old.events.length;
+    activate(nextRelease);
+    for (let i = 0; i < 4; i++) await press(old.page, 'Enter', 1500);
+    await old.page.waitForTimeout(10000);
+    assert.equal(version(old.page.url()), initialRelease);
+    assert(old.events.slice(before).some(asset), 'old tab must request fresh arena media after the switch');
+    await old.page.screenshot({ path: resolve(output, 'old-tab-after-switch.png') });
+    await old.context.close();
+    contexts.delete(old.context);
+
+    const reopened = await open('returning-profile', 'returning-after', nextRelease);
+    const restored = await reopened.page.locator('#log').textContent();
+    assert.match(restored, /Restored \d+ saved file\(s\)/);
+    await reopened.context.close();
+    contexts.delete(reopened.context);
+
+    if (process.env.BEACH_TEST_WARM_CACHE === '1') {
+        const warm = await open('returning-profile', 'cached-repeat', nextRelease);
+        assert.match(await warm.page.locator('#log').textContent(), /Restored \d+ saved file\(s\)/);
+        observations.cachedRanges = await warm.page.evaluate(async () =>
+            (await (await caches.open('beach-king-media-ranges-v1')).keys()).length);
+        observations.returningNetworkRanges = reopened.events.filter(asset).length;
+        observations.warmNetworkRanges = warm.events.filter(asset).length;
+        assert(observations.cachedRanges > 0);
+        assert(observations.warmNetworkRanges < observations.returningNetworkRanges,
+            'warm start must reuse archived ranges');
+        verify(warm.events, nextRelease, false);
+        await warm.context.close();
+        contexts.delete(warm.context);
+    }
+
+    const clean = await open('clean-profile', 'clean-after', nextRelease);
+    assert.doesNotMatch(await clean.page.locator('#log').textContent(), /Restored \d+ saved file\(s\)/);
+    await clean.context.close();
+    contexts.delete(clean.context);
+
+    verify(returning.events, initialRelease);
+    verify(old.events, initialRelease);
+    verify(reopened.events, nextRelease);
+    verify(clean.events, nextRelease);
+    const etags = new Set(Object.values(traces).flat().filter(event => event.path.endsWith('.iso')).map(event => event.etag));
+    assert.equal(etags.size, 1, 'same original disc must keep its validator across the release');
+} finally {
+    await Promise.all([...contexts].map(context => context.close()));
+    await writeFile(resolve(output, 'network.json'), JSON.stringify(traces, null, 2));
+    await writeFile(resolve(output, 'observations.json'), JSON.stringify(observations, null, 2));
+    console.log(output);
+}

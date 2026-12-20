@@ -1,6 +1,6 @@
 # Offline desktop preview
 
-The desktop preview opens the same four-language chooser and runs the same Berrry-hosted Davilex executable and data as the web preview. Electron reads the staged files from an application-local `beachking://game/` origin. The local handler streams the original disc and installed extras in byte ranges, and the renderer retains its normal sandbox. The application opens no HTTP server and blocks external web, WebSocket and file requests from the renderer. The same origin is used on each launch so the selected app's IndexedDB storage persists in the local Electron profile. Use **Game → Choose language** to return to the chooser.
+The current desktop preview offers four Davilex languages and the English Cosmi edition. It runs the original executables and data through the same Berrry runtime as the web preview. Electron reads the staged files from an application-local `beachking://game/` origin. The local handler streams the original disc and installed extras in byte ranges, and the renderer retains its normal sandbox. The application opens no HTTP server and blocks external web, WebSocket and file requests from the renderer. The same origin is used on each launch so the selected app's IndexedDB storage persists in the local Electron profile. Use **Game → Choose language** to return to the chooser.
 
 ## Assemble locally
 
@@ -18,6 +18,8 @@ python3 desktop/package-preview.py --preview work/web-preview-retest --output wo
   linux-x64 win32-x64 darwin-arm64 darwin-x64
 ```
 
+The 2026-12-20 two-edition retest assembled `work/web-two-editions-retry` into `work/desktop-two-editions-retry` for Linux x64, Windows x64, macOS Apple silicon and macOS Intel. The assembler verified the four cached Electron archives before extraction. A second check rehashed all 624 preview files and three desktop launcher files inside each assembled package against its `build.json`. All four have the same catalog SHA-256 `d774ffd680ae22090cb973cd6fa5eac9e69f0b8f98606ebec5b0466201312099`. [Per-target verification records](../work/desktop-two-editions-retry/package-verification.json)
+
 | Target | Directory suffix under `work/desktop-preview/` | Start program |
 | --- | --- | --- |
 | Linux x64 | `linux-x64` | `./beach-king-stunt-racer` |
@@ -27,7 +29,19 @@ python3 desktop/package-preview.py --preview work/web-preview-retest --output wo
 
 Use the whole `beach-king-stunt-racer-preview-<target>` directory. It contains the runtime, chooser and original local game inputs. The player profile lives in the operating system's per-user application data. Set `BEACH_KING_DESKTOP_PROFILE` to use a disposable profile for a new check. The macOS bundles keep Electron's original vendor executable and framework layout. The application itself has no project signatures, installer, or notarization. The generated builds and original data stay under `work/` for private use.
 
-## Test status
+## Two-edition retest
+
+**Linux x64.** The new package ran on a private 1280×900 Xvfb display with Electron 45.3.2 and software ANGLE. The test namespace showed only loopback and no routes. The desktop chooser displayed all five links. The original ISO request returned status 206 and exactly 2,048 bytes for `32768–34815/470999040`. The desktop renderer reported sandbox and context isolation enabled, and Node integration disabled. The original English Davilex title and main menu rendered. [Chooser desktop](../work/desktop-two-editions-retry/linux-smoke/01-chooser-desktop.png) · [Original main menu](../work/desktop-two-editions-retry/linux-smoke/01-menu.png) · [Initial result](../work/desktop-two-editions-retry/linux-smoke/first-run-result.json)
+
+Using the original English guest menus, **Options → Savegames → Save** issued a 2,428-byte save write. After Electron quit and relaunched with the same private profile, Berrry reported one restored saved file. The save still had SHA-256 `25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e`. Explicitly choosing **Load** in the original game triggered a guest file read. The Harbour branch stopped when the test script's OCR could not recognize the original main menu after Load. No Linux arena driving result came from this retest. [Original Save selector](../work/desktop-two-editions-retry/linux-smoke/01-save-selected.png) · [Original Load selector](../work/desktop-two-editions-retry/linux-smoke/03-load-selected.png) · [Returning-record trace](../work/desktop-two-editions-retry/linux-smoke/result.json)
+
+**Windows x64 portable under Wine 11.23 Staging.** The new executable ran with no application arguments in a fresh Wine prefix and a separate offline 1280×900 Xvfb display. The first passive frame, at 3.002 seconds, showed Wine's prefix-initialization dialog. Passive frames at 9.067 and 16.198 seconds showed a complete usable chooser with the Cosmi link. The Wine log shows three Chromium GPU process exits during startup. The visible chooser appeared before any input. The tested executable SHA-256 was `7ae7a76540172dba12a731974dac752be374ca1c35b3d0833ce7db60a07c8a3d` and the package manifest SHA-256 was `da635a048af45e4d3c1315065d15931a6e355742f5e580c37e671a3550a16d89`. [Capture timestamps](../work/desktop-two-editions-retry/wine-smoke/timestamps.tsv) · [3-second desktop](../work/desktop-two-editions-retry/wine-smoke/01-passive-3s.png) · [9-second chooser](../work/desktop-two-editions-retry/wine-smoke/02-passive-9s.png) · [16-second chooser](../work/desktop-two-editions-retry/wine-smoke/03-passive-16s.png) · [Wine log](../work/desktop-two-editions-retry/wine-smoke/wine.log)
+
+After selecting English, the Wine portable showed the original Davilex title and received keyboard input through character, location and Harbour selection. The last capture showed the Harbour loading bar near completion. The 100-second timeout ended the run before confirming vehicle movement, sound or a Wine save/reopen. [Original title](../work/desktop-two-editions-retry/wine-smoke/04-guest-after-language.png) · [Harbour card](../work/desktop-two-editions-retry/wine-smoke/10-harbour-settled.png) · [Last Harbour loading frame](../work/desktop-two-editions-retry/wine-smoke/12-harbour-pre-throttle.png)
+
+Both macOS bundles were assembled and their contents verified. Native macOS and native Windows startup are pending. The current packages are portable directories. Desktop Cosmi play, continuous sound, completed campaign saves and full parity are pending.
+
+## Earlier preview evidence
 
 Linux x64 was launched from the generated build on Xvfb with Electron 45.3.2 in an isolated network namespace with only loopback for the test driver. All four language links appeared before input. A request for bytes 32768–34815 of the bundled 470,999,040-byte ISO returned exactly 2,048 bytes with status 206. The English selection reached the original **Press Enter** screen, and Enter opened the original menu. The menu reproduced Berrry's overlapping labels and flat blue background. The active Electron settings confirmed a sandboxed renderer, context isolation, and no renderer Node integration. The evidence includes `01-chooser.png`, `03-guest-title.png`, `04-after-enter.png` and `result.json` under `work/desktop-preview/linux-smoke/`.
 
@@ -37,4 +51,4 @@ The initial Windows x64 portable build also reached the four-language chooser un
 
 Wine evidence is under `work/desktop-preview/wine-win32-smoke.8rtaTyNW/`, including `01-passive-3s.png`, `02-passive-9s.png`, `03-passive-16s.png`, and `wine.log`. The tested executable SHA-256 was `7ae7a76540172dba12a731974dac752be374ca1c35b3d0833ce7db60a07c8a3d` and the package's `build.json` SHA-256 was `234493743e78a88d18affd3c110e496de5131dee076b84a4d48901e42b87c8f9`.
 
-Native Windows and macOS launch, packaged save/reopen, and desktop gameplay parity remain pending. The [browser compatibility report](browser-reference.md) records the current Berrry graphics and interaction coverage.
+The [browser compatibility report](browser-reference.md) records runtime graphics and interaction coverage separately from the desktop runs.

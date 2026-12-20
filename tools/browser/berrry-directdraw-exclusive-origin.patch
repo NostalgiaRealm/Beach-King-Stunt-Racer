@@ -5,12 +5,29 @@
      // and all. At the client origin it lost its bottom rows -- Unreal SE's
      // GlideDrv HUD (health/ammo) under a "-window" frame of the same size.
 -    if (layer.api === 'glide' && this._dxExclusiveHwnd(win) === (win.hwnd >>> 0)) return { x: 0, y: 0 };
-+    const exclusiveOwner = this._dxExclusiveHwnd(win) === (win.hwnd >>> 0);
 +    // A DirectDraw flip chain that matches the exclusive display mode is
 +    // also the display. Caption insets still apply to client-sized layers.
 +    const exclusiveDirectDraw = layer.api === 'd3dim-gps' &&
 +      layer.canvas?.width === this.canvas.width && layer.canvas.height === this.canvas.height;
-+    if (exclusiveOwner && (layer.api === 'glide' || exclusiveDirectDraw)) return { x: 0, y: 0 };
++    if ((layer.api === 'glide' || exclusiveDirectDraw) &&
++        this._dxExclusiveHwnd(win) === (win.hwnd >>> 0)) return { x: 0, y: 0 };
      if (!win.clientRect && typeof this._computeClientRect === 'function') {
        try { this._computeClientRect(win); } catch (_) {}
      }
+diff --git a/tools/callback-ownership-reviews/20261220T013000Z-beach-king-exclusive-origin.json b/tools/callback-ownership-reviews/20261220T013000Z-beach-king-exclusive-origin.json
+new file mode 100644
+--- /dev/null
++++ b/tools/callback-ownership-reviews/20261220T013000Z-beach-king-exclusive-origin.json
+@@ -0,0 +1,12 @@
++{
++  "version": 1,
++  "revisions": [
++    {
++      "file": "lib/renderer.js",
++      "name": "host-file",
++      "baseSHA256": "499c12b567e346b436b8e971c03ae7e8c0fc0b9bccd48ce9b739b0dbe147f1ac",
++      "sha256": "7209e59d105efaa83d349bcc46783b899449fb4fa71fbfccc36e6beb53db227a",
++      "reason": "Extend the existing screen-origin compositor result to display-sized D3DIM GPU layers on the DirectDraw exclusive owner. Reuses the synchronous ownership getter already used by Glide. Only the returned drawing offset changes. No guest callback, reference, registration, scheduling, or lifetime changes."
++    }
++  ]
++}

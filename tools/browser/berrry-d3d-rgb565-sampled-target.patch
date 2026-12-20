@@ -1,0 +1,313 @@
+--- a/src/09a8gs-gpu-stream.wat
++++ b/src/09a8gs-gpu-stream.wat
+@@ -152,6 +152,9 @@
+   ;; Exact D24S8 depth+stencil readback: READBACK fmt D24S8 on a D24S8 DS
+   ;; returns packed u32 words (see GpsReadback). Independent of bit 1024.
+   (global $GPS_CAP_DS_READBACK i32 (i32.const 2048))
++  ;; GPU RGB565 round-trip into a single-level sampling texture.
++  (global $GPS_CAP_COPY_RGB565 i32 (i32.const 4096))
++  (global $GPS_COPY_RGB565 i32 (i32.const 0x02000000))
+ 
+   ;; CLEAR mask bits; RASTER colormask bits (R,G,B,A = 1,2,4,8).
+   (global $GPS_CLEAR_COLOR i32 (i32.const 1))
+@@ -345,6 +348,8 @@
+   ;; dst RT: rects may differ in size; each dst pixel samples its center
+   ;; mapped into the src rect, clamped to that rect (D3D9 StretchRect).
+   ;; dst TEX2D/CUBE: same size, point, into that level / face.
++  ;; Bit 25 with CAP_COPY_RGB565 requests exact opaque RGB565 expansion.
++  ;; It is valid for point copies into a single-level TEX2D only.
+   (layout GpsCopy
+     (field src i32) (field dst i32)
+     (field sx i32) (field sy i32) (field sw i32) (field sh i32)
+--- a/src/09abg-d3dim-gps.wat
++++ b/src/09abg-d3dim-gps.wat
+@@ -60,6 +60,7 @@
+   ;; +24 tracked, +32 i64 interior-page generation, +40 range count, +48
+   ;; ranges (wa, len), +240 i64 edge-page generation, +248 i64 edge-byte hash.
+   ;; Target +96..+108: GDI-touched rect of a deferred GetDC (flag 16).
++  ;; Target +112: single-level RGB565 sampling copy id; +116: copy current.
+   ;; At 23348: texture hits proved by edge bytes (stat 44), 23352 deferred
+   ;; GetDCs (stat 45), 23356 targets currently deferred (not a stat).
+   ;; At 23360: 32 window publication owners, 32 bytes each: hwnd, primary
+@@ -543,6 +544,7 @@
+       (if (i32.gt_s (local.get $it) (i32.load offset=40 (local.get $t))) (then (local.set $it (i32.load offset=40 (local.get $t)))))
+       (if (i32.lt_s (local.get $ir) (i32.load offset=44 (local.get $t))) (then (local.set $ir (i32.load offset=44 (local.get $t)))))
+       (if (i32.lt_s (local.get $ib) (i32.load offset=48 (local.get $t))) (then (local.set $ib (i32.load offset=48 (local.get $t)))))))
++    (i32.store offset=116 (local.get $t) (i32.const 0))
+     (i32.store offset=36 (local.get $t) (local.get $il))
+     (i32.store offset=40 (local.get $t) (local.get $it))
+     (i32.store offset=44 (local.get $t) (local.get $ir))
+@@ -553,6 +555,7 @@
+     (if (local.get $read) (then (call $d3g_readback (local.get $pb) (local.get $t))))
+     (if (i32.and (i32.load offset=32 (local.get $t)) (i32.const 16))
+       (then (i32.store offset=23356 (local.get $pb) (i32.sub (i32.load offset=23356 (local.get $pb)) (i32.const 1)))))
++    (call $d3g_release (local.get $pb) (i32.load offset=112 (local.get $t)))
+     (call $d3g_release (local.get $pb) (i32.load offset=28 (local.get $t)))
+     (if (i32.load offset=56 (local.get $t)) (then (call $heap_free (i32.load offset=56 (local.get $t)))))
+     (if (i32.load offset=72 (local.get $t))
+@@ -618,6 +621,7 @@
+   (func $d3g_upload_rows (param $pb i32) (param $t i32) (param $top i32) (param $bottom i32)
+     (local $w i32) (local $y i32) (local $n i32) (local $k i32) (local $pos i32) (local $dst i32)
+     (local $band i32) (local $pitch i32)
++    (i32.store offset=116 (local.get $t) (i32.const 0))
+     (local.set $w (i32.load offset=8 (local.get $t)))
+     (local.set $pitch (i32.load offset=20 (local.get $t)))
+     (local.set $band (call $d3g_band_rows (local.get $w)))
+@@ -1427,6 +1431,59 @@
+     (i32.store offset=4 (local.get $r) (local.get $len))
+     (i32.store offset=40 (local.get $e) (i32.add (local.get $n) (i32.const 1))))
+ 
++  ;; When every pixel is owned by a non-keyed RGB565 target, sample an
++  ;; exact GPU-resident copy of its native-format conversion. CPU access
++  ;; still materializes the original target through the normal fences.
++  (func $d3g_sample_rgb565_target (param $pb i32) (param $t i32) (param $lv i32) (result i32)
++    (local $id i32) (local $w i32) (local $hgt i32) (local $p i32)
++    (if (i32.eqz (i32.and (global.get $GPS_CAP_COPY_RGB565)
++          (i32.atomic.load (i32.add (call $d3g_h) (offset-of GpsRing caps_flags)))))
++      (then (return (i32.const 0))))
++    (if (i32.ne (i32.load offset=40 (local.get $lv)) (i32.const 1))
++      (then (return (i32.const 0))))
++    (if (i32.ne (i32.and (i32.load offset=32 (local.get $t)) (i32.const 19)) (i32.const 1))
++      (then (return (i32.const 0))))
++    (local.set $w (i32.load offset=8 (local.get $t)))
++    (local.set $hgt (i32.load offset=12 (local.get $t)))
++    ;; One 64 KiB copy per live target at most, with the original DIB path
++    ;; left available for larger or partly dirty surfaces.
++    (if (i32.or (i32.gt_u (i32.mul (local.get $w) (local.get $hgt)) (i32.const 16384))
++          (i32.or (i32.ne (i32.load offset=4 (local.get $t)) (i32.load (local.get $lv)))
++            (i32.or (i32.ne (local.get $w) (i32.load offset=4 (local.get $lv)))
++              (i32.ne (local.get $hgt) (i32.load offset=8 (local.get $lv))))))
++      (then (return (i32.const 0))))
++    (if (i32.or (i32.ne (i32.load offset=24 (local.get $t)) (i32.const 1))
++          (i32.or (i32.ne (i32.load offset=16 (local.get $t)) (i32.const 16))
++            (i32.or (i32.ne (i32.load offset=12 (local.get $lv)) (i32.const 16))
++              (i32.ne (i32.load offset=20 (local.get $t)) (i32.load offset=16 (local.get $lv))))))
++      (then (return (i32.const 0))))
++    (if (i32.or (i32.or (i32.load offset=36 (local.get $t)) (i32.load offset=40 (local.get $t)))
++          (i32.or (i32.ne (i32.load offset=44 (local.get $t)) (local.get $w))
++            (i32.ne (i32.load offset=48 (local.get $t)) (local.get $hgt))))
++      (then (return (i32.const 0))))
++    (local.set $id (i32.load offset=112 (local.get $t)))
++    (if (i32.eqz (local.get $id)) (then
++      (local.set $id (call $d3g_new_id (local.get $pb)))
++      (call $d3g_create (local.get $id) (global.get $GPS_KIND_TEX2D)
++        (global.get $GPS_FMT_A8B8G8R8) (i32.const 1) (local.get $w) (local.get $hgt))
++      (i32.store offset=112 (local.get $t) (local.get $id))))
++    (if (i32.eqz (i32.load offset=116 (local.get $t))) (then
++      (local.set $p (call $d3g_begin (local.get $pb) (global.get $GPS_OP_COPY) (size-of GpsCopy)))
++      (store.field GpsCopy src (local.get $p) (i32.load offset=28 (local.get $t)))
++      (store.field GpsCopy dst (local.get $p) (local.get $id))
++      (store.field GpsCopy sx (local.get $p) (i32.const 0))
++      (store.field GpsCopy sy (local.get $p) (i32.const 0))
++      (store.field GpsCopy sw (local.get $p) (local.get $w))
++      (store.field GpsCopy sh (local.get $p) (local.get $hgt))
++      (store.field GpsCopy dx (local.get $p) (i32.const 0))
++      (store.field GpsCopy dy (local.get $p) (i32.const 0))
++      (store.field GpsCopy dw (local.get $p) (local.get $w))
++      (store.field GpsCopy dh (local.get $p) (local.get $hgt))
++      (store.field GpsCopy filter (local.get $p) (i32.or (global.get $GPS_COPY_RGB565) (i32.const 1)))
++      (drop (call $d3g_end (local.get $p)))
++      (i32.store offset=116 (local.get $t) (i32.const 1))))
++    (local.get $id))
++
+   ;; Texture id for the texture described at $d (describe words), with its
+   ;; mip chain; 0 sends the draw to software. Level records (12 words) at
+   ;; pb+656: entry, w, h, bpp, pitch, dib, pal, pal alpha, key, keyed, fmt.
+@@ -1498,12 +1555,19 @@
+           (i32.and (local.get $keyed) (i32.eqz (local.get $kb))))
+       (then (return (i32.const 0))))
+     (local.set $sig (i32.xor (local.get $sig) (i32.or (i32.shl (local.get $n) (i32.const 4)) (local.get $mode))))
+-    ;; A level that is a GPU target the CPU cannot see yet: read it back.
++    ;; A level that is a GPU target the CPU cannot see yet: copy it or read it back.
+     (local.set $i (i32.const 0))
+     (loop $rts
+       (local.set $e (i32.add (local.get $lv) (i32.mul (local.get $i) (i32.const 48))))
+       (local.set $t (call $d3g_find (local.get $pb) (i32.load offset=20 (local.get $e))))
+       (if (local.get $t) (then
++        (if (i32.and (i32.eq (local.get $n) (i32.const 1))
++              (i32.and (i32.eqz (local.get $keyed)) (i32.eqz (call $gps_td (call $d3g_h)))))
++          (then
++            (local.set $id (call $d3g_sample_rgb565_target (local.get $pb) (local.get $t) (local.get $e)))
++            (if (local.get $id) (then
++              (call $gtc_unpin (call $d3g_tc (local.get $pb)))
++              (return (local.get $id))))))
+         (local.set $j (call $d3g_site (i32.const 11)))
+         (call $d3g_readback (local.get $pb) (local.get $t))
+         (drop (call $d3g_site (local.get $j)))
+--- a/lib/gpu-stream.generated.js
++++ b/lib/gpu-stream.generated.js
+@@ -11,7 +11,7 @@
+ (function (root) {
+   'use strict';
+ 
+-  const CONST = Object.freeze({"MAGIC":844320839,"VERSION":2,"RING_MAX":8,"RECORD_ALIGN":8,"FLAG_WANT_DONE":1,"KICK_ASYNC":0,"KICK_SYNC":1,"KICK_CLOSE":2,"API_GLIDE":1,"API_D3DIM":2,"API_GL":3,"API_D3D9":4,"OP_WRAP":0,"OP_CREATE":1,"OP_UPLOAD":2,"OP_RELEASE":3,"OP_SHADER":4,"OP_LAYOUT":5,"OP_SAMPLER":6,"OP_TARGETS":10,"OP_VIEWPORT":11,"OP_RASTER":12,"OP_BIND":13,"OP_CONSTS":14,"OP_CLIP":15,"OP_DRAW":20,"OP_DRAW_UP":21,"OP_CLEAR":22,"OP_COPY":23,"OP_FENCE":30,"OP_READBACK":31,"OP_PRESENT":32,"OP_MARK":33,"KIND_TEX2D":1,"KIND_CUBE":2,"KIND_VBUF":3,"KIND_IBUF":4,"KIND_RT":5,"KIND_DS":6,"KIND_SHADER":7,"KIND_LAYOUT":8,"KIND_SAMPLER":9,"KIND_STATEBLK":10,"FMT_RGB565":1,"FMT_X1R5G5B5":2,"FMT_A1R5G5B5":3,"FMT_A4R4G4B4":4,"FMT_X8R8G8B8":5,"FMT_A8R8G8B8":6,"FMT_P8":7,"FMT_D16":8,"FMT_D24S8":9,"FMT_DXT1":10,"FMT_DXT3":11,"FMT_DXT5":12,"FMT_L8":13,"FMT_A8":14,"FMT_A8B8G8R8":15,"PRIM_POINTLIST":1,"PRIM_LINELIST":2,"PRIM_LINESTRIP":3,"PRIM_TRIANGLELIST":4,"PRIM_TRIANGLESTRIP":5,"VTYPE_FLOAT1":0,"VTYPE_FLOAT2":1,"VTYPE_FLOAT3":2,"VTYPE_FLOAT4":3,"VTYPE_D3DCOLOR":4,"USAGE_TEXCOORD":5,"USAGE_POSITIONT":9,"USAGE_COLOR":10,"ADDR_WRAP":1,"ADDR_MIRROR":2,"ADDR_CLAMP":3,"ADDR_BORDER":4,"ADDR_MIRRORONCE":5,"FENCEK_FENCE":0,"FENCEK_OCCLUSION_BEGIN":1,"FENCEK_OCCLUSION_END":2,"CAP_VALID":1,"CAP_VS_IR":2,"CAP_STENCIL":4,"CAP_LOGIC_OP":8,"CAP_OCCLUSION":16,"CAP_BORDER_LINEAR":32,"CAP_MIRRORONCE":64,"CAP_CLIP_PLANES":128,"CAP_WBUFFER":256,"CAP_COPY":512,"CAP_DEPTH_READBACK":1024,"CAP_DS_READBACK":2048,"CLEAR_COLOR":1,"CLEAR_DEPTH":2,"CLEAR_STENCIL":4,"DEPTH_OFF":0,"DEPTH_Z":1,"DEPTH_W":2,"DEPTH_WBUFFER":3,"FOG_NONE":0,"FOG_VERTEX_ALPHA":1,"FOG_TABLE_W":2,"FOG_Z":3,"FOG_TABLE_LINEAR":4,"FOG_TABLE_EXP":5,"FOG_TABLE_EXP2":6,"FOGF_NO_MULT":1,"FOGF_NO_ADD":2,"STAGE_VS":0,"STAGE_PS":1,"ERR_UNKNOWN_OP":1,"ERR_MALFORMED":2,"ERR_UNSUPPORTED":3,"ERR_EXECUTOR":4,"STAT_FRAMES":0,"STAT_DRAWS":1,"STAT_READBACKS":2,"STAT_READBACK_BYTES":3,"STAT_UPLOADS":4,"STAT_UPLOAD_BYTES":5,"STAT_DECLINES":6,"STAT_SYNCS":7,"TD_RING":256,"TD_RELEASE":0,"TD_EVICT":1,"TD_WRITE":2,"TD_PALETTE":3,"TD_DESCRIPTOR":4,"TD_UNTRACKED":5});
++  const CONST = Object.freeze({"MAGIC":844320839,"VERSION":2,"RING_MAX":8,"RECORD_ALIGN":8,"FLAG_WANT_DONE":1,"KICK_ASYNC":0,"KICK_SYNC":1,"KICK_CLOSE":2,"API_GLIDE":1,"API_D3DIM":2,"API_GL":3,"API_D3D9":4,"OP_WRAP":0,"OP_CREATE":1,"OP_UPLOAD":2,"OP_RELEASE":3,"OP_SHADER":4,"OP_LAYOUT":5,"OP_SAMPLER":6,"OP_TARGETS":10,"OP_VIEWPORT":11,"OP_RASTER":12,"OP_BIND":13,"OP_CONSTS":14,"OP_CLIP":15,"OP_DRAW":20,"OP_DRAW_UP":21,"OP_CLEAR":22,"OP_COPY":23,"OP_FENCE":30,"OP_READBACK":31,"OP_PRESENT":32,"OP_MARK":33,"KIND_TEX2D":1,"KIND_CUBE":2,"KIND_VBUF":3,"KIND_IBUF":4,"KIND_RT":5,"KIND_DS":6,"KIND_SHADER":7,"KIND_LAYOUT":8,"KIND_SAMPLER":9,"KIND_STATEBLK":10,"FMT_RGB565":1,"FMT_X1R5G5B5":2,"FMT_A1R5G5B5":3,"FMT_A4R4G4B4":4,"FMT_X8R8G8B8":5,"FMT_A8R8G8B8":6,"FMT_P8":7,"FMT_D16":8,"FMT_D24S8":9,"FMT_DXT1":10,"FMT_DXT3":11,"FMT_DXT5":12,"FMT_L8":13,"FMT_A8":14,"FMT_A8B8G8R8":15,"PRIM_POINTLIST":1,"PRIM_LINELIST":2,"PRIM_LINESTRIP":3,"PRIM_TRIANGLELIST":4,"PRIM_TRIANGLESTRIP":5,"VTYPE_FLOAT1":0,"VTYPE_FLOAT2":1,"VTYPE_FLOAT3":2,"VTYPE_FLOAT4":3,"VTYPE_D3DCOLOR":4,"USAGE_TEXCOORD":5,"USAGE_POSITIONT":9,"USAGE_COLOR":10,"ADDR_WRAP":1,"ADDR_MIRROR":2,"ADDR_CLAMP":3,"ADDR_BORDER":4,"ADDR_MIRRORONCE":5,"FENCEK_FENCE":0,"FENCEK_OCCLUSION_BEGIN":1,"FENCEK_OCCLUSION_END":2,"CAP_VALID":1,"CAP_VS_IR":2,"CAP_STENCIL":4,"CAP_LOGIC_OP":8,"CAP_OCCLUSION":16,"CAP_BORDER_LINEAR":32,"CAP_MIRRORONCE":64,"CAP_CLIP_PLANES":128,"CAP_WBUFFER":256,"CAP_COPY":512,"CAP_DEPTH_READBACK":1024,"CAP_DS_READBACK":2048,"CAP_COPY_RGB565":4096,"COPY_RGB565":33554432,"CLEAR_COLOR":1,"CLEAR_DEPTH":2,"CLEAR_STENCIL":4,"DEPTH_OFF":0,"DEPTH_Z":1,"DEPTH_W":2,"DEPTH_WBUFFER":3,"FOG_NONE":0,"FOG_VERTEX_ALPHA":1,"FOG_TABLE_W":2,"FOG_Z":3,"FOG_TABLE_LINEAR":4,"FOG_TABLE_EXP":5,"FOG_TABLE_EXP2":6,"FOGF_NO_MULT":1,"FOGF_NO_ADD":2,"STAGE_VS":0,"STAGE_PS":1,"ERR_UNKNOWN_OP":1,"ERR_MALFORMED":2,"ERR_UNSUPPORTED":3,"ERR_EXECUTOR":4,"STAT_FRAMES":0,"STAT_DRAWS":1,"STAT_READBACKS":2,"STAT_READBACK_BYTES":3,"STAT_UPLOADS":4,"STAT_UPLOAD_BYTES":5,"STAT_DECLINES":6,"STAT_SYNCS":7,"TD_RING":256,"TD_RELEASE":0,"TD_EVICT":1,"TD_WRITE":2,"TD_PALETTE":3,"TD_DESCRIPTOR":4,"TD_UNTRACKED":5});
+ 
+   const GROUPS = {
+     RING: Object.freeze({"MAX":8}),
+@@ -27,7 +27,8 @@
+     USAGE: Object.freeze({"TEXCOORD":5,"POSITIONT":9,"COLOR":10}),
+     ADDR: Object.freeze({"WRAP":1,"MIRROR":2,"CLAMP":3,"BORDER":4,"MIRRORONCE":5}),
+     FENCEK: Object.freeze({"FENCE":0,"OCCLUSION_BEGIN":1,"OCCLUSION_END":2}),
+-    CAP: Object.freeze({"VALID":1,"VS_IR":2,"STENCIL":4,"LOGIC_OP":8,"OCCLUSION":16,"BORDER_LINEAR":32,"MIRRORONCE":64,"CLIP_PLANES":128,"WBUFFER":256,"COPY":512,"DEPTH_READBACK":1024,"DS_READBACK":2048}),
++    CAP: Object.freeze({"VALID":1,"VS_IR":2,"STENCIL":4,"LOGIC_OP":8,"OCCLUSION":16,"BORDER_LINEAR":32,"MIRRORONCE":64,"CLIP_PLANES":128,"WBUFFER":256,"COPY":512,"DEPTH_READBACK":1024,"DS_READBACK":2048,"COPY_RGB565":4096}),
++    COPY: Object.freeze({"RGB565":33554432}),
+     CLEAR: Object.freeze({"COLOR":1,"DEPTH":2,"STENCIL":4}),
+     DEPTH: Object.freeze({"OFF":0,"Z":1,"W":2,"WBUFFER":3}),
+     FOG: Object.freeze({"NONE":0,"VERTEX_ALPHA":1,"TABLE_W":2,"Z":3,"TABLE_LINEAR":4,"TABLE_EXP":5,"TABLE_EXP2":6}),
+--- a/lib/gpu-stream-software.js
++++ b/lib/gpu-stream-software.js
+@@ -739,11 +739,13 @@
+       const dst = this._res(rec, f.dst, 'copy dst');
+       if (f.src === f.dst) this._fail(rec, 'copy onto itself');
+       const filter = f.filter & 255, level = (f.filter >>> 8) & 255, face = (f.filter >>> 16) & 255;
+-      const opaque = (f.filter >>> 24) & 1;
+-      if (filter > 2 || (f.filter >>> 25)) this._fail(rec, `copy filter word 0x${(f.filter >>> 0).toString(16)}`);
++      const opaque = (f.filter >>> 24) & 1, rgb565 = !!(f.filter & CONST.COPY_RGB565);
++      if (filter > 2 || (f.filter >>> 26)) this._fail(rec, `copy filter word 0x${(f.filter >>> 0).toString(16)}`);
+       const sx = f.sx | 0, sy = f.sy | 0, sw = f.sw | 0, sh = f.sh | 0, dx = f.dx | 0, dy = f.dy | 0, dw = f.dw | 0, dh = f.dh | 0;
+       this._rect(rec, sx, sy, sw, sh, src.width, src.height);
+       const exp = this.options.getExports();
++      if (rgb565 && (dst.kind !== KIND.TEX2D || dst.levels.length !== 1 || opaque))
++        this._unsupported(rec, 'RGB565 COPY requires a single-level point-sampled TEX2D');
+       if (dst.kind === KIND.RT) {
+         if (level || face) this._fail(rec, `copy into RT level ${level} face ${face}`);
+         this._rect(rec, dx, dy, dw, dh, dst.width, dst.height);
+@@ -772,8 +774,11 @@
+         for (let row = 0; row < sh; row++) {
+           let s = (sy + row) * sp + sx * 4, d = ((dy + row) * lv.width + dx) * 4;
+           for (let i = 0; i < sw; i++, s += 4, d += 4) {
+-            lv.pixels[d] = px[s + 2]; lv.pixels[d + 1] = px[s + 1]; lv.pixels[d + 2] = px[s];
+-            lv.pixels[d + 3] = opaque ? 255 : px[s + 3];
++            const r = px[s + 2], g = px[s + 1], b = px[s];
++            lv.pixels[d] = rgb565 ? (r & 248) | (r >>> 5) : r;
++            lv.pixels[d + 1] = rgb565 ? (g & 252) | (g >>> 6) : g;
++            lv.pixels[d + 2] = rgb565 ? (b & 248) | (b >>> 5) : b;
++            lv.pixels[d + 3] = opaque || rgb565 ? 255 : px[s + 3];
+           }
+         }
+         this._dropTextureKeys(dst);
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -154,11 +154,14 @@
+   // Both are lib/gpu-stream-software.js's d3d_software_copy_color.
+   const COPY_VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+   const COPY_FS = 'precision highp float;uniform sampler2D image;uniform vec4 src;uniform vec4 dst;uniform vec4 size;' +
+-    'uniform float linear;uniform float opaque;void main(){vec2 q=gl_FragCoord.xy-dst.xy-0.5;' +
+-    'float x=q.x,y=dst.w-1.0-q.y,fx,fy;if(linear>0.5){' +
++    'uniform float linear;uniform float opaque;uniform float rgb565;void main(){vec2 q=gl_FragCoord.xy-dst.xy-0.5;' +
++    'float x=q.x,y=rgb565>0.5?q.y:dst.w-1.0-q.y,fx,fy;if(linear>0.5){' +
+     'fx=clamp((2.0*x+1.0)*src.z/(2.0*dst.z)-0.5,0.0,src.z-1.0)+0.5;fy=clamp((2.0*y+1.0)*src.w/(2.0*dst.w)-0.5,0.0,src.w-1.0)+0.5;' +
+     '}else{fx=floor(((2.0*x+1.0)*src.z+0.5)/(2.0*dst.z))+0.5;fy=floor(((2.0*y+1.0)*src.w+0.5)/(2.0*dst.w))+0.5;}' +
+-    'vec4 c=texture2D(image,vec2((src.x+fx)/size.x,(size.y-(src.y+fy))/size.y));if(opaque>0.5)c.a=1.0;gl_FragColor=c;}';
++    'vec4 c=texture2D(image,vec2((src.x+fx)/size.x,(size.y-(src.y+fy))/size.y));' +
++    'if(rgb565>0.5){vec3 native=floor(floor(c.rgb*255.0+0.5)/vec3(8.0,4.0,8.0));' +
++    'c=vec4((native*vec3(8.0,4.0,8.0)+floor(native/vec3(4.0,16.0,4.0)))/255.0,1.0);}' +
++    'else if(opaque>0.5)c.a=1.0;gl_FragColor=c;}';
+   // Occlusion count reduction (see _occlusionReduce): each output pixel sums
+   // the red counts (0..255) of a 16x16 block of the count target and stores
+   // the sum (<= 65280, exact in highp) as R = low byte, G = high byte. Texels
+@@ -230,7 +233,7 @@
+       this.wBuffer = this.backend.version === 2 || !this.isES || !!gl.getExtension('EXT_frag_depth');
+       this._caps = Object.freeze({
+         flags: (this.vsIR ? CONST.CAP_VS_IR : 0) | CONST.CAP_STENCIL | CONST.CAP_LOGIC_OP | CONST.CAP_OCCLUSION
+-          | CONST.CAP_BORDER_LINEAR | CONST.CAP_MIRRORONCE | (this.clipPlanes ? CONST.CAP_CLIP_PLANES : 0) | (this.wBuffer ? CONST.CAP_WBUFFER : 0) | CONST.CAP_COPY,
++          | CONST.CAP_BORDER_LINEAR | CONST.CAP_MIRRORONCE | (this.clipPlanes ? CONST.CAP_CLIP_PLANES : 0) | (this.wBuffer ? CONST.CAP_WBUFFER : 0) | CONST.CAP_COPY | CONST.CAP_COPY_RGB565,
+         maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE) | 0,
+         maxSamplers: this.maxSamplers,
+         maxAniso: 1,
+@@ -577,6 +580,10 @@
+         for (const o of this.res.values()) if (o.kind === KIND.RT && o.depth === r) this._detachDepth(o);
+         gl.deleteRenderbuffer(r.rb);
+       } else if (r.kind === KIND.TEX2D || r.kind === KIND.CUBE) {
++        if (r.copyFbo) {
++          if (this.boundFbo === r.copyFbo) this._bindFbo(null);
++          gl.deleteFramebuffer(r.copyFbo);
++        }
+         b.deleteTexture(r.tex);
+         if (r.cubeCopies) for (const c of r.cubeCopies.values()) b.deleteTexture(c.tex);
+       } else if (r.kind === KIND.SHADER && r.variants) {
+@@ -1918,8 +1925,8 @@
+       const dst = this._get(rec, f.dst, 'copy dst', [KIND.RT, KIND.TEX2D, KIND.CUBE]);
+       if (f.src === f.dst) this._fail(rec, 'copy onto itself');
+       const filter = f.filter & 255, level = (f.filter >>> 8) & 255, face = (f.filter >>> 16) & 255;
+-      const opaque = (f.filter >>> 24) & 1;
+-      if (filter > 2 || (f.filter >>> 25)) this._fail(rec, `copy filter word 0x${(f.filter >>> 0).toString(16)}`);
++      const opaque = (f.filter >>> 24) & 1, rgb565 = !!(f.filter & CONST.COPY_RGB565);
++      if (filter > 2 || (f.filter >>> 26)) this._fail(rec, `copy filter word 0x${(f.filter >>> 0).toString(16)}`);
+       const sx = f.sx | 0, sy = f.sy | 0, sw = f.sw | 0, sh = f.sh | 0, dx = f.dx | 0, dy = f.dy | 0, dw = f.dw | 0, dh = f.dh | 0;
+       if (!(sw >= 1 && sh >= 1 && sx >= 0 && sy >= 0) || sx + sw > src.w || sy + sh > src.h) this._fail(rec, `src rect ${sx},${sy} ${sw}x${sh} outside ${src.w}x${src.h}`);
+       const isRT = dst.kind === KIND.RT;
+@@ -1933,6 +1940,23 @@
+       // twice a frame with D3DTEXF_LINEAR; reading those back cost ~16% CPU.
+       const same = dw === sw && dh === sh;
+       if (!isRT && !same) this._unsupported(rec, 'a texture COPY is same-size');
++      if (rgb565) {
++        if (dst.kind !== KIND.TEX2D || dst.levels !== 1 || filter === 2 || opaque)
++          this._unsupported(rec, 'RGB565 COPY requires a single-level point-sampled TEX2D');
++        if (!dst.copyFbo) {
++          dst.copyFbo = gl.createFramebuffer();
++          if (!dst.copyFbo) this._fail(rec, 'RGB565 COPY framebuffer allocation failed');
++          this._bindFbo(dst.copyFbo);
++          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dst.tex, 0);
++          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
++            this._fail(rec, 'RGB565 COPY framebuffer incomplete');
++        }
++        this._copyDraw(src, dst, sx, sy, sw, sh, dx, dy, dw, dh, false, false, true);
++        dst.writes = (dst.writes || 0) + 1;
++        this._stats.copies = (this._stats.copies || 0) + 1;
++        this._stats.copyRGB565 = (this._stats.copyRGB565 || 0) + 1;
++        return;
++      }
+       const target = dst.kind === KIND.CUBE ? gl.TEXTURE_CUBE_MAP_POSITIVE_X + face : gl.TEXTURE_2D;
+       this._bindFbo(src.fbo);
+       // The GPU paths below queue work without waiting for it. Checking
+@@ -2030,10 +2054,10 @@
+     // Draw src rect (sx,sy,sw,sh; top-down) stretched into dst rect of RT
+     // dst; both RTs are stored bottom-up. COPY_FS does the mapping per
+     // fragment from gl_FragCoord, so it never reads outside the rect.
+-    _copyDraw(src, dst, sx, sy, sw, sh, dx, dy, dw, dh, linear, opaque) {
++    _copyDraw(src, dst, sx, sy, sw, sh, dx, dy, dw, dh, linear, opaque, rgb565 = false) {
+       const gl = this.gl, b = this.backend;
+       if (!this.copyProgram) {
+-        const program = b.createProgram(COPY_VS, COPY_FS, ['p'], ['src', 'dst', 'size', 'linear', 'image', 'opaque']);
++        const program = b.createProgram(COPY_VS, COPY_FS, ['p'], ['src', 'dst', 'size', 'linear', 'image', 'opaque', 'rgb565']);
+         const buffer = b.createBuffer();
+         b.updateBuffer(buffer, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+         this.copyProgram = { program, buffer };
+@@ -2042,14 +2066,17 @@
+       const mode = linear ? gl.LINEAR : gl.NEAREST;
+       for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) b.setTextureParameter(src.tex, p, mode);
+       for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) b.setTextureParameter(src.tex, p, gl.CLAMP_TO_EDGE);
+-      this._bindFbo(dst.fbo);
++      this._bindFbo(rgb565 ? dst.copyFbo : dst.fbo);
+       for (const cap of [gl.DEPTH_TEST, gl.STENCIL_TEST, gl.BLEND, gl.CULL_FACE, gl.SCISSOR_TEST, gl.POLYGON_OFFSET_FILL]) b.setCapability(cap, false);
+       b.setColorMask(true, true, true, true);
+-      const vy = dst.h - dy - dh;
++      const dither = rgb565 && gl.isEnabled(gl.DITHER);
++      if (dither) b.setCapability(gl.DITHER, false);
++      const vy = rgb565 ? dy : dst.h - dy - dh;
+       b.setViewport(dx, vy, dw, dh);
+       b.bindTexture(src.tex, 0);
+       b.setUniform(program, 'image', '1i', 0);
+       b.setUniform(program, 'opaque', '1f', opaque ? 1 : 0);
++      b.setUniform(program, 'rgb565', '1f', rgb565 ? 1 : 0);
+       b.setUniform(program, 'linear', '1f', linear ? 1 : 0);
+       b.setUniform(program, 'src', '4f', [sx, sy, sw, sh]);
+       b.setUniform(program, 'dst', '4f', [dx, vy, dw, dh]);
+@@ -2057,6 +2084,7 @@
+       b.setUniform(program, 'size', '4f', [src.w, src.h, 0, 0]);
+       b.draw({ program, vertexBuffer: buffer, stride: 8, attributes: [{ name: 'p', size: 2, offset: 0 }],
+         mode: gl.TRIANGLE_STRIP, count: 4 });
++      if (dither) b.setCapability(gl.DITHER, true);
+       // Never leave an RT bound for sampling while it may become a target,
+       // and give the RT back the NEAREST sampling every other use assumes.
+       b.bindTexture(null, 0);
+@@ -2266,6 +2294,7 @@
+           if (r.kind === KIND.RT) { gl.deleteFramebuffer(r.fbo); b.deleteTexture(r.tex); if (r.snap) b.deleteTexture(r.snap.tex); }
+           else if (r.kind === KIND.DS) gl.deleteRenderbuffer(r.rb);
+           else if (r.kind === KIND.TEX2D || r.kind === KIND.CUBE) {
++            if (r.copyFbo) gl.deleteFramebuffer(r.copyFbo);
+             b.deleteTexture(r.tex);
+             if (r.cubeCopies) for (const c of r.cubeCopies.values()) b.deleteTexture(c.tex);
+           }

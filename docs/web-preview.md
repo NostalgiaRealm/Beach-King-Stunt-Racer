@@ -1,33 +1,33 @@
 # Local browser preview
 
-The preview loads the original Davilex PC executable with Berrry Wine, an established WebAssembly Win32 runtime. This is the compatibility fallback. [Build-time translation report](translation.md) · [Browser reference investigation](browser-reference.md)
+The preview loads the original PC executables with Berrry Wine, an established WebAssembly Win32 runtime. It includes a four-language Davilex build and an optional English Cosmi entry. [Build-time translation report](translation.md) · [Browser reference investigation](browser-reference.md)
 
 ## Assemble and run
 
 1. Prepare four normal Davilex installations under `work/reference/wine-disc`, `wine-nl`, `wine-fr` and `wine-de` using [the project guide](../AGENTS.md). Extract the original ISO at `work/media/iso/Beach King Stunt Racer Davilex.iso`. The build verifies the original executable hash, disc hash, selected language and common installed payload.
-2. Check out [Berrry Wine](https://github.com/vgrichina/berrry-wine) at `e03d9bee1cc24d4f66e1a823eb49d02607732f2d` under `work/vendor/berrry`. Apply the two current renderer patches and build.
-3. From the project root, run `python3 tools/build-preview.py work/web-preview`, then `node tools/serve-preview.mjs work/web-preview 8091`. Serve the preview on `http://127.0.0.1:8091/`. Choose a language. Use the original keyboard controls. The app runs on the local origin with outgoing connections restricted to that origin by the preview server.
+2. Check out [Berrry Wine](https://github.com/vgrichina/berrry-wine) at `e03d9bee1cc24d4f66e1a823eb49d02607732f2d` under `work/vendor/berrry`. Run the runtime build from the project root. It applies the four checked patches and runs the vendor build and guards. The staged `runtime/provenance.json` records the runtime commit, patch digests and both compiled WASM digests.
+3. Use `--cosmi` after preparing the separate Cosmi disc and installer profile described in the [Cosmi reference](bikini-beach-reference.md). Omit the option for the Davilex-only chooser. Choose an edition or language at `http://127.0.0.1:8091/`. The preview server restricts outgoing connections to its own origin.
 
 ```bash
-git -C work/vendor/berrry apply "$(realpath tools/browser/berrry-d3d7-lighting-without-normals.patch)"
-git -C work/vendor/berrry apply "$(realpath tools/browser/berrry-directdraw-exclusive-origin.patch)"
-(cd work/vendor/berrry && WINE_BUILD_JOBS=1 bash tools/build.sh)
+tools/build-runtime.sh
+python3 tools/build-preview.py --cosmi work/web-preview
+node tools/serve-preview.mjs work/web-preview 8091
 ```
 
 ## Data and saves
 
-The ISO is mounted read-only as the original `D:` volume. The host maps 863 installed paths to matching extents inside that same image. The other 13 installed paths share a 1.3 MiB pack, including the original Miles DLL. The preview loads each install's own language settings and original Davilex registry records. The build excludes writable saves and per-install logs from the read-only payload. The runtime configures separate IndexedDB save identities per language. Gameplay restore across sessions still needs verification.
+The host mounts the original `D:` read-only and maps 863 Davilex installed paths to the disc. Another 13 use a shared pack, including the original Miles DLL. With Cosmi included, the build reconstructs its exact disc using 393,675,473 matched bytes from the Davilex ISO and the edition's own remaining disc bytes from that pack. The full reassembled Cosmi hash is checked during the build. Each edition uses its original installed executable, content mappings, registry and language settings.
 
-The first local Chromium title-screen observation read 50,136,779 bytes in 100 HTTP 206 responses. It did not download the entire 470,999,040-byte ISO. These numbers include the first startup only. The game-assets fetcher shares a cooldown after server 429/503 and rejects whole-file responses to ranges. See [the hosting report](hosting.md) for controlled refusal tests and remaining release checks.
+The runtime uses separate IndexedDB save identities for each language and for Cosmi. The English Davilex game's Save command wrote the original 2,428-byte save. A new Chromium process restored that file from the same profile, and the original Load command read it back. The Dutch profile received its own save key. The save contained zero campaign unlocks. [Browser save and load log](../work/evidence/browser-save-yAUHQH/result.json) · [HTTPS cache and upgrade checks](hosting.md)
 
 ## Preview status
 
 The browser runs the original program and is playable in the first Harbour arena. In Chromium, the original Escape binding skipped the flythrough and showed the eight-minute countdown. Throttle drove the buggy under the starting arch, and A/D changed the driver's pose and vehicle roll during a stunt attempt. Proof is in `work/evidence/browser-patched-play-ready.png`, `browser-patched-player-moved.png` and `browser-patched-player-steered.png`. No score was banked in that run. The same driver's buggy appears dark green in Chromium and red in the Wine/XP reference, a remaining rendering difference.
 
-The Direct3D 7 patch restores material alpha on untransformed vertices without normals, which restores the menu background and correct highlighting. The DirectDraw origin patch keeps fullscreen menu prompts within the viewport. The retests are recorded in the [browser reference](browser-reference.md). The local preview uses the installed Davilex files and the original disc, so normal play does not require the browser's installer to finish the legacy DCOM95 step.
+The Direct3D 7 lighting patch restores material alpha on untransformed vertices without normals. The DirectDraw patch keeps the fullscreen menu prompts within the viewport. Two GPU changes batch depth-clipped triangles and sample the current RGB565 target without the drive's repeated feedback readbacks. See [renderer checks](browser-reference.md) and [frame timing and byte comparisons](browser-performance.md).
 
-In a corrected Chromium run without debug chrome, the unskipped flythrough retained its objective after 47 seconds. The configured web payload delivered 124,585,675 bytes over 171 ranges by that point. A separate cross-origin-isolated experiment ran the original main process in one Worker and spawned two helper threads. It reached the same arena and also remained in the unskipped flythrough at the bounded throttle check. Test that mode by running the preview server with `BEACH_PREVIEW_ISOLATE=1` and opening `runtime/?app=beach-en` without `no-threads`. The default remains cooperative. In the scored-attempt route, seven seconds of wall time while holding throttle advanced the visible arena clock from `7:58` to `7:57`. This was a headless smoke test. It demonstrates the current simulation slowdown under that setup and does not establish a formal performance result for physical GPU or Android Chrome.
+Short post-batching Chromium probes advanced the original game clock and accepted throttle. One cross-origin-isolated comparison ran the main guest and its two helper threads in Workers and recorded about 22 presents/s. Try that mode with `BEACH_PREVIEW_ISOLATE=1` and open `runtime/?app=beach-en` without `no-threads`. The chooser still uses the cooperative mode. The contractual mobile and CPU-throttled benchmark remains open. [Performance evidence](browser-performance.md)
 
-A five-second browser menu audio capture through a private PipeWire sink was silent (`work/evidence/browser-menu-audio.wav`). Browser audio, a banked stunt, unlocks and save restoration remain release gates.
+The unchanged Cosmi game loaded its branded menu and drove in Harbour after playing through the original selection and flythrough. Chromium read 110,120,960 bytes over 113 successful ranges during that probe. Original game audio reached Chromium's master and wave analyzers and was captured from the packaged Linux build. Browser stunt scoring, earned unlocks and the full campaign remain open. [Cosmi drive](../work/evidence/browser-cosmi-en-chromium-niKbrl/06-throttle.png) · [Browser and Linux audio](browser-audio.md)
 
 [The controls report](browser-controls.md) covers the original keyboard mapping, localized mobile controls, standard gamepad handling and the bounded desktop and emulated touch checks.

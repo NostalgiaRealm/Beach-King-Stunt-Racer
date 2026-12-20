@@ -13,6 +13,8 @@ The immutable input directory is `/mnt/Storage/Cloud/YouTube/Games/Beach King St
 
 [The media index](media-index.json) covers all 905 ISO files and all 901 loose files. The sources share 900 matching paths and hashes, totaling 444,004,643 bytes. Only `Beach King.exe` differs at a shared path. Four manuals are exclusive to the ISO tree. Treat the two executables as separate variants. The ISO-installed hash matched the disc in the actual references. The loose variant has unresolved provenance and was inspected statically.
 
+The [Cosmi English reference](../docs/bikini-beach-reference.md) records the distinct original English disc, normal installer, entry point and installed data. The [Novy Disk Russian reference](../docs/novy-disk-reference.md) records its original disc pair, installed file comparison and XP launch failure. All observations for those editions use a separate reference and the original media.
+
 ## Runtime map
 
 | Boundary | Where to inspect |
