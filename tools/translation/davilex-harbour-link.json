@@ -27,6 +27,13 @@
       "opcodes": ["add", "call", "cmp", "fld", "fstp", "jbe", "mov", "pop", "push", "ret"]
     },
     {
+      "name": "releaseOwnedRenderReference",
+      "entry": "0x0040A690",
+      "end": "0x0040A6A4",
+      "sha256": "3a34abdfe59d5d9b0d8ecd190a6cfa7f3c2025be078c89b78081c1b798a0b761",
+      "opcodes": ["call", "dec", "je", "jne", "mov", "push", "ret", "test"]
+    },
+    {
       "name": "stepIndexedVehicle",
       "entry": "0x0040CE30",
       "end": "0x0040CFD8",
@@ -218,6 +225,17 @@
       "opcodes": ["ret", "xor"]
     },
     {
+      "name": "stepGameMessagePump",
+      "entry": "0x0049C9FB",
+      "end": "0x0049CAAB",
+      "sha256": "f2841b5933628de2bb1ac39fcef6491a15e313b08fc93edb6c43f4eacc68bf5a",
+      "opcodes": ["add", "call", "cmp", "dec", "je", "jmp", "jne", "lea", "mov", "neg", "pop", "push", "sbb", "sub", "test", "xor"],
+      "hostYields": [
+        { "site": "0x0049CA9C", "continuation": "0x0049CA07", "unwind": 4 },
+        { "site": "0x0049CAA9", "continuation": "0x0049CAAF", "unwind": 0 }
+      ]
+    },
+    {
       "name": "handleGameWindowResize",
       "entry": "0x0049CB30",
       "end": "0x0049CD0A",
@@ -281,6 +299,20 @@
       "opcodes": ["add", "and", "call", "cmp", "dec", "ja", "je", "jne", "lea", "mov", "neg", "pop", "push", "ret", "sbb", "shr", "sub", "test", "xor"]
     },
     {
+      "name": "sampleFrameRate",
+      "entry": "0x0049F7D0",
+      "end": "0x0049F90B",
+      "sha256": "27b6c9a02edbeea99cf8c16e19bb4c61931e281e7f99c2adef00f895935c8655",
+      "opcodes": ["add", "call", "cdq", "cmp", "fadd", "fcom", "fdiv", "fdivr", "fld", "fmul", "fnstsw", "fst", "fstp", "fsub", "idiv", "inc", "je", "jge", "jl", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "refreshFrameRateDigits",
+      "entry": "0x0049F910",
+      "end": "0x0049FABC",
+      "sha256": "ce3550c892a1f6de3c7f3470ee88e791b2e42ebf965d1778737a937ad56d1fec",
+      "opcodes": ["add", "call", "cdq", "cmp", "dec", "idiv", "imul", "inc", "je", "jge", "jl", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sar", "shr", "sub", "test", "xor"]
+    },
+    {
       "name": "retainSceneReference",
       "entry": "0x0049FE90",
       "end": "0x0049FEA4",
@@ -315,6 +347,13 @@
       "end": "0x004C45F6",
       "sha256": "c6b862cea3643877a3816be986637389fb2a42e63bba5954dcde3961266aa30a",
       "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "replaceOwnedRenderReference",
+      "entry": "0x004CF240",
+      "end": "0x004CF26B",
+      "sha256": "ba7802a45ba4e6e420dfe61093548aa9b1301e5285d7da57d5e13b2fc6160c5e",
+      "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
     },
     {
       "name": "resetInputMappingEvents",
@@ -522,6 +561,13 @@
       "end": "0x0057DCE0",
       "sha256": "9a771d92d8e338ea4dabc80a0ffd17cc57935ce39dbc25573e7f8821af9cd08f",
       "opcodes": ["je", "jmp", "mov", "ret", "test"]
+    },
+    {
+      "name": "resetDigitRenderProperties",
+      "entry": "0x0059E9E0",
+      "end": "0x0059EB5D",
+      "sha256": "f74c3a1ebcdc2e121bbaa2e74437863edb5b376ae9ff4f2e9a70c6dee709f5a1",
+      "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
     },
     {
       "name": "publishDirectDrawSurface",
@@ -800,6 +846,30 @@
       "address": "0x0062339C",
       "size": 4,
       "sha256": "0cd78fc5bf341032fcadb03079458783bac2e3e616c7da1603d8788205a13bd0"
+    },
+    {
+      "name": "frameRateReciprocalNumerator",
+      "address": "0x0061F748",
+      "size": 8,
+      "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712"
+    },
+    {
+      "name": "frameRateRoundedBias",
+      "address": "0x0061F918",
+      "size": 8,
+      "sha256": "4cfa5b42ca669328764e67cd9a34bb8f90b16ed7ca8d85e8443783d7ccce15ed"
+    },
+    {
+      "name": "frameRateRingIntervals",
+      "address": "0x00623410",
+      "size": 8,
+      "sha256": "e229bd91c5f0ee30d08a5ac584d5add2e3451554c84c3a4e706975af8d54ef60"
+    },
+    {
+      "name": "frameRateRingSmoothingEnabled",
+      "address": "0x00651D68",
+      "size": 1,
+      "sha256": "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
     },
     {
       "name": "originalGameWindowClassName",

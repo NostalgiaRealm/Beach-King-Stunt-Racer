@@ -24,11 +24,19 @@ def read_image(registers, executable, data):
 
 
 @dataclass(frozen=True)
+class HostYield:
+    site: int
+    continuation: int
+    unwind: int
+
+
+@dataclass(frozen=True)
 class CodeRange:
     entry: int
     end: int
     digest: str
     opcodes: frozenset[str]
+    yields: tuple[HostYield, ...] = ()
 
 
 def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=()):
@@ -38,7 +46,7 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
     for scope in sorted(scopes, key=lambda scope: scope.entry):
         require(previous_end <= scope.entry and
                 any(low <= scope.entry < scope.end <= high for low, high in image.text_ranges),
-                f"Invalid original renderer range at {scope.entry:#x}")
+                f"Invalid original code range at {scope.entry:#x}")
         previous_end = scope.end
         original = bytes(image.mem[scope.entry - image.base:scope.end - image.base])
         require(sha256(original) == scope.digest, f"Original function bytes changed at {scope.entry:#x}")
@@ -64,15 +72,20 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
 
     # Keep real return addresses in guest stack words across indirect calls.
     compiler = LocalRecompiler(image, {}, (), (), {}, debug_ret=True, fpu_pc=53)
-    compiler.real_entries.update(contents)
     compiler.trace_set = set()
     compiler.force_uses.update(contents)
     for scope in scopes:
         compiler.scope = scope
+        # A reviewed loop continuation is a terminal edge for one browser turn.
+        compiler.real_entries = contents.keys() | {edge.continuation for edge in scope.yields}
         function = compiler.build(scope.entry)
+        tails = {block.tail_insn.addr: block.target for block in function.blocks.values() if block.kind == "tail"}
+        for edge in scope.yields:
+            require(tails.get(edge.site) == edge.continuation, f"Original host-yield branch changed at {edge.site:#x}")
         if scope.entry in x87_entries:
             function.fpu_in = x87_entries[scope.entry][0]
         compiler.funcs[scope.entry] = function
+    compiler.real_entries = set(contents)
     compiler.analyse_fpu()
     compiler.analyse_inputs()
     require(not compiler.problems, "Incomplete control flow in the original functions")

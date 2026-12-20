@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from davilex_lift import CodeRange, build_functions, read_image, require, sha256, tool_hashes
+from davilex_lift import CodeRange, HostYield, build_functions, read_image, require, sha256, tool_hashes
 from probe import add_guest_globals
 
 
@@ -19,13 +19,19 @@ def load_scopes(specification):
     scopes = {}
     for row in specification["procedures"]:
         entry = int(row["entry"], 16)
+        end = int(row["end"], 16)
         require(entry not in scopes and row["name"].isidentifier(), "Duplicate entry or invalid procedure name")
-        scopes[entry] = CodeRange(entry, int(row["end"], 16), row["sha256"], frozenset(row["opcodes"]))
+        yields = tuple(HostYield(int(edge["site"], 16), int(edge["continuation"], 16), edge["unwind"])
+                       for edge in row.get("hostYields", ()))
+        require(len({edge.site for edge in yields}) == len(yields) and all(
+            entry <= edge.site < end and edge.continuation != entry and 0 <= edge.unwind <= 0xFFFF and edge.unwind % 4 == 0
+            for edge in yields), f"Invalid host-yield sites at {entry:#x}")
+        scopes[entry] = CodeRange(entry, end, row["sha256"], frozenset(row["opcodes"]), yields)
     require(len({row["name"] for row in specification["procedures"]}) == len(scopes), "Procedure names must be unique")
     return scopes
 
 
-def call_graph(functions, image, registers):
+def call_graph(functions, image, registers, host_yields):
     edges = []
     for function in functions.values():
         for block in function.blocks.values():
@@ -34,7 +40,10 @@ def call_graph(functions, image, registers):
                     continue
                 operand = instruction.ops[0]
                 edge = {"caller": function.addr, "site": instruction.addr}
-                if operand.type == registers.X86_OP_IMM:
+                if instruction.addr in host_yields:
+                    boundary = host_yields[instruction.addr]
+                    edge.update(kind="yield", target=boundary.continuation, unwind=boundary.unwind)
+                elif operand.type == registers.X86_OP_IMM:
                     target = operand.imm & 0xFFFFFFFF
                     edge.update(kind="compiled" if target in functions else "unresolved", target=target)
                 elif operand.type == registers.X86_OP_MEM and not operand.base and not operand.index and \
@@ -172,7 +181,8 @@ def link(reference, executable, specification):
     unresolved_x87 = {int(address, 16) for address in specification.get("unresolvedX87Results", [])}
     require(not unresolved_x87.intersection(scopes), "A compiled x87 procedure should declare its ABI on the procedure")
     compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries, unresolved_x87)
-    edges = call_graph(compiler.funcs, image, registers)
+    host_yields = {edge.site: edge for scope in scopes.values() for edge in scope.yields}
+    edges = call_graph(compiler.funcs, image, registers, host_yields)
     require(unresolved_x87 <= {edge["target"] for edge in edges if edge["kind"] == "unresolved"},
             "An unresolved x87 result must belong to a real untranslated call target")
     import_addresses = imported_addresses(compiler.funcs, image, registers)
@@ -206,6 +216,17 @@ def link(reference, executable, specification):
             # The original renderer uses the returned ECX even though the usual ABI treats it as volatile.
             self.c.gget(ecx_return)
             self.c.set(registers.L_ECX)
+
+        def x_tail(self, block):
+            boundary = host_yields.get(block.tail_insn.addr)
+            if boundary is None:
+                return super().x_tail(block)
+            require(self.fn.fpu_out == 0 and self.d == 0, "A host yield must leave the x87 stack empty")
+            self.c.get(registers.L_ESP)
+            self.c.i32(4 + boundary.unwind)  # Host return word and any original local still on the stack.
+            self.c.op(types.I32_ADD)
+            self.c.get(registers.L_EAX)
+            self.c.op(types.RETURN)
 
         def icall_target(self, local):
             # A vtable target can be an original routine that saves or reads these inputs.

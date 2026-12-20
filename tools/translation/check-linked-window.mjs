@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { GuestMachine } from '../../web/recompiled/guest-machine.mjs';
 import { Win32Windows } from '../../web/recompiled/win32-windows.mjs';
 
-export function verifyLinkedWindow(machine, link, original) {
+export function verifyLinkedWindow(machine, link, original, { onMessage } = {}) {
     assert.equal(original.peSha256, link.imageSha256);
     assert.equal(link.procedures[original.entry], 'createGameWindowPair');
     assert.equal(link.procedures[original.wndProc], 'gameWindowProc');
@@ -56,6 +56,7 @@ export function verifyLinkedWindow(machine, link, original) {
             const message = { hwnd, msg, wParam, result };
             if (msg === 0x81 || msg === 1) message.createStruct = hex(lParam, 48);
             messages.push(message);
+            onMessage?.({ hwnd, proc, msg, wParam, lParam, result });
         },
     }).bind(link.imports);
 
@@ -84,7 +85,7 @@ export function verifyLinkedWindow(machine, link, original) {
     ]);
     const report = { originalCalls: outerCalls.length, originalCreationMessages: original.creationMessages.length,
         exactDescriptor: true, primary, child, modeledMessages: messages.map(({ hwnd, msg }) => ({ hwnd, msg })) };
-    return { findClientOrigin: hwnd => windows.clientOrigin(hwnd), report };
+    return { windows, findClientOrigin: hwnd => windows.clientOrigin(hwnd), report };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
