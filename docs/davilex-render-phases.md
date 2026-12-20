@@ -156,6 +156,8 @@ The private Chromium retest used the same original Davilex executable and Wasm o
 
 ## Reproduce the combined viewport candidate
 
+The same private candidate passed all 20 live quarter-step render scales with MSAA Off in Harbour. At 800×360 CSS and DPR 1, the scene ranged from 200×90 at 0.25× through 600×270 at 0.75× to 4000×1800 at 5×. Composition stayed at 800×360 and the HUD stayed centered at 480×360. Holding F9 hid the gear once and the visible restore button brought it back. A separate geometry fixture verified the DPR 2 Auto 1× target and caps on an undersized WebGL configuration. [All 20 live measurements](../work/evidence/harbour-pacing-lNVJ20/result.json) · [5× setting](../work/evidence/harbour-pacing-lNVJ20/scale-5.png) · [Gear restored](../work/evidence/harbour-pacing-lNVJ20/graphics-restored.png)
+
 Create the viewport worktree from the pinned Berrry checkout and use the verified PC installations already set up for the browser preview. Subsequent builds verify the exact ordered patch stack before compiling. Use a fresh preview destination each time. [Base checkout and original inputs](web-preview.md)
 
 ```bash
