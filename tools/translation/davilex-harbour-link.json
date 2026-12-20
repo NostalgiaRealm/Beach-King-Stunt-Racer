@@ -218,9 +218,30 @@
       "opcodes": ["add", "mov", "pop", "push", "ret"]
     },
     {
+      "name": "allocateGameStorage",
+      "entry": "0x0045E880",
+      "end": "0x0045E88E",
+      "sha256": "3178795c9d085917ff4c05d7e6f880c2882c8ccb11fc5945b095bb41be8fd542",
+      "opcodes": ["add", "call", "mov", "push", "ret"]
+    },
+    {
+      "name": "releaseGameStorage",
+      "entry": "0x0045E8C0",
+      "end": "0x0045E8CC",
+      "sha256": "a179e825910081f401671f3791db5e316ebff3a39af40946ad1fbcc3308ceb64",
+      "opcodes": ["call", "mov", "pop", "push", "ret"]
+    },
+    {
       "name": "textureSourceVirtualQuery",
       "entry": "0x0048A380",
       "end": "0x0048A383",
+      "sha256": "4bc724f3b1d0caf4fe369c18cba3102e6c4ea057f63fe1587e3973134a7f755e",
+      "opcodes": ["ret", "xor"]
+    },
+    {
+      "name": "getArchiveDirectoryKind",
+      "entry": "0x0048BBC0",
+      "end": "0x0048BBC3",
       "sha256": "4bc724f3b1d0caf4fe369c18cba3102e6c4ea057f63fe1587e3973134a7f755e",
       "opcodes": ["ret", "xor"]
     },
@@ -241,6 +262,13 @@
       "end": "0x0049CD0A",
       "sha256": "64a92db25a450ea263266d646806a10e4382d6533806db1b8f295e9c29b7fbd1",
       "opcodes": ["add", "and", "call", "cmp", "div", "imul", "jb", "jbe", "je", "jmp", "lea", "mov", "or", "pop", "push", "ret", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "initializeGameWindowApplication",
+      "entry": "0x0049DA90",
+      "end": "0x0049DBBD",
+      "sha256": "517305dee23ee1908fe01f71e30b615ec97231f51f3f87d853510e80212ea85c",
+      "opcodes": ["add", "call", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "xor"]
     },
     {
       "name": "advanceGameFrameClock",
@@ -320,12 +348,313 @@
       "opcodes": ["inc", "je", "mov", "ret", "test"]
     },
     {
+      "name": "allocateFromCurrentPool",
+      "entry": "0x004BD2D0",
+      "end": "0x004BD304",
+      "sha256": "196b73f4e957e467f5a36e1a142079c053d687a1ee5ab6d01cdd5f9475f98960",
+      "opcodes": ["call", "jl", "jmp", "jne", "mov", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "allocateGameListNode",
+      "entry": "0x004BD450",
+      "end": "0x004BD484",
+      "sha256": "d978a7db91e2793d0110b353cbba81f76008b59ff9e3efc41b474b39bdb10beb",
+      "opcodes": ["call", "jl", "jmp", "jne", "mov", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "resizeGameStorage",
+      "entry": "0x004BD310",
+      "end": "0x004BD349",
+      "sha256": "12f1257ac9d739391a2c49fc132984b185675a056e0791c373645cf60be87079",
+      "opcodes": ["call", "jl", "jmp", "jne", "mov", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "releaseGameStorageFromPool",
+      "entry": "0x004BD390",
+      "end": "0x004BD3C4",
+      "sha256": "16596560e7f20ae2778ced8664960b64caed8c5aa6d4bef87eba9c6006c5e745",
+      "opcodes": ["call", "jl", "jmp", "jne", "mov", "push", "ret", "test", "xor"]
+    },
+    {
       "name": "sampleSceneTimer",
       "entry": "0x004BD510",
       "end": "0x004BD538",
       "sha256": "53987a0f678c651dda55b8b1dc11ee2d7bc0bf15f26f4ab5bf48620e2470ffa0",
       "opcodes": ["call", "fadd", "fcomp", "fld", "fmul", "fnstsw", "fst", "fsub", "je", "mov", "pop", "push", "ret", "test"],
       "x87": [0, 1]
+    },
+    {
+      "name": "initializeDefaultPoolContext",
+      "entry": "0x004C0710",
+      "end": "0x004C075E",
+      "sha256": "5b82c40834b8af2d8f011faa3e721269bc734d878ef299ecdc3b312994c7a002",
+      "opcodes": ["add", "call", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "allocateChargedGamePoolRecord",
+      "entry": "0x004C0890",
+      "end": "0x004C090C",
+      "sha256": "ec9371a514eecbaabccfb4087ea3963229ba9cf915b0a25dfa35750f352d0e05",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "ja", "je", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test", "xor"]
+    },
+    {
+      "name": "allocateAndChargePool",
+      "entry": "0x004C09A0",
+      "end": "0x004C09F7",
+      "sha256": "3126a402e7b84ea9999c564c10b92b935b1728f7ab359eff57786fdc499f6271",
+      "opcodes": ["add", "and", "call", "cmp", "ja", "je", "mov", "pop", "push", "ret", "shl", "test", "xor"]
+    },
+    {
+      "name": "initializeDefaultPoolHandle",
+      "entry": "0x004C0B90",
+      "end": "0x004C0BC4",
+      "sha256": "1c8ad9822992db5ca86080540338913d524fee3cc6a435bfbd1e0402050d1c5f",
+      "opcodes": ["add", "call", "inc", "je", "mov", "push", "ret", "test"]
+    },
+    {
+      "name": "getGamePoolBlockPayloadSize",
+      "entry": "0x004C0BD0",
+      "end": "0x004C0BDE",
+      "sha256": "8a9276826b7baf1a8b0ed420f1bf8031a847a46be6d1e7d6f5d1060cef902d6c",
+      "opcodes": ["and", "mov", "ret", "shl", "sub"]
+    },
+    {
+      "name": "markAllocatedPoolHeader",
+      "entry": "0x004C0C40",
+      "end": "0x004C0C7B",
+      "sha256": "96e0342c4d6d1357b34a2435cd57b48ce355f78db3e493545cbebff2a837117a",
+      "opcodes": ["add", "and", "je", "jne", "mov", "or", "ret", "shl", "shr", "test"]
+    },
+    {
+      "name": "initializePoolManager",
+      "entry": "0x004C14D0",
+      "end": "0x004C1511",
+      "sha256": "e200f0e050caab2e69f66ee37b15707d9661af381fa9faf15ef3c9cbf4d86b57",
+      "opcodes": ["add", "call", "je", "lea", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "clearPoolContextSlots",
+      "entry": "0x004C1520",
+      "end": "0x004C1532",
+      "sha256": "e41f611b81eb9ed533fbf2ee04d68efebb3b1a5ef4ae06cb754f56564c260e22",
+      "opcodes": ["mov", "pop", "push", "rep stosd", "ret", "xor"]
+    },
+    {
+      "name": "registerPoolContext",
+      "entry": "0x004C1540",
+      "end": "0x004C1561",
+      "sha256": "bff4cb11f7551a863dcb5580b963e6d8a29c8917144df5594275455033fe5a57",
+      "opcodes": ["add", "cmp", "inc", "je", "jl", "mov", "or", "ret", "xor"]
+    },
+    {
+      "name": "initializeDefaultPoolArena",
+      "entry": "0x004C1570",
+      "end": "0x004C15A0",
+      "sha256": "a7c0a285950319b020e32de266667837e15e706bf06d3a2df91fd28f074d573f",
+      "opcodes": ["call", "lea", "mov", "pop", "push", "ret"]
+    },
+    {
+      "name": "allocatePoolUserBytes",
+      "entry": "0x004C1740",
+      "end": "0x004C178B",
+      "sha256": "89120368dcf11c3130e43e436ee1c2fd7a1d607fa1d56b6bd97403eb369c2b81",
+      "opcodes": ["add", "and", "call", "inc", "je", "jmp", "lea", "mov", "pop", "push", "ret", "shl", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "allocatePoolBlock",
+      "entry": "0x004C17E0",
+      "end": "0x004C1893",
+      "sha256": "7181cbb38dd4c8486567332e17d5df49fd6e35bc85e4b00f45269bdded578114",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "ja", "je", "jne", "lea", "mov", "pop", "push", "ret", "shl", "test"]
+    },
+    {
+      "name": "unlinkFreePoolBlock",
+      "entry": "0x004C19E0",
+      "end": "0x004C1A1F",
+      "sha256": "43a7b75ab89ab043cd1d522ee3145825d117ed5d766266aaaf36087e82866ec3",
+      "opcodes": ["and", "call", "cmp", "ja", "lea", "mov", "pop", "push", "ret"]
+    },
+    {
+      "name": "allocateGamePoolRecord",
+      "entry": "0x004C1B30",
+      "end": "0x004C1BCF",
+      "sha256": "352012cd3c2b6a787b5079a743979d4c7c27e240759aa28d35f3d391aa0510bd",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "jbe", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "allocatePoolManagerStorage",
+      "entry": "0x004C1D60",
+      "end": "0x004C1D6E",
+      "sha256": "cfde0f4c733755406cfc8640cf977ed74138ac50e6ea5fa94b71002fcaa4cb41",
+      "opcodes": ["add", "call", "mov", "push", "ret"]
+    },
+    {
+      "name": "allocateZeroedPoolTables",
+      "entry": "0x004C1D70",
+      "end": "0x004C1D9D",
+      "sha256": "a5f3b13f42ac939861b4b144175ab64922a92300030f233b96b1c3e5e3f04e4b",
+      "opcodes": ["add", "and", "call", "imul", "mov", "pop", "push", "rep stosb", "rep stosd", "ret", "shr", "xor"]
+    },
+    {
+      "name": "initializeDefaultPoolObject",
+      "entry": "0x004C1E20",
+      "end": "0x004C1E51",
+      "sha256": "946188bb731631c929c7937b87aecedbaea1c3a3b50d3c3bd9f4743de52e736f",
+      "opcodes": ["add", "call", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "initializePoolArenaTables",
+      "entry": "0x004C26C0",
+      "end": "0x004C271D",
+      "sha256": "35b184dbfe267e46a4d4b11f67d55e63871d4914bb59df31aa46f581be5654fa",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jl", "jle", "lea", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "takeGamePoolFixedRecord",
+      "entry": "0x004C27D0",
+      "end": "0x004C289D",
+      "sha256": "df865c50383a268e66ef519eb68a7d5ffdbbe9860d3e33a02e6a58108c12ffd9",
+      "opcodes": ["and", "call", "cmp", "dec", "inc", "ja", "jae", "jbe", "je", "jl", "jmp", "jne", "jns", "lea", "mov", "or", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "growGamePoolFixedRecordStorage",
+      "entry": "0x004C28A0",
+      "end": "0x004C291F",
+      "sha256": "e58e73d491889fa4e96ba7b8683a9d7d86d0c3f190a589371d067fd87e75799f",
+      "opcodes": ["call", "cmp", "dec", "jae", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "recordGamePoolFreeNode",
+      "entry": "0x004C2920",
+      "end": "0x004C292D",
+      "sha256": "45c461a9fde752c554d4907832ae0033a515ded4dbfc43f60001419d7b7c707e",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "initializePoolLargeBins",
+      "entry": "0x004C2930",
+      "end": "0x004C29DD",
+      "sha256": "c19963d989e5aa881d7751480b2db79f1d608e81516619d8d4b9e4d699b25523",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "ja", "je", "jl", "jle", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "findPoolLargeBin",
+      "entry": "0x004C2A20",
+      "end": "0x004C2A84",
+      "sha256": "09b5887f219312cf7411780dfe17694b9c770801d5f98fa847cf3f7a49898434",
+      "opcodes": ["cdq", "cmp", "dec", "jae", "jb", "je", "jl", "jmp", "lea", "mov", "pop", "push", "ret", "sar", "sub", "xor"]
+    },
+    {
+      "name": "findFreeLargePoolBlock",
+      "entry": "0x004C2A90",
+      "end": "0x004C2AD0",
+      "sha256": "fc8e86727f86f53bdcb50f3da9444caec783ad4e74e99ddff70c19e7fb86bfbe",
+      "opcodes": ["add", "call", "cmp", "inc", "jge", "jl", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "initializePoolSmallBins",
+      "entry": "0x004C2AD0",
+      "end": "0x004C2B0F",
+      "sha256": "b6671414d098c516d80fb65d7a0def79c9c28b39f6d408be08031ad4ef9b5ca8",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jl", "jle", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "findFreeSmallPoolBlock",
+      "entry": "0x004C2B40",
+      "end": "0x004C2B74",
+      "sha256": "2d12d9203f272a744c8bf135d489cc181234ea5c65b4566d3fa0410514e34905",
+      "opcodes": ["call", "cmp", "inc", "je", "jge", "jl", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "initializePoolSpanConfiguration",
+      "entry": "0x004C2B80",
+      "end": "0x004C2B99",
+      "sha256": "d8291c92468a1c7da69fe34b27b1ffb55c51f7db2985e71cb56b9c523857d1c1",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "growPoolStorage",
+      "entry": "0x004C2BE0",
+      "end": "0x004C2CBB",
+      "sha256": "90e538ce2ba50a76fbd9e50a8742aa60e50566e606c4bd26334d4559e134c48f",
+      "opcodes": ["add", "call", "cmp", "ja", "jae", "jb", "je", "jne", "mov", "pop", "push", "ret", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "initializePoolFreeList",
+      "entry": "0x004C2D50",
+      "end": "0x004C2D59",
+      "sha256": "cda72abcdbb1efdc80edc8549a889c40e93418986336d31914aa9a2d9e967cc7",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "linkFreePoolBlock",
+      "entry": "0x004C2D60",
+      "end": "0x004C2D7E",
+      "sha256": "193526ef53d3aec5cf2495d943b917161bb5fbf30b343b93f5c049d0de5207fa",
+      "opcodes": ["je", "mov", "ret", "test"]
+    },
+    {
+      "name": "detachPoolFreeListHead",
+      "entry": "0x004C2D80",
+      "end": "0x004C2DA1",
+      "sha256": "f8198ee497303717d0a68b75812299b2aeab3af0e5bee016252fbfc2871f7fc5",
+      "opcodes": ["je", "jmp", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "mergeAdjacentPoolBlocks",
+      "entry": "0x004C2DB0",
+      "end": "0x004C2EDE",
+      "sha256": "b0c9ea1053da7d4cde633cd3395b7b66a3347d4aea87a8b51ddbc26195a8616d",
+      "opcodes": ["add", "and", "call", "cmp", "ja", "je", "jmp", "jne", "mov", "not", "or", "pop", "push", "ret", "shl", "shr", "test", "xor"]
+    },
+    {
+      "name": "markFreePoolHeader",
+      "entry": "0x004C2EE0",
+      "end": "0x004C2F1B",
+      "sha256": "31019b911dee9b03aec2e319453960cf4ae77076141c47ab2fe0af9b554fc04b",
+      "opcodes": ["add", "and", "je", "jne", "mov", "or", "ret", "shl", "shr", "test"]
+    },
+    {
+      "name": "initializePoolSpan",
+      "entry": "0x004C2F20",
+      "end": "0x004C2F64",
+      "sha256": "5399ca80c8efe6fea5091e71bf365c3f18283286f4720ab2d47e81d066551bc0",
+      "opcodes": ["add", "call", "je", "lea", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "initializePoolSpanHeader",
+      "entry": "0x004C3040",
+      "end": "0x004C3093",
+      "sha256": "f98fd0ec373b9a770cdecba4a565690c89c669157a0b9b834b9fd43a1be8fccb",
+      "opcodes": ["add", "and", "cmp", "dec", "inc", "jle", "jns", "lea", "mov", "or", "pop", "push", "ret", "shl", "shr", "sub"]
+    },
+    {
+      "name": "splitPoolBlock",
+      "entry": "0x004C30A0",
+      "end": "0x004C3106",
+      "sha256": "89467818814238e9234c76975a85836a55bd42ae9c3e17b26f7711c6df283abd",
+      "opcodes": ["add", "and", "jne", "mov", "or", "pop", "push", "ret", "shl", "shr", "sub", "xor"]
+    },
+    {
+      "name": "takeMatchingLargePoolBlock",
+      "entry": "0x004C3150",
+      "end": "0x004C317E",
+      "sha256": "ecfefbf860a9a7460d18ebe3fb695715dd308837d758bc4b73cc791bbfdd82f0",
+      "opcodes": ["and", "call", "cmp", "jbe", "je", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "releasePoolStorage",
+      "entry": "0x004C0960",
+      "end": "0x004C0996",
+      "sha256": "3e95e8fb5bd1166e89b485682c894f88a61103eea0e93ae5f4b3b3764cd48b57",
+      "opcodes": ["add", "and", "call", "je", "mov", "neg", "pop", "push", "ret", "shl", "test"]
+    },
+    {
+      "name": "resizeGamePoolStorage",
+      "entry": "0x004C0A00",
+      "end": "0x004C0AF0",
+      "sha256": "5e27d4a5ff7e70187ad3851ad1ecce5de5db26e39ef80db86f14d9c7278d1651",
+      "opcodes": ["add", "and", "call", "cmp", "ja", "je", "jne", "mov", "neg", "pop", "push", "ret", "shl", "sub", "test", "xor"]
     },
     {
       "name": "renderHarbourFrame",
@@ -471,6 +800,55 @@
       "x87": [0, 1]
     },
     {
+      "name": "isOrdinaryMilesSourcePlaying",
+      "entry": "0x004F6940",
+      "end": "0x004F69D3",
+      "sha256": "e48ed82a3c92273f3df3c776f8f42d73b5f739839cc6e5fc2327d446bd577efa",
+      "opcodes": ["add", "call", "cmp", "dec", "je", "mov", "push", "ret", "sete", "sub", "test", "xor"]
+    },
+    {
+      "name": "startOrdinaryMilesStream",
+      "entry": "0x004F69E0",
+      "end": "0x004F6AC2",
+      "sha256": "732b3aa61b236d17a24aff03ff6b4f52894c073a838f5cc852b291db1a41783f",
+      "opcodes": ["add", "call", "dec", "fld", "fmul", "fmulp", "fstp", "fxch", "jle", "jne", "mov", "pop", "push", "ret", "sete", "test", "xor"]
+    },
+    {
+      "name": "startOrdinaryMilesSource",
+      "entry": "0x004F6CB0",
+      "end": "0x004F6CE0",
+      "sha256": "7531f705577087d2c58a89a0d3283135b235ef40e7d2105cf1ec867d35b16975",
+      "opcodes": ["call", "dec", "je", "mov", "push", "ret", "sub", "xor"]
+    },
+    {
+      "name": "stopOrdinaryMilesSource",
+      "entry": "0x004F6CE0",
+      "end": "0x004F6DC1",
+      "sha256": "1a54722fd9ab95758ab2c87ca0d39e6b86505c9666838dc253c92015bd5f1a51",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "jbe", "je", "jl", "jmp", "mov", "pop", "push", "ret", "shl", "sub", "xor"]
+    },
+    {
+      "name": "ordinaryMilesSourceVolume",
+      "entry": "0x004F6DD0",
+      "end": "0x004F6E4B",
+      "sha256": "f3598e382cf4f60b0957990961a84cf39c8568d838a340a93962cc965fe8bd4f",
+      "opcodes": ["add", "call", "cmp", "dec", "fld", "fmul", "je", "mov", "pop", "push", "ret", "sub", "test"]
+    },
+    {
+      "name": "ordinaryMilesSourceRate",
+      "entry": "0x004F6EB0",
+      "end": "0x004F6F7D",
+      "sha256": "a8a6a708ef12b0a91d5ba9b3a01b33b4e1e0c9879c69d45535559aac9224b31a",
+      "opcodes": ["add", "call", "cmp", "dec", "fild", "fmul", "je", "lea", "mov", "pop", "push", "ret", "sub", "test"]
+    },
+    {
+      "name": "ordinaryMilesSourcePan",
+      "entry": "0x004F7000",
+      "end": "0x004F7087",
+      "sha256": "cc8a67e5ffdc54c9648ab1986a9c7704f97d59fde6150f8475ee08639f6873dd",
+      "opcodes": ["add", "call", "cmp", "dec", "fadd", "fld", "fmul", "je", "mov", "pop", "push", "ret", "sub", "test"]
+    },
+    {
       "name": "defaultWindowSingleArgCallback",
       "entry": "0x004FA870",
       "end": "0x004FA875",
@@ -546,6 +924,76 @@
       "end": "0x0055B32E",
       "sha256": "5809898b0c23149a60b479f5339908abc9ef0a5a27367c450aca24f717d0e41a",
       "opcodes": ["add", "call", "mov", "push", "ret"]
+    },
+    {
+      "name": "constructArchiveItem",
+      "entry": "0x0055B330",
+      "end": "0x0055B34E",
+      "sha256": "433b18d7b42eb03dd8a6a9247c69bdc335f220ae8d91b207621551fb27fad52a",
+      "opcodes": ["mov", "ret", "xor"]
+    },
+    {
+      "name": "parseArchiveItemName",
+      "entry": "0x0055B420",
+      "end": "0x0055B50E",
+      "sha256": "5cfc01b921250e4dbfd4fbff393caabad867f7f4cfeecd2d8545742a514997f8",
+      "opcodes": ["add", "and", "call", "cmp", "je", "jmp", "jne", "lea", "mov", "movsx", "or", "pop", "push", "rep stosb", "rep stosd", "ret", "shr", "sub", "xor"]
+    },
+    {
+      "name": "constructArchiveDirectory",
+      "entry": "0x0055B510",
+      "end": "0x0055B534",
+      "sha256": "7027bbfabe1a6aa3114ccda6a636a9c008573c46e5c0101faff53470bfb07817",
+      "opcodes": ["call", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "parseArchiveDirectory",
+      "entry": "0x0055B610",
+      "end": "0x0055B971",
+      "sha256": "c8e5d4507ff2e8c69eb4fd381dc191b554577a3088e50804d7e86a1495c3e86a",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jge", "jl", "jle", "jmp", "jne", "lea", "mov", "movsx", "or", "pop", "push", "ret", "sub", "xor"]
+    },
+    {
+      "name": "resolveArchiveItemName",
+      "entry": "0x0055B980",
+      "end": "0x0055BA8E",
+      "sha256": "0f5e8fee062b2a71fa174f0f3cad2a1aa819c51e96cba2efaec77a808ca8c605",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jl", "jle", "jne", "lea", "mov", "pop", "push", "rep stosd", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "constructArchiveFileItem",
+      "entry": "0x0055BA90",
+      "end": "0x0055BAB7",
+      "sha256": "7a4c928c8e5050504cd3e3e2908b549d6a8c03fac16243bcd4b19d739378807a",
+      "opcodes": ["call", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "getArchiveFileKind",
+      "entry": "0x0055BB20",
+      "end": "0x0055BB26",
+      "sha256": "2db31f4e09597946e56e859813bfdad7046d457c32332c3a882654d1e3ffdf67",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "parseArchiveFileItem",
+      "entry": "0x0055BBA0",
+      "end": "0x0055BCA8",
+      "sha256": "dbea058b05d371578d400a754f7115951151658cfaad30d8351b49dacf20e380",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "getArchiveFileSize",
+      "entry": "0x0055BCB0",
+      "end": "0x0055BCB4",
+      "sha256": "01d3abacb68aac3537badfe563d0e21d0244fb61db1d805bcef8f455407fad96",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "getArchiveFileOffset",
+      "entry": "0x0055BCC0",
+      "end": "0x0055BCDC",
+      "sha256": "62329ff0cdfb4ee4eacc892a400d39021282314d846b40d65de6fc5d56dc3e96",
+      "opcodes": ["cmp", "jge", "jl", "mov", "or", "ret", "test"]
     },
     {
       "name": "applySceneTransitionMix",
@@ -817,6 +1265,13 @@
       ]
     },
     {
+      "name": "initializeGraphicsResourceTransform",
+      "entry": "0x0057BD90",
+      "end": "0x0057BDC7",
+      "sha256": "0c6907bcc73af545a7f77150b5fdd92b1c8479d50f7962e62e0563fa57ac418f",
+      "opcodes": ["mov", "ret"]
+    },
+    {
       "name": "clearCameraRenderer",
       "entry": "0x0057D940",
       "end": "0x0057D962",
@@ -845,11 +1300,77 @@
       "opcodes": ["je", "jmp", "mov", "ret", "test"]
     },
     {
+      "name": "constructGraphicsResourceRegistry",
+      "entry": "0x005834D0",
+      "end": "0x0058374B",
+      "sha256": "de9e81a708690303ff78afa5e084f13dd8389083fab103118a23e24405ee11d6",
+      "opcodes": ["add", "and", "call", "cmp", "fild", "fmul", "inc", "jb", "je", "jmp", "lea", "mov", "pop", "push", "ret", "shr", "sub", "xor"]
+    },
+    {
+      "name": "initializeGraphicsResourceItem",
+      "entry": "0x00583750",
+      "end": "0x005837A4",
+      "sha256": "74a41fcca1f1b3b684a70dfa3ab947fafa0c89fd1efe95864bbf50197718157a",
+      "opcodes": ["and", "mov", "or", "pop", "push", "ret", "shl", "xor"]
+    },
+    {
+      "name": "retainActiveGraphicsRegistry",
+      "entry": "0x0058C900",
+      "end": "0x0058C92D",
+      "sha256": "9644fa9bad701112d1f7b806d897c65ca8ce722d7b82d363d7a1022eafb39426",
+      "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "initializeGraphicsResourceArrayOwner",
+      "entry": "0x0058FA20",
+      "end": "0x0058FA3B",
+      "sha256": "e02608f2bb0cf6829fc26c665aa5e04fc3cf3e31d86ca5d57cfccd37c7e2bb05",
+      "opcodes": ["call", "lea", "mov", "pop", "push", "ret"]
+    },
+    {
+      "name": "initializeGraphicsResourceStatePreset",
+      "entry": "0x0059D630",
+      "end": "0x0059D8B4",
+      "sha256": "b1ede9a6b4230f9e2ed7e403a4c6dc72088fedd59dbbc482ec156988213e03bf",
+      "opcodes": ["and", "cmp", "ja", "jmp", "mov", "or", "pop", "push", "ret", "shl", "xor"],
+      "switchTables": [
+        {"operandBase": "0x0059D88C", "firstIndex": 0, "count": 10}
+      ]
+    },
+    {
+      "name": "getArchiveItemName",
+      "entry": "0x0059B310",
+      "end": "0x0059B314",
+      "sha256": "916ae10aa3fd76a4d5b25b2fb66e9df0fd04957c7ab10930268d1ed7808be689",
+      "opcodes": ["mov", "ret"]
+    },
+    {
       "name": "resetDigitRenderProperties",
       "entry": "0x0059E9E0",
       "end": "0x0059EB5D",
       "sha256": "f74c3a1ebcdc2e121bbaa2e74437863edb5b376ae9ff4f2e9a70c6dee709f5a1",
       "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "initializeGraphicsResourceArrays",
+      "entry": "0x005A7BD0",
+      "end": "0x005A7CED",
+      "sha256": "8c9f85c54d85ae6da5427b43649161d2dcb41365e16895a80442e188edfa4c23",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "je", "jne", "mov", "pop", "push", "rep stosb", "rep stosd", "ret", "shl", "shr", "xor"]
+    },
+    {
+      "name": "initializeGraphicsResourceStateItem",
+      "entry": "0x005AF0B0",
+      "end": "0x005AF1B3",
+      "sha256": "cd6c01471b16aa87a0f7d1fa838ee8039a3eead768824b13fa0a0d9f72e583bc",
+      "opcodes": ["and", "mov", "or", "pop", "push", "ret", "shl", "xor"]
+    },
+    {
+      "name": "appendGraphicsResourceListNode",
+      "entry": "0x005C7C60",
+      "end": "0x005C7CDC",
+      "sha256": "d43669adb11b062b15c87074185969815f4bb318aa74246a3a79721e12424d62",
+      "opcodes": ["add", "call", "cmp", "je", "jmp", "mov", "pop", "push", "ret", "sub"]
     },
     {
       "name": "publishDirectDrawSurface",
@@ -1018,6 +1539,13 @@
       "end": "0x005DBF58",
       "sha256": "97eb85fabccde60e8e020dabd7ea14cb045a1cb77491aacb404392dba7b4e012",
       "opcodes": ["and", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test"]
+    },
+    {
+      "name": "compareArchiveNamesIgnoringCase",
+      "entry": "0x0061D870",
+      "end": "0x0061D8FC",
+      "sha256": "f7724488fd2b2c6b247e5d0b0f5eca2db9a1749a1ab676f93ba472fd9aa82e9f",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "je", "jmp", "jne", "lea", "leave", "mov", "movsx", "or", "pop", "push", "ret", "sbb", "sub", "xchg", "xor"]
     }
   ],
   "data": [
@@ -1032,6 +1560,36 @@
       "address": "0x0061F350",
       "size": 8,
       "sha256": "cec62291c7d5e97447562503965c17a32c0c4bdb5696725f2225aa37afc61e28"
+    },
+    {
+      "name": "ordinaryMilesSourceVtable",
+      "address": "0x00625FA4",
+      "size": 56,
+      "sha256": "ca746f8d587ca60b7b9cf9cb628ab0bda90943dfe7470ab0205eb367f4d5ea36"
+    },
+    {
+      "name": "ordinaryMilesGainAndPanScale",
+      "address": "0x00625FE0",
+      "size": 8,
+      "sha256": "1267d51db54d88e0ca8012d59103da078792622f7f10882f3f063e76fbf7ef6a"
+    },
+    {
+      "name": "resourceRegistryNibbleScale",
+      "address": "0x0062B1B0",
+      "size": 4,
+      "sha256": "caaaa24cfd5af89f2d9429b2d59d05464d14c47dc57d14f22ca9b44254f765ff"
+    },
+    {
+      "name": "resourceRegistryByteScale",
+      "address": "0x006213C4",
+      "size": 4,
+      "sha256": "270696d298cc689d8e5bd75897918aa617a25a5030ccae98017053dddd974995"
+    },
+    {
+      "name": "archiveItemAndDirectoryVtables",
+      "address": "0x00629338",
+      "size": 68,
+      "sha256": "d35da30016401046c1b8e02092862475e05f2b978c49b9090629c7a9b59ec0b0"
     },
     {
       "name": "cameraDepthConstant",
@@ -1172,6 +1730,12 @@
       "sha256": "d93508903633b2786b01a420c8ab817d090d38dbf08812d5a3444f3b30656bc4"
     },
     {
+      "address": "0x0065402C",
+      "size": 4,
+      "sha256": "ad95131bc0b799c0b1af477fb14fcf26a6a9f76079e48bf090acb7e8367bfd0e",
+      "name": "initialAllocationPoolIndex"
+    },
+    {
       "name": "archiveStreamModes",
       "address": "0x0065F088",
       "size": 20,
@@ -1188,6 +1752,12 @@
       "address": "0x0065FB60",
       "size": 360,
       "sha256": "dc5aaf854d47b0fa4deddacb6ff02e9a7d99cb1ac06c16e03e587d4599067fbe"
+    },
+    {
+      "name": "resourceRegistryDefaultStateMasks",
+      "address": "0x006627F4",
+      "size": 12,
+      "sha256": "05953fddd0d45f660479ea175fa801f84d2d3757878c6dd6be84aeffc5f6c221"
     },
     {
       "name": "publishClockInitialSamplePending",
