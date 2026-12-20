@@ -70,6 +70,8 @@ At 15:38 CET the render-scale and MSAA case recorded the first confirmed r10 fai
 
 At 16:02 CET the separate recovery build passed a joined Chromium retest. A trusted context loss exposed the recovery prompt. After software restart, the original English game loaded the exact 2,428-byte save and responded to throttle and left steering in Harbour with effective MSAA Off. The r10 case still records the failure on its pinned build. [Candidate retest](../work/evidence/r10-context-recovery-BKKdT0/result.json)
 
+At 16:08 CET the pinned r10 matrix reached **38 of 1,928 verified cases (1.97%)**, with one graphics failure and 1,889 cases still requiring evidence. Four new Firefox runs reached the Dutch, French, German and Cosmi original titles with all five chooser entries. This completes the Firefox startup subset. Reviewed evidence also verified offline startup for Linux Cosmi and Davilex English under Wine, and the original Chromium Exit followed by an independent returning session. [Firefox startup results](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-firefox-remaining-startup.json) · [Offline startup and Chromium Exit results](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-additional-desktop-startup-and-chromium-exit.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
