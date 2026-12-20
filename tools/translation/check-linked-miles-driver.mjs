@@ -60,7 +60,8 @@ const milesMachine = { view, bindImport(name, stackBytes, implementation) {
         return result;
     });
 } };
-let audioContext = { state: 'running' };
+const recordingContext = { state: 'running', listener: {}, createPanner() {} };
+let audioContext = recordingContext;
 const miles = bindMilesStreams(milesMachine, link.imports, null, { audioContext: () => audioContext });
 const lastError = { value: 0 };
 const heap = new Win32Heap(machine, { lastError }).bind(link.imports);
@@ -103,7 +104,7 @@ try {
     const driverCases = [];
     for (const [quality, rate, bits, hasAudio] of [[0, 22050, 8, true], [1, 22050, 16, true],
         [2, 44100, 16, true], [2, 44100, 16, false]]) {
-        audioContext = hasAudio ? { state: 'running' } : null;
+        audioContext = hasAudio ? recordingContext : null;
         store(manager + 0x44, quality);
         const registers = { ...seed, ecx: manager };
         assert.equal(invoke(word(MANAGER_VTABLE + 4), [], registers) & 0xff, Number(hasAudio));

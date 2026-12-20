@@ -21,6 +21,13 @@
       "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "setne", "test"]
     },
     {
+      "name": "acceptMilesSampleBudget",
+      "entry": "0x00405100",
+      "end": "0x00405103",
+      "sha256": "e598d0c3ba86d917b177d7adde0556aa99bc355543c57aee0a3e50b684dd7e99",
+      "opcodes": ["ret"]
+    },
+    {
       "name": "cameraIntegralViewport",
       "entry": "0x004088A0",
       "end": "0x004088E0",
@@ -160,6 +167,13 @@
       "end": "0x00434018",
       "sha256": "3199344a729b95fbb14480a84414d70c0af36ae05372d8aa6548e4a309811f46",
       "opcodes": ["add", "call", "cmp", "dec", "fabs", "fadd", "fcomp", "fld", "fnstsw", "fstp", "inc", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "moveRetainedGameStrings",
+      "entry": "0x0043D0F0",
+      "end": "0x0043D12D",
+      "sha256": "f08f7d2f108a77ec4c90b1f18ab41a09108f76cc80a0a01fe222446b10951ee1",
+      "opcodes": ["add", "call", "cmp", "je", "jne", "mov", "pop", "push", "ret", "test"]
     },
     {
       "name": "getActiveSceneContext",
@@ -372,11 +386,67 @@
       "opcodes": ["inc", "je", "mov", "ret", "test"]
     },
     {
+      "name": "allocateSharedAnsiString",
+      "entry": "0x004B8CD0",
+      "end": "0x004B8D53",
+      "sha256": "80dfce8d135e38eb0952de5a28ce55ee42911c4b4fedb645f0baad0d0e641c59",
+      "opcodes": ["add", "and", "call", "cmp", "jbe", "je", "jne", "lea", "mov", "pop", "push", "rep movsb", "rep movsd", "ret", "shr", "sub", "test"]
+    },
+    {
+      "name": "constructSharedAnsiString",
+      "entry": "0x004B9990",
+      "end": "0x004B99E7",
+      "sha256": "ae28c3a14205cc1c8056cf3bea84af0e4586d6030507b9e476016e1ccc1cda72",
+      "opcodes": ["add", "call", "dec", "inc", "je", "jne", "mov", "not", "or", "pop", "push", "repne scasb", "ret", "test", "xor"]
+    },
+    {
+      "name": "copyRetainedGameString",
+      "entry": "0x004B9AD0",
+      "end": "0x004B9AE0",
+      "sha256": "1b60ab7cc9c8ecbdff62e7705bdb1efb091d3c1d736a33296127313e86760ba5",
+      "opcodes": ["inc", "mov", "ret"]
+    },
+    {
+      "name": "releaseSharedAnsiString",
+      "entry": "0x004B9AE0",
+      "end": "0x004B9B17",
+      "sha256": "aa489b9ab4825f908a38645910b53d7f47335fcfb3ec04a32b5a11e200dd4000",
+      "opcodes": ["add", "call", "cmp", "dec", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "assignSharedAnsiString",
+      "entry": "0x004B9B20",
+      "end": "0x004B9B6C",
+      "sha256": "32962d0dbe17caaf6ba9c75ad7fc34887d1b9b54f23f4415a1d12fad7289f7ea",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "equalSharedAnsiString",
+      "entry": "0x004B9C70",
+      "end": "0x004B9CCA",
+      "sha256": "826ab6722d2dc47e9181880569e6a0fc57bbaca04b6896835821d2caa1579738",
+      "opcodes": ["add", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sbb", "test", "xor"]
+    },
+    {
       "name": "allocateFromCurrentPool",
       "entry": "0x004BD2D0",
       "end": "0x004BD304",
       "sha256": "196b73f4e957e467f5a36e1a142079c053d687a1ee5ab6d01cdd5f9475f98960",
       "opcodes": ["call", "jl", "jmp", "jne", "mov", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "initializeSharedStringPoolMarker",
+      "entry": "0x004BD3D0",
+      "end": "0x004BD3F9",
+      "sha256": "01b876e4144116a985080244cdcfbe80eb659a5df84274986cf2d464972845f0",
+      "opcodes": ["add", "call", "je", "mov", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "allocateGameStorageWithCapacity",
+      "entry": "0x004BD400",
+      "end": "0x004BD441",
+      "sha256": "4a330848ed03a22879059ec1c50399b92d0f23e1236165037a331b8f7657e092",
+      "opcodes": ["call", "jl", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
       "name": "allocateGameListNode",
@@ -400,6 +470,13 @@
       "opcodes": ["call", "jl", "jmp", "jne", "mov", "push", "ret", "test", "xor"]
     },
     {
+      "name": "releaseSizedGameStorage",
+      "entry": "0x004BD490",
+      "end": "0x004BD4C9",
+      "sha256": "383860e7210dd5c9d5508fe6a5ffea0eecad63bc15790a017ce9d367b352dfb0",
+      "opcodes": ["call", "jl", "jmp", "jne", "mov", "push", "ret", "test", "xor"]
+    },
+    {
       "name": "sampleSceneTimer",
       "entry": "0x004BD510",
       "end": "0x004BD538",
@@ -415,11 +492,25 @@
       "opcodes": ["add", "call", "jne", "mov", "pop", "push", "ret", "test"]
     },
     {
+      "name": "allocateChargedGameStorageWithCapacity",
+      "entry": "0x004C0800",
+      "end": "0x004C0887",
+      "sha256": "64b1a7d2b08ae52c3ed8915fdd5a64e99fa76c793422922e5a976f6261356915",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "ja", "je", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test", "xor"]
+    },
+    {
       "name": "allocateChargedGamePoolRecord",
       "entry": "0x004C0890",
       "end": "0x004C090C",
       "sha256": "ec9371a514eecbaabccfb4087ea3963229ba9cf915b0a25dfa35750f352d0e05",
       "opcodes": ["add", "and", "call", "cmp", "inc", "ja", "je", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test", "xor"]
+    },
+    {
+      "name": "releaseChargedSizedGameStorage",
+      "entry": "0x004C0910",
+      "end": "0x004C0960",
+      "sha256": "af079c1542ec8f1be1a3364149adb2e0e571a9b8d5097f11f55c75ad1c198ef1",
+      "opcodes": ["and", "call", "cmp", "inc", "ja", "je", "jmp", "mov", "pop", "push", "ret", "shl", "shr", "sub", "test"]
     },
     {
       "name": "allocateAndChargePool",
@@ -520,6 +611,20 @@
       "opcodes": ["add", "and", "call", "cmp", "inc", "jbe", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "sub", "test", "xor"]
     },
     {
+      "name": "allocateGamePoolStorageWithCapacity",
+      "entry": "0x004C1BD0",
+      "end": "0x004C1C96",
+      "sha256": "0b1af3c13c0b7407ef3dcc49014a123f51f8b784310a4a3b73ca0f0547620106",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "jbe", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "releaseSizedGamePoolStorage",
+      "entry": "0x004C1CA0",
+      "end": "0x004C1D53",
+      "sha256": "d2665499ddb15a60201d00a25f6cdd3eefbdf9766f4337976b0d745a30d159a9",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "ja", "jbe", "je", "jmp", "lea", "mov", "pop", "push", "ret", "shr", "test"]
+    },
+    {
       "name": "allocatePoolManagerStorage",
       "entry": "0x004C1D60",
       "end": "0x004C1D6E",
@@ -546,6 +651,13 @@
       "end": "0x004C271D",
       "sha256": "35b184dbfe267e46a4d4b11f67d55e63871d4914bb59df31aa46f581be5654fa",
       "opcodes": ["add", "call", "cmp", "inc", "je", "jl", "jle", "lea", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "returnGamePoolFixedRecord",
+      "entry": "0x004C2750",
+      "end": "0x004C27C4",
+      "sha256": "2aa7a4d71a0de7819982f214aff378edb56b6d950d93dd16c32373af4cf7e542",
+      "opcodes": ["call", "cmp", "dec", "inc", "je", "jl", "jle", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
       "name": "takeGamePoolFixedRecord",
@@ -836,6 +948,34 @@
       "opcodes": ["add", "call", "cmp", "je", "jne", "mov", "pop", "push", "ret", "xor"]
     },
     {
+      "name": "createMilesSampleCache",
+      "entry": "0x004F0DD0",
+      "end": "0x004F0E24",
+      "sha256": "e32045509e4150ff1215fa693abb446d923d8f909f0937dcdfa4f981de5e3ca2",
+      "opcodes": ["add", "call", "cmp", "je", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "createMilesSampleBudget",
+      "entry": "0x004F0E40",
+      "end": "0x004F0E6A",
+      "sha256": "c57513f89c12380a0e4bdb61b770d48cba700339642b40d24bc1008c6afb6591",
+      "opcodes": ["add", "call", "je", "mov", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "createMilesVoiceFactory",
+      "entry": "0x004F0E70",
+      "end": "0x004F0E90",
+      "sha256": "922f723b7d47460a773bab049ee13d609d3c14740d0d8afac60b95b12b076460",
+      "opcodes": ["add", "call", "je", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "initializeOrdinaryMilesManager",
+      "entry": "0x004F1060",
+      "end": "0x004F1211",
+      "sha256": "ec508a963bb8dc870a9468b5cdc6f45f97f04817fa51462ec87fca1051a9ca1b",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jg", "jle", "jne", "lea", "mov", "mul", "pop", "push", "rep movsd", "ret", "sete", "shl", "shr", "sub", "test", "xor"]
+    },
+    {
       "name": "notifySceneTransitionMix",
       "entry": "0x004F15D0",
       "end": "0x004F176B",
@@ -866,6 +1006,13 @@
       "x87": [0, 1]
     },
     {
+      "name": "configureMilesSampleCache",
+      "entry": "0x004F3190",
+      "end": "0x004F3270",
+      "sha256": "3217c40ebf6e793638a04b7fa0f1fb6f1e31c619178089cef5396d1eb72e2edd",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jg", "jge", "jle", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test", "xor"]
+    },
+    {
       "name": "initializeMilesDigitalDriver",
       "entry": "0x004F6390",
       "end": "0x004F646A",
@@ -878,6 +1025,20 @@
       "end": "0x004F64C0",
       "sha256": "6b4662b0333d8ca03cb516aa04a925a75f7afb3cfec93734f51bd4f72ad25d2f",
       "opcodes": ["call", "je", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "chooseMilesFast2DProvider",
+      "entry": "0x004F66F0",
+      "end": "0x004F68A0",
+      "sha256": "d9b5b3f3d89b9524caca432a9ee058e2f0183162c07999b01f36075fff510a50",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jg", "jle", "jne", "lea", "mov", "or", "pop", "push", "ret", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "openSelectedMilesProvider",
+      "entry": "0x004F68A0",
+      "end": "0x004F6934",
+      "sha256": "961b7d9dea7c9442e295fc5ebb7f95d90581a7034da8681fc43e9c7513861e7a",
+      "opcodes": ["call", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
       "name": "isOrdinaryMilesSourcePlaying",
@@ -929,6 +1090,13 @@
       "opcodes": ["add", "call", "cmp", "dec", "fadd", "fld", "fmul", "je", "mov", "pop", "push", "ret", "sub", "test"]
     },
     {
+      "name": "copyMilesManagerSlots",
+      "entry": "0x004F8360",
+      "end": "0x004F8396",
+      "sha256": "5b5d31d6ea4733c618539803e296cac8d44b71cd8fc5a09dc6291fdac752ea00",
+      "opcodes": ["add", "cmp", "je", "jne", "mov", "pop", "push", "rep movsd", "ret", "test"]
+    },
+    {
       "name": "defaultWindowSingleArgCallback",
       "entry": "0x004FA870",
       "end": "0x004FA875",
@@ -943,11 +1111,25 @@
       "opcodes": ["call", "dec", "je", "jne", "mov", "push", "ret", "test"]
     },
     {
+      "name": "initializeMilesVoiceFactory",
+      "entry": "0x005088B0",
+      "end": "0x005088B3",
+      "sha256": "e18aacce29affcdddaa5f641ac1ec12552e0fe9d066e6408941b1792818b8619",
+      "opcodes": ["mov", "ret"]
+    },
+    {
       "name": "updateHarbourWorldTick",
       "entry": "0x0051DD40",
       "end": "0x0051DD63",
       "sha256": "102bfdd9c9c2885fa6cdb1da4f2139b7fedd499beddb62aefcbd22a320487256",
       "opcodes": ["call", "je", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "allocateMilesProviderHandleTable",
+      "entry": "0x00530D10",
+      "end": "0x00530D3D",
+      "sha256": "c709b8f470cd0c4289e1704466821c25972230b70410f3bc6761be90bad40fbe",
+      "opcodes": ["add", "call", "cmp", "je", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test"]
     },
     {
       "name": "advanceSceneTransitions",
@@ -1090,6 +1272,13 @@
       "opcodes": ["cmp", "jge", "jl", "mov", "or", "ret", "test"]
     },
     {
+      "name": "allocateMilesProviderNameTable",
+      "entry": "0x0055E8D0",
+      "end": "0x0055E8FD",
+      "sha256": "7292c14011d330722a7a0dff23f75668d66a3a4c06c5ecd0a579a58ed123f84f",
+      "opcodes": ["add", "call", "cmp", "je", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test"]
+    },
+    {
       "name": "applySceneTransitionMix",
       "entry": "0x0055FA10",
       "end": "0x0055FA36",
@@ -1197,6 +1386,21 @@
       "end": "0x00565CC8",
       "sha256": "6fde290dbe16c1e35679297f17502081fe4eaea9606b9d0ada20c3cb17276ac9",
       "opcodes": ["add", "and", "call", "cmp", "inc", "je", "jge", "jl", "jmp", "jne", "mov", "or", "pop", "push", "ret", "sar", "test", "xor"]
+    },
+    {
+      "name": "findAnsiSubstring",
+      "entry": "0x00565D50",
+      "end": "0x00565DD0",
+      "sha256": "c58361ab864397bb919f57e2ed513b99fe047ff195280325fdd6195f08d9ffd5",
+      "opcodes": ["add", "cmp", "inc", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "findAnsiCharacterPreservingAl",
+      "entry": "0x005662A6",
+      "codeStart": "0x00566290",
+      "end": "0x0056635C",
+      "sha256": "a4d43aa01f5b3db8839024433e2579f873e3cd2a234dbd89ac151292935a770c",
+      "opcodes": ["add", "and", "cmp", "inc", "je", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "shl", "shr", "test", "xor"]
     },
     {
       "name": "openNamedStdioStream",
@@ -1839,6 +2043,13 @@
       "opcodes": ["jmp"]
     },
     {
+      "name": "copyDwordRange",
+      "entry": "0x0061CF80",
+      "end": "0x0061CFAA",
+      "sha256": "1a249926a8ebdba899d5575f6a34eb9043c25bbfadfb4c7ce88b7e3bf7f29185",
+      "opcodes": ["add", "cmp", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
       "name": "compareArchiveNamesIgnoringCase",
       "entry": "0x0061D870",
       "end": "0x0061D8FC",
@@ -2225,6 +2436,36 @@
       "address": "0x00664860",
       "size": 9,
       "sha256": "6830392466353ca1147387f9208629bcce483f8e730d2c411925bd2af72da6c8"
+    },
+    {
+      "name": "ordinaryMilesFast2DChildVtables",
+      "address": "0x00625EBC",
+      "size": 68,
+      "sha256": "035bfe40afe2b516e71318540ee27ec9c67b599b82d48ccf638f735a1d664ba1"
+    },
+    {
+      "name": "appOriginalTitle",
+      "address": "0x0064B3AC",
+      "size": 11,
+      "sha256": "7ddbb881703203597c1b3c69bd25a2f32c9f93577058cb55c0241abd2dcf873e"
+    },
+    {
+      "name": "ordinaryCapacityClamp",
+      "address": "0x00653E24",
+      "size": 2,
+      "sha256": "ca2fd00fa001190744c15c317643ab092e7048ce086a243e2be9437c898de1bb"
+    },
+    {
+      "name": "graphicsUnknownName",
+      "address": "0x006544E0",
+      "size": 8,
+      "sha256": "3fe48b830328325da01e153032aa0605f953467e84a90f0a03bf598c717e7bdd"
+    },
+    {
+      "name": "ordinaryMilesFast2DNameAndVoicePreference",
+      "address": "0x00657D3C",
+      "size": 42,
+      "sha256": "6a16f288bd692b1f7425dd779bcfd03b6dea7c9251dfd88d726e1f093033b37b"
     }
   ]
 }

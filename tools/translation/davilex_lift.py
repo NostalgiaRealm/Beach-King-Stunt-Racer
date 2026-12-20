@@ -46,18 +46,23 @@ class CodeRange:
     yields: tuple[HostYield, ...] = ()
     switches: tuple[SwitchTable, ...] = ()
     fallthrough: HostYield | None = None
+    code_start: int | None = None
+
+    @property
+    def start(self):
+        return self.entry if self.code_start is None else self.code_start
 
 
 def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=(), *, nonreturn=()):
     x87_entries = x87_entries or {}
     contents = {}
     previous_end = 0
-    for scope in sorted(scopes, key=lambda scope: scope.entry):
-        require(previous_end <= scope.entry and
-                any(low <= scope.entry < scope.end <= high for low, high in image.text_ranges),
+    for scope in sorted(scopes, key=lambda scope: scope.start):
+        require(previous_end <= scope.start and any(
+                low <= scope.start <= scope.entry < scope.end <= high for low, high in image.text_ranges),
                 f"Invalid original code range at {scope.entry:#x}")
         previous_end = scope.end
-        original = bytes(image.mem[scope.entry - image.base:scope.end - image.base])
+        original = bytes(image.mem[scope.start - image.base:scope.end - image.base])
         require(sha256(original) == scope.digest, f"Original function bytes changed at {scope.entry:#x}")
         contents[scope.entry] = original
 
@@ -76,7 +81,7 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
             if scope.fallthrough is not None and address == scope.end:
                 # This marker terminates the translated fragment without decoding its native continuation.
                 return registers.Insn(next(self.md.disasm(b"\xc3", address)))
-            require(scope.entry <= address < scope.end, f"Decoder left the verified function at {address:#x}")
+            require(scope.start <= address < scope.end, f"Decoder left the verified function at {address:#x}")
             instruction = super().decode(address)
             require(instruction.next <= scope.end and instruction.mn in scope.opcodes,
                     f"Unreviewed instruction at {address:#x}: {instruction.text}")
@@ -89,7 +94,7 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
                     continue
                 first = base + table.first_index * 4
                 targets = [self.img.u32(first + index * 4) for index in range(table.count)]
-                require(all(self.scope.entry <= target < self.scope.end for target in targets),
+                require(all(self.scope.start <= target < self.scope.end for target in targets),
                         f"Original switch at {instruction.addr:#x} leaves its verified code range")
                 return targets
             return super().jump_table(instruction, entry)

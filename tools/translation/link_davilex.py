@@ -19,27 +19,29 @@ def load_scopes(specification):
     scopes = {}
     for row in specification["procedures"]:
         entry = int(row["entry"], 16)
+        start = int(row.get("codeStart", row["entry"]), 16)
         end = int(row["end"], 16)
         require(entry not in scopes and row["name"].isidentifier(), "Duplicate entry or invalid procedure name")
         yields = tuple(HostYield(int(edge["site"], 16), int(edge["continuation"], 16), edge["unwind"])
                        for edge in row.get("hostYields", ()))
         require(len({edge.site for edge in yields}) == len(yields) and all(
-            entry <= edge.site < end and edge.continuation != entry and 0 <= edge.unwind <= 0xFFFF and edge.unwind % 4 == 0
+            start <= edge.site < end and edge.continuation != entry and 0 <= edge.unwind <= 0xFFFF and edge.unwind % 4 == 0
             for edge in yields), f"Invalid host-yield sites at {entry:#x}")
         switches = tuple(SwitchTable(int(table["operandBase"], 16), table["firstIndex"], table["count"])
                          for table in row.get("switchTables", ()))
         require(len({table.operand_base for table in switches}) == len(switches) and all(
             -4096 <= table.first_index <= 4096 and 0 < table.count <= 4096 and
-            entry <= table.operand_base + 4 * table.first_index and
+            start <= table.operand_base + 4 * table.first_index and
             table.operand_base + 4 * (table.first_index + table.count) <= end for table in switches),
             f"Invalid original jump table at {entry:#x}")
         fallthrough = None
         if "hostFallthrough" in row:
             edge = row["hostFallthrough"]
             fallthrough = HostYield(int(edge["site"], 16), end, edge["unwind"])
-            require(entry <= fallthrough.site < end and 0 <= fallthrough.unwind <= 0xFFFF and
+            require(start <= fallthrough.site < end and 0 <= fallthrough.unwind <= 0xFFFF and
                     fallthrough.unwind % 4 == 0, f"Invalid host fallthrough at {entry:#x}")
-        scopes[entry] = CodeRange(entry, end, row["sha256"], frozenset(row["opcodes"]), yields, switches, fallthrough)
+        scopes[entry] = CodeRange(entry, end, row["sha256"], frozenset(row["opcodes"]), yields, switches,
+                                  fallthrough, code_start=start)
     require(len({row["name"] for row in specification["procedures"]}) == len(scopes), "Procedure names must be unique")
     return scopes
 
