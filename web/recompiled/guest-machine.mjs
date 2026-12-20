@@ -30,14 +30,18 @@ export class GuestMachine {
         this.#esp = this.layout.STACK_TOP;
     }
 
-    async instantiate(module) {
+    async instantiate(module, { trace } = {}) {
         if (this.#exports) throw new Error('Guest machine already instantiated');
         const resolved = await WebAssembly.instantiate(module, { env: {
             ...MATH,
+            ...(trace && { trace: (target, esp, eax, ecx, edx) => trace({
+                target: target >>> 0, esp: esp >>> 0, eax: eax >>> 0, ecx: ecx >>> 0, edx: edx >>> 0,
+            }) }),
             hostCall: (slot, esp, eax, ecx, edx) => this.#dispatch(slot, esp, eax, ecx, edx),
             unknownTarget: (target, esp) => {
                 const caller = this.#word(esp >>> 0);
-                throw new Error(`Unlinked original call ${this.#hex(target)} from ${this.#hex(caller)}`);
+                throw Object.assign(new Error(`Unlinked original call ${this.#hex(target)} from ${this.#hex(caller)}`),
+                    { target: target >>> 0, esp: esp >>> 0, returnVa: caller });
             },
         } });
         this.#exports = (resolved.instance ?? resolved).exports;

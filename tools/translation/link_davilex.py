@@ -182,7 +182,7 @@ def add_guest_entry(context, types, registers, resolve):
     return module.add_func(signature, [(len(saved), types.I32)], code.b, "call_guest")
 
 
-def link(reference, executable, specification):
+def link(reference, executable, specification, trace=()):
     tools = reference / "tools/recomp"
     sys.path.insert(0, str(tools))
     from build import MATH_IMPORTS, ModuleContext, build_runtime_helpers
@@ -227,6 +227,10 @@ def link(reference, executable, specification):
     module = context.mod
     dispatch = module.add_import("env", "hostCall", [types.I32] * 5, [types.I32])
     report = module.add_import("env", "unknownTarget", [types.I32] * 2, [])
+    if trace:
+        compiler.trace_set = set(trace)
+        require(compiler.trace_set <= compiler.funcs.keys(), "Trace requires linked original procedure entries")
+        context.trace_imp = module.add_import("env", "trace", [types.I32] * 5, [])
     for name, params, results in MATH_IMPORTS:
         context.rt[name] = module.add_import("env", name, params, results)
     add_guest_globals(module, registers, types)
@@ -335,6 +339,8 @@ def link(reference, executable, specification):
                 "layout": {name: getattr(registers, name) for name in layout_fields},
                 "procedures": names, "imports": iat, "initialData": ranges, "calls": edges,
                 "lifterFiles": tool_hashes(tools)}
+    if trace:
+        metadata["tracedEntries"] = sorted(compiler.trace_set)
     return wasm, metadata
 
 
@@ -343,6 +349,8 @@ def main():
     parser.add_argument("--reference", required=True, type=Path, help="Local RedCat SuperKarts Recomp checkout")
     parser.add_argument("--executable", required=True, type=Path, help="Verified original Davilex disc executable")
     parser.add_argument("--manifest", type=Path, default=HERE / "davilex-harbour-link.json")
+    parser.add_argument("--trace", type=lambda address: int(address, 0), action="append", default=[],
+                        help="Diagnostic build only. Observe a linked original entry (repeat for multiple addresses).")
     parser.add_argument("--output", required=True, type=Path, help="New directory for module and link report")
     args = parser.parse_args()
     sys.dont_write_bytecode = True
@@ -351,7 +359,7 @@ def main():
     manifest = args.manifest.read_bytes()
     specification = json.loads(manifest)
     require(specification["schema"] == 1, "Unsupported link specification version")
-    wasm, metadata = link(args.reference.resolve(strict=True), args.executable.resolve(strict=True), specification)
+    wasm, metadata = link(args.reference.resolve(strict=True), args.executable.resolve(strict=True), specification, args.trace)
     metadata["manifestSha256"] = sha256(manifest)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="davilex-link-", dir=destination.parent) as temp:
