@@ -38,6 +38,25 @@
         };
     }
 
+    function rotatedFlareQuad(points, vertices, stride) {
+        // The small flare sprites rotate in the original 4:3 coordinate space.
+        // Their texture uses the same one-texel inset on every observed rotation.
+        const low = 1 / 64, high = 63 / 64;
+        const inset = [[low, low], [low, high], [high, high], [low, low], [high, high], [high, low]];
+        if (!inset.every(([u, v], i) => vertices.getFloat32(i * stride + 24, true) === u &&
+            vertices.getFloat32(i * stride + 28, true) === v)) return false;
+        const [a, b, c, , , d] = points;
+        const aspect = logicalHeight / logicalWidth;
+        const ux = (b[0] - a[0]) * aspect, uy = b[1] - a[1];
+        const vx = (d[0] - a[0]) * aspect, vy = d[1] - a[1];
+        const first = Math.hypot(ux, uy), second = Math.hypot(vx, vy);
+        const tolerance = Math.max(0.001, first * 0.0001);
+        return ux * vy - uy * vx < 0 && Math.abs(first - second) <= tolerance &&
+            Math.abs(ux * vx + uy * vy) <= first * second * 0.001 &&
+            Math.abs((b[0] + d[0] - a[0] - c[0]) * aspect) <= tolerance &&
+            Math.abs(b[1] + d[1] - a[1] - c[1]) <= tolerance;
+    }
+
     function sceneFlare(ex, record, gs) {
         const f = record.fields, r = ex.raster;
         if (record.name !== 'DRAW_UP' || f.prim !== gs.CONST.PRIM_TRIANGLELIST ||
@@ -74,9 +93,15 @@
         if (visible && xs.size === 1 && ys.size === 1) return { type: 'visible' };
         const corners = new Set(points.map(point => point.join(',')));
         const same = (a, b) => a[0] === b[0] && a[1] === b[1];
-        if (xs.size !== 2 || ys.size !== 2 || corners.size !== 4 || !same(points[0], points[3]) ||
-            !same(points[2], points[4]) || points[0][0] === points[2][0] || points[0][1] === points[2][1]) return null;
-        if (visible) return { type: 'visible' };
+        if (corners.size !== 4 || !same(points[0], points[3]) || !same(points[2], points[4])) return null;
+        const axisAligned = xs.size === 2 && ys.size === 2 && points[0][0] !== points[2][0] && points[0][1] !== points[2][1];
+        if (visible) {
+            if (axisAligned) return { type: 'visible' };
+            const uv = layout.attrs.find(attribute => attribute.name === 'gps_t0');
+            if (uv?.offset === 24 && uv.size === 2 && rotatedFlareQuad(points, input, f.stride)) return { type: 'visible' };
+            return null;
+        }
+        if (!axisAligned) return null;
         const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
         if (Math.abs(right - left - 10) > 0.01 || Math.abs(bottom - top - 7.5) > 0.01) return null;
         return { type: 'probe', shader, raster: JSON.stringify(r), bytes,
