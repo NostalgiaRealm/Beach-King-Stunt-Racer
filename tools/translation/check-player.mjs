@@ -16,14 +16,14 @@ address.searchParams.set('diagnostics', '1');
 await mkdir(directory);
 const args = ['--use-angle=vulkan', '--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE', '--ignore-gpu-blocklist'];
 const browser = await playwright[engine].launch({ headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) });
-const evidence = { engine, version: browser.version(), route, console: [], errors: [], states: [] };
+const evidence = { engine, version: browser.version(), route, console: [], errors: [], states: [], requests: [] };
 let page;
 async function capture(name) {
     const state = await page.evaluate(() => {
         const { glError, audioPeak, heap, ...rest } = window.beachKingReport ?? {};
         return { ...rest, glError: glError?.(), audioPeak: audioPeak?.(), heap: heap?.() };
     });
-    const item = { name, ...state };
+    const item = { name, ...state, requestCount: evidence.requests.length };
     evidence.states.push(item);
     await page.screenshot({path:join(directory, name + '.png'),timeout:6000});
     console.log(name, state.phase, state.movie, state.graphics?.frames, state.graphics?.draws, state.audioPeak);
@@ -50,6 +50,11 @@ try {
         if (evidence.console.length < 50) evidence.console.push([message.type(), message.text().slice(0,600)]);
     });
     page.on('pageerror', error => evidence.errors.push(error.stack));
+    page.on('response', response => {
+        const path = new URL(response.url()).pathname;
+        const headers = response.headers();
+        if (path.startsWith('/')) evidence.requests.push([path, response.status(), headers['content-range'], +headers['content-length']]);
+    });
     page.on('requestfailed', request => {
         if (evidence.errors.length < 20) evidence.errors.push([request.url(), request.failure()?.errorText]);
     });

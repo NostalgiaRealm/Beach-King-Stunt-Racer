@@ -28,6 +28,7 @@ const GENERIC_WRITE = 0x40000000;
 const ABI = {
     CreateFileA: 7, ReadFile: 5, WriteFile: 5, CloseHandle: 1, FlushFileBuffers: 1,
     SetFilePointer: 4, SetEndOfFile: 1, DeleteFileA: 1, GetLastError: 0,
+    SetFileAttributesA: 2, GetFileAttributesA: 1,
 };
 const KERNEL = 'KERNEL32.DLL!';
 const imports = Object.keys(ABI).map(api => ({ name: KERNEL + api }));
@@ -78,6 +79,8 @@ function fixture(vfs, profile) {
         open: (path, access, share, disposition) =>
             call('CreateFileA', pathPointer(path), access, share, 0, disposition, 0x80, 0),
         delete: path => call('DeleteFileA', pathPointer(path)),
+        attributes: (path, attrs) => attrs == null ? call('GetFileAttributesA', pathPointer(path))
+            : call('SetFileAttributesA', pathPointer(path), attrs),
     };
 }
 
@@ -100,7 +103,7 @@ const store = {
 const options = { installPath: INSTALL, language: 'en', store, onError: error => reports.push(error.message) };
 
 const readOnly = fixture(freshVfs());
-for (const name of ['WriteFile', 'SetEndOfFile', 'FlushFileBuffers', 'DeleteFileA']) {
+for (const name of ['WriteFile', 'SetEndOfFile', 'FlushFileBuffers', 'DeleteFileA', 'SetFileAttributesA']) {
     assert.equal(readOnly.implements(name), false);
 }
 assert.equal(readOnly.open(SAVE, GENERIC_WRITE, 0, 2), INVALID);
@@ -111,12 +114,16 @@ const vfs = freshVfs();
 const profile = await openDavilexProfile(vfs, options);
 assert.equal(profile.restored, false);
 const win = fixture(vfs, profile);
+assert.equal(win.attributes(SAVE, 0x80), 0);
+assert.equal(win.lastError(), 2);
 assert.equal(win.open(SAVE, GENERIC_READ, 1, 3), INVALID);
 assert.equal(win.lastError(), 2);
 for (const path of ['BK_PC.IMG', 'Data\\Common\\Language.ini', 'D:\\' + SAVE]) {
     assert.equal(win.open(path, GENERIC_WRITE, 0, 2), INVALID);
     assert.equal(win.lastError(), 5);
     assert.equal(win.delete(path), 0);
+    assert.equal(win.lastError(), 5);
+    assert.equal(win.attributes(path, 0x80), 0);
     assert.equal(win.lastError(), 5);
 }
 const writer = win.open('DATA/common/./SAVEGAME.USR', GENERIC_WRITE, 0, 2);
@@ -143,6 +150,10 @@ assert.equal(win.lastError(), 32);
 await profile.flush();
 assert.equal(recorded.has('davilex-en'), false, 'a merely opened or partly written file is not committed');
 assert.equal(win.call('CloseHandle', writer), 1);
+assert.equal(win.attributes(SAVE, 0x20), 1);
+assert.equal(win.attributes(SAVE), 0x20);
+assert.equal(win.attributes(SAVE, 0x80), 1);
+assert.equal(win.attributes(SAVE), 0x80);
 await profile.flush();
 assert.equal(writes, 1);
 assert.deepEqual(recorded.get('davilex-en'), reference);

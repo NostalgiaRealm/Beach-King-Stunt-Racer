@@ -164,7 +164,7 @@ function startSource(stream, frame) {
  * The mounted VFS must have the selected file resident before a synchronous
  * AIL_open_stream. AudioContext ownership and gesture resume stay with the host.
  */
-export function bindMilesStreams(machine, imports, vfs, { audioContext, destination, findWindow } = {}) {
+export function bindMilesStreams(machine, imports, vfs, { audioContext, destination, findWindow, onSoundRead } = {}) {
     const drivers = new Map();
     const driverWindows = new Map();
     const streams = new Map();
@@ -210,6 +210,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         return withSoundFile(vfs, path, 0, (handle, size) => {
             if (size > view.byteLength - destination) return 0;
             const result = vfs.readFile(handle, new Uint8Array(view.buffer, destination, size), size);
+            onSoundRead?.(path, result.ok && result.bytesRead === size, false);
             return result.ok && result.bytesRead === size ? destination : 0;
         });
     }
@@ -469,6 +470,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         try {
             const bytes = readResidentFile(vfs, path);
             wave = bytes && pcm16(bytes);
+            onSoundRead?.(path, Boolean(wave), true);
             if (!wave) return 0;
             buffer = copyPcm(context, wave);
             gain = context.createGain();

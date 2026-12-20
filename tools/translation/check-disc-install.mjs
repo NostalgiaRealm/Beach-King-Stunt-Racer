@@ -9,8 +9,8 @@ import { openNodeDiscMovie } from './node-disc-movie.mjs';
 
 const [stage, ...options] = process.argv.slice(2);
 assert(stage && options.length === new Set(options).size
-    && options.every(option => ['--cosmi', '--harbour-audio', '--decode-intro'].includes(option)),
-    'Usage: node tools/translation/check-disc-install.mjs ORIGINAL_ISO_STAGE [--cosmi] [--harbour-audio] [--decode-intro]');
+    && options.every(option => ['--cosmi', '--harbour-audio', '--decode-intro', '--warm-reopen'].includes(option)),
+    'Usage: node tools/translation/check-disc-install.mjs ORIGINAL_ISO_STAGE [--cosmi] [--harbour-audio] [--decode-intro] [--warm-reopen]');
 const edition = options.includes('--cosmi') ? 'cosmi' : 'davilex';
 const catalog = JSON.parse(await readFile(join(stage, 'media/catalog.json'), 'utf8'));
 const media = edition === 'cosmi' ? catalog.cosmi : catalog;
@@ -32,7 +32,8 @@ const HARBOUR_MUSIC = {
 const baseURL = new URL('http://127.0.0.1:8082/media/');
 const requests = [];
 const handles = new Map();
-const previous = { fetch: globalThis.fetch, window: globalThis.window };
+const previous = { fetch: globalThis.fetch, window: globalThis.window, caches: globalThis.caches, location: globalThis.location };
+const simulatedCache = new Map();
 
 function readResident(vfs, path, count) {
     const { handle } = vfs.createFileResult(path, 0x80000000, 3);
@@ -48,18 +49,23 @@ function readResident(vfs, path, count) {
     }
 }
 
-function moviePackRanges(movie) {
+function packRanges(file) {
     const segments = edition === 'cosmi' ? media.disc.segments : [['disc', 0, media.disc.bytes]];
     let cursor = 0;
     const ranges = [];
     for (const [source, start, length] of segments) {
-        const from = Math.max(cursor, movie.offset);
-        const to = Math.min(cursor + length, movie.offset + movie.length);
+        const from = Math.max(cursor, file.offset);
+        const to = Math.min(cursor + length, file.offset + file.length);
         if (to > from) ranges.push({ pack: catalog[source].file, start: start + from - cursor, length: to - from });
         cursor += length;
     }
-    assert.equal(ranges.reduce((size, range) => size + range.length, 0), movie.length);
+    assert.equal(ranges.reduce((size, range) => size + range.length, 0), file.length);
     return ranges;
+}
+
+function transferred(file, ranges) {
+    return packRanges(file).some(extent => ranges.some(({ pack, start, length }) => pack === extent.pack
+        && start < extent.start + extent.length && start + length > extent.start));
 }
 
 async function movieHeader(discProvider, movie, bytes, expectedDigest, expectedAudio) {
@@ -104,7 +110,11 @@ let mounted;
 try {
     for (const pack of [catalog.disc, catalog.extras]) {
         assert.equal(pack.file, basename(pack.file));
-        handles.set(new URL(pack.file, baseURL).href, { file: await open(join(stage, 'media', pack.file)), size: pack.bytes });
+        const etag = /-([0-9a-f]{64})\.(?:iso|game)$/.exec(pack.file)?.[1];
+        assert(etag, 'Original staged packs are content-addressed');
+        handles.set(new URL(pack.file, baseURL).href, {
+            file: await open(join(stage, 'media', pack.file)), size: pack.bytes, etag: `"${etag}"`,
+        });
     }
     // Load the four real standalone UMD scripts with their browser globals.
     // Network responses are backed directly by local staged disc extents.
@@ -115,6 +125,20 @@ try {
         runInContext(await readFile(join(stage, 'runtime/lib', script), 'utf8'), context, { filename: script });
     }
     globalThis.window = context;
+    if (options.includes('--warm-reopen')) {
+        globalThis.location = { origin: baseURL.origin };
+        globalThis.caches = { async open() { return {
+            async match(key) {
+                const entry = simulatedCache.get(String(key));
+                if (entry) return new Response(entry.bytes, { headers: entry.headers });
+            },
+            async keys() { return [...simulatedCache.keys()].map(url => ({ url })); },
+            async delete(key) { return simulatedCache.delete(String(key)); },
+            async put(key, response) {
+                simulatedCache.set(String(key), { headers: response.headers, bytes: await response.arrayBuffer() });
+            },
+        }; } };
+    }
     globalThis.fetch = async (url, options) => {
         assert.equal(options.cache, 'no-store');
         const match = /^bytes=(\d+)-(\d+)$/.exec(options.headers.Range);
@@ -128,7 +152,8 @@ try {
         assert.equal(bytesRead, length);
         requests.push({ pack: basename(new URL(url).pathname), start, length });
         return new Response(body, {
-            status: 206, headers: { 'Content-Range': `bytes ${start}-${start + length - 1}/${medium.size}` },
+            status: 206, headers: { 'Content-Range': `bytes ${start}-${start + length - 1}/${medium.size}`,
+                'Content-Length': String(length), ETag: medium.etag },
         });
     };
     const progress = new Map();
@@ -170,14 +195,21 @@ try {
     for (const movie of [logo, intro]) {
         assert.equal(vfs.getFileAttributesEx('D:\\' + movie.path).size, movie.length);
         assert(vfs.getFileAttributesEx(installPath + movie.path).error);
-        for (const extent of moviePackRanges(movie)) {
-            assert(!requests.some(({ pack, start, length }) => pack === extent.pack
-                && start < extent.start + extent.length && start + length > extent.start), 'Startup file preloading leaves original AVIs on disc');
-        }
+        assert(!transferred(movie, requests), 'Startup file preloading leaves original AVIs on disc');
     }
 
     let arenaRequests;
     if (options.includes('--harbour-audio')) {
+        await mounted.prepareArenaEffects();
+        const effectRequests = requests.length;
+        assert(effectRequests > bootRequests);
+        assert.equal(new TextDecoder().decode(readResident(vfs, 'Data\\Sound\\M01_084.wav', 4)), 'RIFF');
+        for (const name of Object.keys(HARBOUR_MUSIC)) {
+            assert(!transferred(entries.get(`data\\music\\${name.toLowerCase()}`), requests.slice(bootRequests)),
+                'Preparing shared effects leaves the selected arena music lazy');
+        }
+        await mounted.prepareArenaEffects();
+        assert.equal(requests.length, effectRequests, 'Prepared effects stay resident');
         await mounted.prepareArenaAudio('harbour');
         const count = requests.length;
         arenaRequests = count - bootRequests;
@@ -198,6 +230,22 @@ try {
     if (options.includes('--decode-intro')) movies.intro.decoded = await decodeIntro(discProvider, intro);
     mounted.provider.close();
     await assert.rejects(discProvider.readRange(intro.offset, 4), /closed/i);
+    let warmReopen;
+    if (options.includes('--warm-reopen')) {
+        const cold = requests.length;
+        const reopened = await mount({ baseURL, catalog, ...selection, language: 'en' });
+        try {
+            if (options.includes('--harbour-audio')) await reopened.prepareArenaAudio('harbour');
+            const warmHeader = await movieHeader(reopened.discProvider, reopened.entries.get('data\\video\\intro.avi'),
+                expected.introBytes, expected.introHeader, expected.introAudio);
+            assert.equal(warmHeader.headerSha256, movies.intro.headerSha256);
+            assert.equal(requests.length, cold, 'Exact same pack requests reopen from storage without a transfer');
+            warmReopen = { requests: requests.length - cold, entries: simulatedCache.size,
+                bytes: [...simulatedCache.values()].reduce((sum, range) => sum + range.bytes.byteLength, 0) };
+        } finally {
+            reopened.provider.close();
+        }
+    }
     if (edition === 'cosmi') {
         const invalid = { ...catalog, cosmi: { ...media, disc: { ...media.disc, segments: [['disc', 0, catalog.disc.bytes + 1]] } } };
         await assert.rejects(mountBeachKingDisc({ baseURL, catalog: invalid, edition, language: 'en' }), /Invalid original Cosmi disc segment/);
@@ -206,16 +254,19 @@ try {
     }
 
     let cancelled = false;
+    simulatedCache.clear();
     globalThis.fetch = async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 200 });
     await assert.rejects(mount({ baseURL, catalog, ...selection, language: 'en' }), /range request returned HTTP 200/);
     assert(cancelled, 'A refused range must retire the whole-body response');
     console.log(JSON.stringify({ edition, installPath, discIdentity: { label: expected.label, serial: expected.serial },
-        bootRequests, bootBytes, arenaRequests, requests: requests.length,
+        bootRequests, bootBytes, arenaRequests, requests: requests.length, warmReopen,
         bytes: requests.reduce((sum, item) => sum + item.length, 0),
         logo: movies.logo, intro: movies.intro, progress: Object.fromEntries(progress) }, null, 2));
 } finally {
     mounted?.provider.close();
     globalThis.fetch = previous.fetch;
     globalThis.window = previous.window;
+    globalThis.caches = previous.caches;
+    globalThis.location = previous.location;
     for (const medium of handles.values()) await medium.file.close();
 }

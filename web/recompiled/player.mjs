@@ -10,13 +10,24 @@ const canvas = document.querySelector('canvas');
 const overlay = document.querySelector('main');
 const form = document.querySelector('form');
 const status = document.querySelector('output');
+const arenaProgress = document.querySelector('#arena-progress');
+const loading = { en:'Loading', de:'Laden', fr:'Chargement', nl:'Laden' };
+const venues = [null, 'harbour', 'bali', 'rio', 'daytona'];
 const diagnostics = new URLSearchParams(location.search).has('diagnostics');
 const report = { phase: 'choice', movie: null, turns: 0 };
-if (diagnostics) window.beachKingReport = report;
+if (diagnostics) {
+    report.saveIO = [];
+    report.files = [];
+    report.media = {};
+    report.audioReads = { samples: 0, music: [], failed: [] };
+    window.beachKingReport = report;
+}
 let audioContext, install, game, renderer, disposeInput, profile, settings;
 let animation, active = false;
+let effects, track, waiting, progressText;
 function shutdown() {
     active = false;
+    arenaProgress.hidden = true;
     cancelAnimationFrame(animation);
     disposeInput?.();
     settings?.dispose();
@@ -46,7 +57,25 @@ function advance() {
             profile.flush().then(() => location.reload(), fail);
             return;
         }
-        animation = requestAnimationFrame(advance);
+        // The game's file service and Miles imports are synchronous. Between
+        // original loading frames, wait for the data needed by the next turn.
+        if (track || (effects && renderer.stats.loading)) {
+            const pending = track ?? effects.then(ready => ready || install.prepareArenaEffects());
+            track = effects = null;
+            waiting = true;
+            const timer = setTimeout(() => {
+                if (!active) return;
+                arenaProgress.textContent = progressText;
+                arenaProgress.hidden = false;
+            }, 200);
+            pending.then(() => {
+                if (active) animation = requestAnimationFrame(advance);
+            }).catch(fail).finally(() => {
+                clearTimeout(timer);
+                waiting = false;
+                arenaProgress.hidden = true;
+            });
+        } else animation = requestAnimationFrame(advance);
     } catch (error) {
         fail(error);
     }
@@ -88,7 +117,16 @@ async function play(choice) {
     if (link.edition !== edition) throw new Error('Wrong program for selected edition');
     report.wasm = link.wasmSha256;
     report.phase = 'disc';
-    install = await mountBeachKingDisc({ baseURL: new URL('media/', document.baseURI).href, catalog, edition, language });
+    install = await mountBeachKingDisc({
+        baseURL: new URL('media/', document.baseURI).href, catalog, edition, language,
+        onProgress({phase, loaded, total}) {
+            if (diagnostics) report.media[phase] = { loaded, total, at: performance.now(), turn: report.turns };
+            const percent = total ? Math.floor(100 * loaded / total) : 0;
+            progressText = loading[language] + '… ' + percent + '%';
+            if (waiting) arenaProgress.textContent = progressText;
+            if (!active) status.textContent = progressText;
+        },
+    });
     const { discProvider, entries, vfs } = install;
     profile = await openDavilexProfile(vfs, { installPath: install.installPath, edition, language, onError: fail });
     report.saveRestored = profile.restored;
@@ -107,6 +145,28 @@ async function play(choice) {
     }
     game = await createDavilexApplication(link, program, vfs, {
         ...renderer, audioContext, destination, profile,
+        onFileOpen(path) {
+            const match = /\\data\\sound\\soundtrack0([1-4])\.ini$/i.exec(path);
+            if (match) {
+                report.venue = venues[match[1]];
+                track = install.prepareArenaAudio(report.venue);
+            }
+            if (diagnostics && report.files.length < 200 && (/track|arena|location|savegame/i.test(path))) {
+                report.files.push([report.turns, path, report.graphics.loading]);
+            }
+        },
+        onSoundRead: diagnostics ? (path, success, stream) => {
+            if (!success) report.audioReads.failed.push([report.turns, path]);
+            else if (stream) report.audioReads.music.push([report.turns, path]);
+            else report.audioReads.samples++;
+        } : undefined,
+        onProfileIO: diagnostics ? (operation, bytes) => {
+            const event = { operation, bytes: bytes.length, turn: report.turns };
+            report.saveIO.push(event);
+            if (crypto.subtle) crypto.subtle.digest('SHA-256', Uint8Array.from(bytes)).then(hash => {
+                event.sha256 = Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, '0')).join('');
+            });
+        } : undefined,
         openMovie(path, signal) {
             const entry = entries.get(path.slice(path.lastIndexOf('data\\video\\')));
             if (!entry || entry.isDirectory) throw new Error('Missing original movie ' + path);
@@ -132,7 +192,9 @@ async function play(choice) {
     report.phase = 'running';
     active = true;
     advance();
-    install.prepareArenaAudio?.('harbour').catch(fail);
+    // Keep menus and movies responsive if a background read fails. Reissue
+    // only missing effects once the player actually enters an arena.
+    effects = install.prepareArenaEffects().then(() => true, () => false);
 }
 
 form.addEventListener('submit', event => {

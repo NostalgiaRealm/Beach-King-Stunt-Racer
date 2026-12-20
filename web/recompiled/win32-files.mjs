@@ -44,7 +44,7 @@ const ansiBytes = new Map(Array.from({ length: 256 }, (_, byte) => [ansi.decode(
 export function bindWin32Files(machine, imports, vfs, {
     decodePath = bytes => ansi.decode(bytes),
     lastError = { value: 0 },
-    profile,
+    profile, onProfileIO, onFileOpen,
 } = {}) {
     const handles = new Map();
     const searches = new Set();
@@ -110,6 +110,7 @@ export function bindWin32Files(machine, imports, vfs, {
         const handle = result.handle >>> 0;
         const entry = vfs.fileEntry(vfs.getOpenFile(handle));
         handles.set(handle, { path: resolvedPath, reads, writes, dataWrite, access, share, entry });
+        onFileOpen?.(resolvedPath);
         if (changesFile && (disposition !== OPEN_ALWAYS || result.error !== ERROR_ALREADY_EXISTS)) dirty.add(entry);
         lastError.value = result.error;
         return handle;
@@ -134,6 +135,9 @@ export function bindWin32Files(machine, imports, vfs, {
         if (result.pending) return failure(ERROR_READ_FAULT);
         if (!result.ok) return failure(result.error || ERROR_READ_FAULT);
         if (transferred) view.setUint32(transferred, result.bytesRead, true);
+        if (onProfileIO && handles.get(handle).path === profile?.path && result.bytesRead) {
+            onProfileIO('read', output.subarray(0, result.bytesRead));
+        }
         return 1;
     }
 
@@ -158,6 +162,7 @@ export function bindWin32Files(machine, imports, vfs, {
         if (!result.ok) return failure(result.error || ERROR_WRITE_FAULT);
         view.setUint32(transferred, result.bytesWritten, true);
         if (result.bytesWritten) dirty.add(opened.entry);
+        if (result.bytesWritten) onProfileIO?.('write', input.subarray(0, result.bytesWritten));
         return 1;
     }
 
@@ -267,6 +272,19 @@ export function bindWin32Files(machine, imports, vfs, {
         return resultError ? failure(resultError, INVALID_FILE_ATTRIBUTES) : attrs >>> 0;
     }
 
+    function setFileAttributes(esp) {
+        if (disposed) return failure(ERROR_INVALID_HANDLE);
+        const view = machine.view;
+        const { path, error } = readPath(view.getUint32(esp + 4, true));
+        if (error) return failure(error);
+        if (vfs._resolvePath(path) !== profile.path) return failure(ERROR_ACCESS_DENIED);
+        const file = vfs.getFileAttributesEx(path);
+        if (file.error) return failure(file.error);
+        if (vfs.files.get(profile.path) === deletePending) return failure(ERROR_ACCESS_DENIED);
+        const attrs = view.getUint32(esp + 8, true);
+        return vfs.setFileAttributes(profile.path, attrs) ? 1 : failure(ERROR_ACCESS_DENIED);
+    }
+
     function findFirstFile(esp) {
         if (disposed) return failure(ERROR_INVALID_HANDLE, INVALID_HANDLE);
         const view = machine.view;
@@ -331,6 +349,7 @@ export function bindWin32Files(machine, imports, vfs, {
         bindings.set(prefix + 'SetEndOfFile', [1, setEndOfFile]);
         bindings.set(prefix + 'FlushFileBuffers', [1, flushFileBuffers]);
         bindings.set(prefix + 'DeleteFileA', [1, deleteFile]);
+        bindings.set(prefix + 'SetFileAttributesA', [2, setFileAttributes]);
     }
     for (const { name } of imports) {
         const separator = name.indexOf('!');

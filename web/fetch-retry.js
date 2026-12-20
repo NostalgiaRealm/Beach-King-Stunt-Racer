@@ -22,7 +22,7 @@
     function delayFor(response, attempt) {
         const value = response.headers.get('Retry-After')?.trim();
         const serverDelay = /^\d+$/.test(value || '') ? Number(value) * 1000 : Date.parse(value) - Date.now();
-        return Math.max(backoff[Math.min(attempt, backoff.length - 1)], serverDelay || 0);
+        return Math.max(backoff[Math.min(attempt, backoff.length - 1)], Number.isFinite(serverDelay) ? serverDelay : 0);
     }
 
     function gate(fetchResponse) {
@@ -37,7 +37,12 @@
                 let waiting = false;
                 let failed = false;
                 try {
-                    if (exhausted && holdUntil > Date.now()) return new Response(null, { status: lastRefusal });
+                    signal?.throwIfAborted();
+                    if (exhausted && holdUntil > Date.now()) {
+                        failed = true;
+                        return new Response(null, { status: lastRefusal });
+                    }
+                    waiting = exhausted;
                     exhausted = false;
                     for (let attempt = 0; ; attempt++) {
                         const wait = holdUntil - Date.now();
@@ -57,7 +62,8 @@
                         holdUntil = Date.now() + delayFor(response, attempt);
                         if (attempt === backoff.length) {
                             failed = exhausted = true;
-                            return response;
+                            void response.body?.cancel().catch(() => {});
+                            return new Response(null, { status: lastRefusal });
                         }
                         void response.body?.cancel().catch(() => {});
                     }
@@ -92,7 +98,6 @@
         fr: ['En attente du serveur de jeu…', 'Le serveur a refusé un fichier du jeu.', 'Réessayer'],
         de: ['Warten auf den Spielserver…', 'Der Server hat eine Spieldatei abgelehnt.', 'Erneut versuchen'],
     };
-    const [waitingText, refusedText, retryText] = messages[app.split('-').at(-1)] || messages.en;
     const currentGame = location.href;
     const notice = document.createElement('div');
     notice.id = 'beach-server-wait';
@@ -100,10 +105,12 @@
     notice.style.cssText = 'position:fixed;z-index:2147483646;inset:auto 0 0;padding:8px 12px;' +
         'background:#172335;color:white;text-align:center;font:14px system-ui;';
     function report(status, state, file, retryAt) {
-        if (state === 'finished' || (state === 'failed' && window.wineShell?.runningApps.length)) {
+        if (state === 'finished' || (state === 'failed' && window.wineShell?.runningApps?.length)) {
             notice.remove();
             return;
         }
+        const language = app ? app.split('-').at(-1) : document.documentElement.lang.toLowerCase().split('-')[0];
+        const [waitingText, refusedText, retryText] = messages[language] || messages.en;
         notice.replaceChildren(state === 'failed' ? `${refusedText} ${file} (HTTP ${status}) ` : waitingText);
         if (state === 'failed') {
             const retry = document.createElement('button');

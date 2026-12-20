@@ -18,6 +18,8 @@ main button, main select { font:inherit; max-width:100%; font-weight:700; paddin
   background:#fff; color:#072d43; border-radius:.4rem }
 main button { background:#ffdb58 }
 main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem }
+#arena-progress { position:fixed; inset:auto auto max(10px,env(safe-area-inset-bottom)) 10px;
+  padding:6px 12px; border-radius:6px; background:#072d43ed; color:white; font-size:14px; z-index:4 }
 </style>
 </head>
 <body>
@@ -34,6 +36,7 @@ main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem
 </form>
 <output aria-live="polite"></output>
 </main>
+<output id="arena-progress" hidden></output>
 <script src="fetch-retry.js"></script>
 <script src="runtime/lib/byte-provider.js"></script>
 <script src="runtime/lib/zip-mount.js"></script>

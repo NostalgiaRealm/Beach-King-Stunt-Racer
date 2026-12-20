@@ -1,3 +1,5 @@
+import { createPackRangeFetch } from './pack-range-cache.mjs';
+
 const RANGE_BYTES = 4 * 1024 * 1024;
 const MERGE_GAP = 32 * 1024;
 const EDITIONS = {
@@ -26,18 +28,6 @@ function mediaFile(base, file) {
         throw new Error('Invalid original media pack name');
     }
     return new URL(file, base).href;
-}
-
-async function fetchRange(url, options) {
-    const response = await fetch(url, { ...options, cache: 'no-store', redirect: 'error' });
-    if (response.status !== 206) {
-        // The staging byte provider otherwise permits a whole-file fallback.
-        // Keep the original ISO bounded even on a misconfigured range server.
-        const retirement = response.body?.cancel();
-        retirement?.catch(() => {});
-        throw new Error(`Game media range request returned HTTP ${response.status}`);
-    }
-    return response;
 }
 
 function residentProvider(BytesProvider, data, name) {
@@ -115,7 +105,8 @@ export async function mountBeachKingDisc({ baseURL, catalog, edition = 'davilex'
     const { BytesProvider, HttpByteRangeProvider, cached } = byteProvider;
     function openPack(pack) {
         if (!Number.isSafeInteger(pack.bytes) || pack.bytes <= 0) throw new Error('Invalid original media pack size');
-        return new HttpByteRangeProvider(mediaFile(base, pack.file), pack.bytes, { name: pack.file, fetch: fetchRange });
+        const url = mediaFile(base, pack.file);
+        return new HttpByteRangeProvider(url, pack.bytes, { name: pack.file, fetch: createPackRangeFetch(url, pack.bytes) });
     }
     const cacheOptions = { readAhead: 0, prefetch: 0 };
     let disc, extras, extraCache, image, cache;
@@ -256,18 +247,21 @@ export async function mountBeachKingDisc({ baseURL, catalog, edition = 'davilex'
         await preload([...sounds], 'startup-audio');
 
         let queue = Promise.resolve();
-        function prepareArenaAudio(arena) {
-            if (!Object.hasOwn(ARENA_TRACKS, arena)) return Promise.reject(new Error(`Unknown ${editionName} arena: ${arena}`));
-            const track = ARENA_TRACKS[arena];
-            // Every arena can select different drivers, crowd reactions and
-            // stunt callouts. Keep the shared effects once requested.
-            const effects = [...files.keys()].filter(name => /^data\\sound\\.+\.wav$/i.test(name));
-            const music = ['01', '02'].map(number => `Data\\Music\\Music_${track}_${number}.wav`);
-            const operation = queue.then(() => preload([...effects, ...music], 'arena-audio'));
+        // The original arenas share these effects and choose their own music.
+        const effects = [...files.keys()].filter(name => /^data\\sound\\.+\.wav$/i.test(name));
+        function prepareAudio(paths, phase) {
+            const operation = queue.then(() => preload(paths, phase));
             queue = operation.catch(() => {});
             return operation;
         }
-        return { vfs, provider, entries, discProvider, edition, installPath, moviePaths, prepareArenaAudio };
+        function prepareArenaEffects() { return prepareAudio(effects, 'arena-effects'); }
+        function prepareArenaAudio(arena) {
+            if (!Object.hasOwn(ARENA_TRACKS, arena)) return Promise.reject(new Error(`Unknown ${editionName} arena: ${arena}`));
+            const track = ARENA_TRACKS[arena];
+            const music = ['01', '02'].map(number => `Data\\Music\\Music_${track}_${number}.wav`);
+            return prepareAudio([...effects, ...music], 'arena-audio');
+        }
+        return { vfs, provider, entries, discProvider, edition, installPath, moviePaths, prepareArenaEffects, prepareArenaAudio };
     } catch (error) {
         provider.close();
         throw error;
