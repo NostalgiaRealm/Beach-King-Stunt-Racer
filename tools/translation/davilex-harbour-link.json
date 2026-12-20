@@ -395,6 +395,18 @@
       "sha256": "d93508903633b2786b01a420c8ab817d090d38dbf08812d5a3444f3b30656bc4"
     },
     {
+      "name": "publishClockInitialSamplePending",
+      "address": "0x006644D2",
+      "size": 1,
+      "sha256": "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
+    },
+    {
+      "name": "publishFrameLimit",
+      "address": "0x006644D4",
+      "size": 4,
+      "sha256": "7b5162138ba6d8ae67efbf14d2266a9b11a531bf8e8b090e4bb2586f8f87a52e"
+    },
+    {
       "name": "performanceCounterNeedsOrigin",
       "address": "0x006626C8",
       "size": 1,
