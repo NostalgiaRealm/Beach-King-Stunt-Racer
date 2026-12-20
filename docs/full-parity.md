@@ -1,0 +1,52 @@
+# Full parity testing
+
+The local matrix covers the two verified PC releases. Davilex has English, Dutch, French and German options. Cosmi's Bikini Beach release has English. Each regional case names the original disc, projected media, game executable and installed language. The separate loose Dutch executable and the Russian retail lead sit outside the current chooser. [PC play checklist](pc-play-checklist.md) · [Arena objectives](arena-objectives.md) · [Release media](release-media.md) · [Cosmi reference](bikini-beach-reference.md)
+
+The current draft has **1,980 cases**. The original-to-port comparisons use the same release and language with Chromium as the representative port. Each shipping platform also has its own startup, gameplay, audio, exit and independent reopen cases for every offered option.
+
+| Phase | Cases | Scope |
+| --- | ---: | --- |
+| Original PC | 5 | Setup and fresh baseline for each regional option. |
+| Original compared with port | 1,700 | All 60 campaign arena clears, 1,635 authored detailed cases and five keyboard cases. Includes every authored diamond, bonus, stunt, reward movie and campaign outcome in the local reference inventory. |
+| Host | 268 | Chromium, Firefox, WebKit, physical and emulated Android Chrome, Linux x64, native Windows portable, Wine portable and both macOS architectures. |
+| Release and hosting | 7 | HTTP refusal recovery, HTTPS returning save and update, graphics options, peak heap and scheduled performance. |
+
+Twelve cases have executable witnesses. They cover Chromium Harbour in each offered option, Davilex English Firefox movies, Harbour and original Save followed by Load in a fresh browser process, Chromium movie/audio checks for both original executables, and two controlled HTTP refusal paths. A case passes only after an attempt runs against the pinned stage and writes fresh evidence for that case. The Firefox Save/Load witness covers the default campaign save. Earned campaign and unlock restoration has separate cases. [Gameplay evidence](functional-parity.md) · [Movie evidence](native-movie-abi.md)
+
+The other 1,968 rows produce a `developer` outcome naming the required observation. This includes unwired native, Android and WebKit gameplay, earned unlocks, the exhaustive original comparisons and the quiet benchmarks. A completed queue can therefore still have unresolved parity. A direct, verified behavior mismatch is a `fail`. Missing tooling, unprovisioned hardware, unreadable landmarks and inconclusive runs stay in `developer`. A diagnostic save can expose hidden content for investigation. Earned progression cases require a clean campaign and original inputs.
+
+## Assemble a local candidate
+
+Use the original authored inventory already prepared under `work/parity`. Its three inputs are `arena-reference.json`, `campaign-cases.draft.json` and `additional-cases.draft.json`. The local `collect-arena-reference.py` and `draft-additional-cases.py` read the verified media packs and extracted route data if these inputs need rebuilding. Keep the inputs, generated matrix, exact release configuration and runtime evidence under the ignored `work/` tree.
+
+Set `release_id` to the exact candidate identity and `stage_dir` to its built web directory. Supply the actual private HTTP(S) loopback origin, Node executable and Playwright module. Use a new candidate output directory for each review.
+
+```bash
+python3 tools/parity/pin_stage.py \
+  --release-id "$release_id" --stage "$stage_dir" --origin "$test_origin" \
+  --node "$node_executable" --playwright-module "$playwright_module" \
+  --output "work/parity/$release_id.inputs.json"
+
+python3 tools/parity/generate.py \
+  --release-id "$release_id" --inputs "work/parity/$release_id.inputs.json" \
+  --output-dir "work/parity/$release_id.candidate"
+```
+
+This writes `matrix.json` and `controller-candidate.json` and leaves the worker idle. Pins cover the launcher, media catalogue, runtime marker, both Wasm runtimes, independent movie decoder, request worker and main game scripts. Each browser attempt checks these before and after its run. A legacy script result must come from the current invocation. Firefox passes the new Save receipt to only the new Load process in the same attempt. An optional `--tls-ca` supplies the private CA to Python and Node. Browser tests against HTTPS also need that CA trusted by the local browser.
+
+The retained Firefox and movie witnesses use Playwright installed under the adjacent A2 Racer 4 checkout. The Firefox route also uses Tesseract for visible landmarks. These are local runner prerequisites. When shipping an additional Windows format, add one `--extra-host PLATFORM=LABEL` for native Windows and a distinct one for Wine. Each adds 25 cases. The present default matches the portable formats assembled by this project. [Desktop packages](desktop-preview.md)
+
+## Activate after release acceptance
+
+Once the port has met the release acceptance criteria, use the reviewed candidate matching the accepted web stage and desktop packages. Keep its private origin available, with unchanged bytes, while the job runs. The local controller was prepared separately in this checkout. Only at that milestone place the candidate controller JSON at the ignored live path, then check and start the service.
+
+```bash
+test ! -e work/parity/release.json &&
+  cp -- "work/parity/$release_id.candidate/controller-candidate.json" work/parity/release.json
+
+./parity-job check && ./parity-job resume
+```
+
+Use `./parity-job status` for fresh progress and `./parity-job pause` before an agreed quiet benchmark. Resume keeps completed per-case checkpoints and retries interrupted work from its beginning. Review results separately from `work/parity/PROGRESS.md` and the owned attempt logs. A future adapter can cover known developer cases in an independently reviewed matrix revision while preserving earlier evidence files.
+
+Run `python3 tools/parity/check_prep.py` for isolated contract checks. This checkout also supports `--local-controller --historical`, which validates the local worker contract and examines previously captured JSON shapes. These checks exercise the local controller contract in a synthetic attempt. Game parity uses separate live runs against the accepted build.

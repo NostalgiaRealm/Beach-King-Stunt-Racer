@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Check local parity wiring without starting a browser or the parity service."""
+
+import argparse
+from collections import Counter
+import copy
+import hashlib
+import json
+from pathlib import Path
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+from unittest.mock import patch
+
+import generate
+from generate import HERE, PARITY, PROJECT, REGIONS, make_plan, regional
+import run_case as adapter
+
+
+def get(path):
+    return json.loads((PROJECT / path).read_text(encoding="utf-8"))
+
+
+def dump(path, payload):
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+class ReadOnlyRelease:
+    origin = "http://127.0.0.1:31099"
+
+    def run(self, _script, _args, output, _tag):
+        return 0, output / "unread-placeholder.log", 0
+
+
+def synthetic_authored():
+    for region in REGIONS:
+        for arena in range(1, 13):
+            yield generate.case(f"synthetic-{region}-arena-{arena}", "Synthetic original arena",
+                                "campaign-clear", "original-to-port", "original-reference", "Synthetic only",
+                                region, reason="Synthetic developer receipt fixture")
+
+
+def check_controller(root, local_controller):
+    matrix_path = root / "matrix.json"
+    config_path = root / "unused-inputs.json"
+    dump(config_path, {"synthetic": True})
+    with patch.object(generate, "authored_cases", synthetic_authored):
+        plan = make_plan("prep-contract-self-test", config_path, matrix_path)
+        staged = make_plan("extra-format-test", config_path, matrix_path,
+                           [("windows-x64-install-fixture", "Synthetic native installer"),
+                            ("wine-x64-install-fixture", "Synthetic Wine installer")])
+    rows = plan.pop("cases")
+    dump(matrix_path, rows)
+    # This file exists only in the temporary fixture directory.
+    dump(root / "release.json", plan)
+    assert {row["scenario"] for row in rows if "scenario" in row} == set(adapter.SCENARIOS)
+    assert sum("scenario" in row for row in rows) == 12
+    assert all(row["developer_reason"] for row in rows if "scenario" not in row)
+    assert all(row["release_id"] == plan["release_id"] for row in rows)
+    assert all(row["identity"] == regional(f'{row["edition"]}-{row["locale"]}') for row in rows)
+    assert len(staged["cases"]) == len(rows) + 50
+    manual = next(row for row in rows if row["group"] == "campaign-clear")
+    attempt = root / (manual["id"] + "--synthetic")
+    attempt.mkdir()
+    dump(attempt / "case.json", manual)
+    subprocess.run([sys.executable, HERE / "run_case.py", "--inputs", config_path, attempt / "case.json"],
+                   env={**os.environ, "BEACH_PARITY_OUTPUT": str(attempt)}, check=True)
+    receipt = adapter.read_object(attempt / "outcome.json")
+    assert receipt == {"status": "developer", "summary": manual["developer_reason"]}
+    if local_controller:
+        check_local_controller(root, manual)
+    return rows
+
+
+def check_local_controller(root, manual):
+    controller = runpy.run_path(str(PROJECT / "parity-job"))
+    job = controller["Job"](False)
+    job.local = root
+    parsed = job.configuration()
+    attempt = root / (manual["id"] + "--worker-synthetic")
+    attempt.mkdir()
+    dump(attempt / "case.json", manual)
+    result = controller["run_case"](attempt, manual, parsed)
+    assert result["status"] == "developer" and result["summary"] == manual["developer_reason"]
+
+
+def check_authored_inventory(root):
+    matrix_path = root / "authored-matrix.json"
+    plan = make_plan("authored-plan-self-test", root / "unused-inputs.json", matrix_path)
+    rows = plan["cases"]
+    assert len(rows) == 1980
+    assert Counter(row["phase"] for row in rows) == {
+        "original-pc": 5, "original-to-port": 1700, "host": 268, "release-gate": 7,
+    }
+    assert Counter((row["edition"], row["locale"]) for row in rows if row["group"] == "diamond") == {
+        tuple(key.split("-")): 84 for key in REGIONS
+    }
+    return rows
+
+
+def check_receipt_freshness(root):
+    retained = root / "older-result.json"
+    dump(retained, {"synthetic": "older run"})
+    old = time.time() - 600
+    os.utime(retained, (old, old))
+    try:
+        adapter.fresh_receipt(retained, time.time_ns())
+    except adapter.Developer:
+        pass
+    else:
+        raise AssertionError("A retained receipt from before this invocation must stay unverified")
+    assert adapter.fresh_receipt(retained, 0) == {"synthetic": "older run"}
+
+
+def check_pins(root, case):
+    build = "e" * 64
+    marker = f'window.WINE_BUILD = "{build}";'.encode()
+    paths = (*adapter.PINNED_ARTIFACTS, "runtime/movie-codec/synthetic.wasm")
+    assets = dict.fromkeys(paths, b"synthetic release pin")
+    assets["runtime/build-info.js"] = marker
+    inputs = root / "fixture-inputs.json"
+    node = root / "fixture-node"
+    node.touch(mode=0o755)
+    dump(root / "package.json", {"synthetic": True})
+    dump(inputs, {"release_id": case["release_id"], "origin": ReadOnlyRelease.origin,
+                  "node": str(node), "playwright_module": str(root), "runtime_build": build,
+                  "artifact_sha256": {name: hashlib.sha256(assets[name]).hexdigest()
+                                      for name in paths}})
+    release = adapter.Release(inputs, case)
+    with patch.object(release, "bytes", side_effect=lambda name: assets[name]):
+        release.confirm(root, "fixture")
+        assets["runtime/controls.js"] = b"changed synthetic bytes"
+        try:
+            release.confirm(root, "fixture-drift")
+        except adapter.Developer:
+            pass
+        else:
+            raise AssertionError("Mismatched staging must block a passing receipt")
+    for remote in ("https://example.com:6045/", "http://127.0.0.1", "http://127.0.0.1:6045/staging/"):
+        try:
+            adapter.origin_check(remote)
+        except adapter.Developer:
+            pass
+        else:
+            raise AssertionError(f"Unexpected origin accepted: {remote}")
+
+
+def check_known_receipt_shapes(root):
+    for locale, path in (("nl", "PZzTx5"), ("fr", "FTLSqU"), ("de", "35Fszo")):
+        receipt = get(f"work/evidence/browser-{locale}-chromium-{path}/result.json")
+        identity = regional(f"davilex-{locale}")
+        assert "Harbour" in adapter.chrome_receipt(receipt, identity, 0, root / "fixture.log")
+        changed = copy.deepcopy(receipt)
+        changed["executable"]["sha256"] = "0" * 64
+        try:
+            adapter.chrome_receipt(changed, identity, 0, root / "fixture.log")
+        except adapter.Regression:
+            pass
+        else:
+            raise AssertionError("An exact executable mismatch must fail")
+        changed = copy.deepcopy(receipt)
+        changed["drive"]["start"]["seconds"] = 0
+        try:
+            adapter.chrome_receipt(changed, identity, 0, root / "fixture.log")
+        except adapter.Developer:
+            pass
+        else:
+            raise AssertionError("An unreadable clock still needs developer review")
+
+    prefix = "work/reference/firefox-combined"
+    movement = get(f"{prefix}/firefox-independent-r2-harbour-retimed/result.json")
+    with patch.object(adapter, "firefox_route", return_value=movement):
+        assert "479 to 478" in adapter.firefox_harbour({}, ReadOnlyRelease(), root)
+    media = get(f"{prefix}/firefox-independent-r2/result.json")
+    with patch.object(adapter, "firefox_route", return_value=media):
+        assert "advanced naturally" in adapter.firefox_movies({}, ReadOnlyRelease(), root)
+    save_attempt = root / "synthetic-restore"
+    save_attempt.mkdir()
+    save_load = [get(f"{prefix}/firefox-r6-save-load.bF5T8F/{action}/result.json") for action in ("save", "load")]
+    for item in save_load:
+        item["profile"] = str(save_attempt / "browser-profile")
+    with patch.object(adapter, "firefox_route", side_effect=save_load) as route:
+        done = adapter.firefox_save_load({}, ReadOnlyRelease(), save_attempt)
+        assert "2,428 bytes" in done and route.call_count == 2
+
+    for terminal, source in ((True, "cM3VjC"), (False, "jTrvrC")):
+        receipt = get(f"work/evidence/web-request-limit-{source}/result.json")
+        with patch.object(adapter, "import_evidence", return_value=receipt):
+            assert adapter.http_case({}, ReadOnlyRelease(), root, terminal)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--local-controller", action="store_true", help="Use the local ignored controller in an isolated fixture")
+    parser.add_argument("--historical", action="store_true", help="Review the retained authored inventory and prior evidence shapes")
+    args = parser.parse_args()
+    PARITY.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="prep-self-test-", dir=PARITY) as path:
+        root = Path(path)
+        rows = check_controller(root, args.local_controller)
+        check_pins(root, next(row for row in rows if row.get("scenario")))
+        check_receipt_freshness(root)
+        if args.historical:
+            check_authored_inventory(root)
+            check_known_receipt_shapes(root)
+    print("Prep validation passed. No browser, game, release service or live configuration was used.")
+
+
+if __name__ == "__main__":
+    main()
