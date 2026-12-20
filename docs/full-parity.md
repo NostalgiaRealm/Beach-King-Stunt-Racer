@@ -66,6 +66,8 @@ At 14:50 CET the private HTTPS open-tab update brought the count to **29 of 1,92
 
 At 15:23 CET the matched Market pickup and scored abandon comparison brought the count to **31 of 1,928 (1.61%)**. The original English PC game and Chromium r10 collected Market Diamond 02 by the tower and palm. Both awarded **1,000 points and 1 of 7 diamonds** and removed the gem from the Market map. Original Quit Arena and Yes returned both to the mode menu. Reopening Harbour returned both to the Start grid with a fresh clock, zero score and 0 of 7 diamonds, and restored the gem in its original place. [Formal pickup and abandon cases](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-market-diamond-and-abandon.json)
 
+At 15:38 CET the render-scale and MSAA case recorded the first confirmed r10 failure. A standard simulated loss of the active Harbour WebGL context stopped the original game and left no response to throttle. The independent scale, exact MSAA and unsupported-sample fallback checks later passed on the same r10 build. The device-loss result is tied to the exact r10 build, with a separate retest on the recovery candidate. [Reviewed r10 failure](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-graphics-context-loss.json) · [Graphics coverage](davilex-render-phases.md#exact-r10-graphics-options-and-device-loss)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
