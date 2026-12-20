@@ -1,0 +1,78 @@
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
+
+const root = resolve(process.argv[2] || 'work/web-preview');
+const port = Number(process.argv[3] || 8091);
+const types = {
+    '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
+    '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml',
+    '.webmanifest': 'application/manifest+json',
+};
+
+const server = createServer(async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+        return;
+    }
+    try {
+        const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+        let file = resolve(root, `.${path}`);
+        if (file !== root && !file.startsWith(`${root}${sep}`)) {
+            res.writeHead(404).end();
+            return;
+        }
+        if ((await stat(file)).isDirectory()) file = resolve(file, 'index.html');
+        const info = await stat(file);
+        if (!info.isFile()) {
+            res.writeHead(404).end();
+            return;
+        }
+        const digest = /-([0-9a-f]{64})\.[^/]+$/.exec(file)?.[1];
+        const headers = {
+            'Content-Type': types[extname(file)] || 'application/octet-stream',
+            'Content-Security-Policy': "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:",
+            'Cache-Control': digest ? 'public, max-age=31536000, immutable' : 'no-cache',
+            'Accept-Ranges': 'bytes',
+            ETag: `"${digest || `${info.size}-${info.mtimeMs}`}"`,
+        };
+        if (process.env.BEACH_PREVIEW_ISOLATE === '1') {
+            headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+            headers['Cross-Origin-Embedder-Policy'] = 'require-corp';
+        }
+        if (req.headers['if-none-match'] === headers.ETag) {
+            res.writeHead(304, headers).end();
+            return;
+        }
+        let start = 0;
+        let end = info.size - 1;
+        const range = req.headers.range;
+        if (range) {
+            const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+            if (!match || Number(match[1]) > Number(match[2]) || Number(match[2]) >= info.size) {
+                res.writeHead(416, { ...headers, 'Content-Range': `bytes */${info.size}` }).end();
+                return;
+            }
+            start = Number(match[1]);
+            end = Number(match[2]);
+            headers['Content-Range'] = `bytes ${start}-${end}/${info.size}`;
+        }
+        headers['Content-Length'] = end - start + 1;
+        res.writeHead(range ? 206 : 200, headers);
+        if (req.method === 'HEAD' || end < start) {
+            res.end();
+        } else {
+            const stream = createReadStream(file, { start, end });
+            stream.on('error', () => res.destroy());
+            res.on('close', () => stream.destroy());
+            stream.pipe(res);
+        }
+    } catch (error) {
+        if (res.headersSent) res.destroy();
+        else res.writeHead(error.code === 'ENOENT' ? 404 : 400).end();
+    }
+});
+
+server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/`));

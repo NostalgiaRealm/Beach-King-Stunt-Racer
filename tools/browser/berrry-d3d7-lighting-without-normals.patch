@@ -1,0 +1,70 @@
+--- a/src/09ab-handlers-d3dim-core.wat
++++ b/src/09ab-handlers-d3dim-core.wat
+@@ -4844,7 +4844,8 @@
+       (param $count i32) (param $vtxType i32) (result i32)
+     (local $state i32) (local $sw i32) (local $table i32) (local $tw i32) (local $mask i32)
+     (local $stride i32) (local $i i32) (local $v i32) (local $dst i32) (local $k i32) (local $lw i32)
+-    (local $has_diff i32) (local $has_spec i32) (local $vdiff i32) (local $vspec i32) (local $off i32)
++    (local $has_normal i32) (local $has_diff i32) (local $has_spec i32)
++    (local $vdiff i32) (local $vspec i32) (local $off i32)
+     (local $cd i32) (local $ca i32) (local $ce i32) (local $amb i32) (local $ltype i32)
+     (local $x f32) (local $y f32) (local $z f32) (local $nx f32) (local $ny f32) (local $nz f32)
+     (local $px f32) (local $py f32) (local $pz f32) (local $qx f32) (local $qy f32) (local $qz f32)
+@@ -4858,13 +4859,15 @@
+     (local $hx f32) (local $hy f32) (local $hz f32)
+     (if (i32.or (i32.eqz (local.get $packed_g)) (i32.eqz (local.get $count)))
+       (then (return (local.get $vtxType))))
+-    ;; Lit vertices need untransformed positions and a normal.
+-    (if (i32.ne (i32.and (local.get $fvf) (i32.const 0x0016)) (i32.const 0x0012))
++    ;; An XYZ vertex without a normal still uses material lighting. Its
++    ;; missing normal contributes a zero dot product to directional terms.
++    (if (i32.ne (i32.and (local.get $fvf) (i32.const 0x000e)) (i32.const 2))
+       (then (return (local.get $vtxType))))
++    (local.set $has_normal (i32.ne (i32.and (local.get $fvf) (i32.const 0x0010)) (i32.const 0)))
+     (local.set $state (call $d3ddev_state (local.get $this)))
+     (if (i32.eqz (local.get $state)) (then (return (local.get $vtxType))))
+     (local.set $sw (call $g2w (local.get $state)))
+-    (if (i32.eq (local.get $vtxType) (i32.const 2)) (then
++    (if (i32.and (local.get $has_normal) (i32.eq (local.get $vtxType) (i32.const 2))) (then
+       (call $d3dim_d7_normal_texcoords (local.get $state) (local.get $fvf)
+         (local.get $src_g) (local.get $packed_g) (local.get $count))))
+     (if (i32.ne (call $d3dim_d7_rs (local.get $sw) (i32.const 137)) (i32.const 1))  ;; LIGHTING
+@@ -4882,9 +4885,9 @@
+     (local.set $power (f32.load offset=64 (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_MAT))))
+     ;; D3DMATERIAL7::dvPower explicitly disables highlights at zero, rather
+     ;; than evaluating x^0. SPECULARENABLE independently gates the RGB sum.
+-    (local.set $spec_on (i32.and
+-      (i32.ne (call $d3dim_d7_rs (local.get $sw) (i32.const 29)) (i32.const 0))
+-      (f32.gt (local.get $power) (f32.const 0))))
++    (local.set $spec_on (i32.and (local.get $has_normal)
++      (i32.and (i32.ne (call $d3dim_d7_rs (local.get $sw) (i32.const 29)) (i32.const 0))
++        (f32.gt (local.get $power) (f32.const 0)))))
+     (local.set $stride (call $d3dim_fvf_stride (local.get $fvf)))
+     (local.set $has_diff (i32.ne (i32.and (local.get $fvf) (i32.const 0x40)) (i32.const 0)))
+     (local.set $has_spec (i32.ne (i32.and (local.get $fvf) (i32.const 0x80)) (i32.const 0)))
+@@ -4895,10 +4898,12 @@
+       (local.set $x (f32.reinterpret_i32 (call $gl32 (local.get $v))))
+       (local.set $y (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 4)))))
+       (local.set $z (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 8)))))
+-      (local.set $qx (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 12)))))
+-      (local.set $qy (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 16)))))
+-      (local.set $qz (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 20)))))
+-      (local.set $off (i32.const 24))
++      (local.set $off (i32.const 12))
++      (if (local.get $has_normal) (then
++        (local.set $qx (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 12)))))
++        (local.set $qy (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 16)))))
++        (local.set $qz (f32.reinterpret_i32 (call $gl32 (i32.add (local.get $v) (i32.const 20)))))
++        (local.set $off (i32.const 24))))
+       (if (i32.and (local.get $fvf) (i32.const 0x0020))
+         (then (local.set $off (i32.add (local.get $off) (i32.const 4)))))
+       (if (local.get $has_diff) (then
+@@ -5139,7 +5144,7 @@
+           (call $d3dim_d7_ch (local.get $cd) (i32.const 24))))
+       (local.set $i (i32.add (local.get $i) (i32.const 1)))
+       (br $lp)))
+-    (if (i32.eq (local.get $vtxType) (i32.const 1)) (then
++    (if (i32.and (local.get $has_normal) (i32.eq (local.get $vtxType) (i32.const 1))) (then
+       (call $d3dim_d7_normal_texcoords (local.get $state) (local.get $fvf)
+         (local.get $src_g) (local.get $packed_g) (local.get $count))))
+     (i32.const 2))

@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Play an installed Davilex disc edition using a separate local Wine profile.
+set -euo pipefail
+
+usage() {
+    printf 'Usage: %s [en|nl|fr|de]\n' "${0##*/}"
+    printf 'Choose English (default), Nederlands, Français or Deutsch. Uses the current local DISPLAY.\n'
+}
+
+if [[ $# -gt 1 ]]; then
+    usage >&2
+    exit 2
+fi
+language=${1:-en}
+case "$language" in
+    en) reference_name=disc; language_id=1 ;;
+    nl) reference_name=nl; language_id=0 ;;
+    fr) reference_name=fr; language_id=2 ;;
+    de) reference_name=de; language_id=3 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+if [[ ! ${DISPLAY:-} =~ ^(unix)?:[0-9]+(\.[0-9]+)?$ ]]; then
+    printf 'Set DISPLAY to a local X11 or Xwayland display to play.\n' >&2
+    exit 2
+fi
+for program in bwrap wine wineserver flock; do
+    command -v "$program" >/dev/null || { printf 'Missing required command: %s\n' "$program" >&2; exit 1; }
+done
+
+root=$(dirname -- "$(realpath -e -- "$0")")
+media="$root/work/media/disc"
+template="$root/work/reference/wine-$reference_name"
+state=$(realpath -m -- "${BEACH_KING_STATE_DIR:-$root/work/player}")
+player="$state/$language"
+install='home/prefix/drive_c/Program Files (x86)/Davilex/Beach King'
+executable_hash=734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573
+
+verify_executable() {
+    local file=$1 digest
+    if [[ -f $file ]]; then
+        read -r digest _ < <(sha256sum -- "$file")
+        [[ $digest == "$executable_hash" ]] && return 0
+    fi
+    printf 'Expected the original Davilex disc executable at %s\n' "$file" >&2
+    return 1
+}
+
+verify_profile() {
+    local folder=$1 installed_language
+    verify_executable "$folder/$install/Beach King.exe"
+    installed_language=$(awk -F= '/^Language=/ {sub(/\r$/, "", $2); print $2}' \
+        "$folder/$install/Data/Common/Language.ini")
+    if [[ $installed_language != "$language_id" ]]; then
+        printf 'The installed language in %s does not match %s\n' "$folder" "$language" >&2
+        return 1
+    fi
+}
+
+verify_executable "$media/Beach King.exe"
+if [[ ! -f $media/setup.exe ]]; then
+    printf 'Missing original setup.exe in %s\n' "$media" >&2
+    exit 1
+fi
+
+mkdir -p -- "$state"
+exec 8>"$state/$language.lock"
+flock -n 8 || { printf 'Beach King %s is already running.\n' "$language" >&2; exit 1; }
+if [[ ! -d $player/home/prefix ]]; then
+    if [[ ! -f $template/run.lock ]]; then
+        printf 'Install the %s reference profile first at %s.\n' "$language" "$template" >&2
+        exit 1
+    fi
+    exec 7<"$template/run.lock"
+    flock -sn 7 || { printf 'The %s reference profile is in use.\n' "$language" >&2; exit 1; }
+    verify_profile "$template"
+    printf 'Preparing the %s player profile in %s\n' "$language" "$player"
+    staging=$(mktemp -d -- "$state/.$language.XXXXXXXX")
+    trap 'rm -rf -- "$staging"' EXIT
+    cp -a --reflink=auto -- "$template/home" "$staging/home"
+    mv -T -- "$staging" "$player"
+    trap - EXIT
+    exec 7<&-
+fi
+verify_profile "$player"
+
+audio=0
+if [[ -n ${XDG_RUNTIME_DIR:-} && -S $XDG_RUNTIME_DIR/pulse/native ]]; then
+    audio=1
+fi
+printf 'Playing %s. Saves and settings are in %s\n' "$language" "$player/home/prefix"
+REFERENCE_DISPLAY=$DISPLAY REFERENCE_AUDIO=$audio WINE_DESKTOP=800x600 WINEDLLOVERRIDES= \
+    exec "$root/tools/wine-reference.sh" "$media" "$player" play

@@ -1,0 +1,51 @@
+# Win32 x86-to-WebAssembly feasibility
+
+## Result on 2026-12-20
+
+The RedCat SuperKarts loader, lifter, Wasm encoder and host dispatch run an independent 32-bit Windows test executable successfully. The A2 Racer 4 and RedCat SuperKarts game build drivers cannot build the supplied Beach King executables as configured. Both are coupled to their own inputs, entry points and host interfaces, and the renderer implements DirectX 5-era Direct3D interfaces. The Davilex disc executable contains Direct3D 7 interface IDs and requires Miles Sound System. No Beach King code has run in a translated Wasm module.
+
+The practical reference is the original installer and disc in a compatible Windows environment. A compatibility fallback needs to start the same installation through its supported launch path with the original media and assets. The loose variant remains an inventory item while its provenance and normal launch are unresolved.
+
+## Executable comparison
+
+Both inputs are PE32 i386 with preferred image base `0x00400000`.
+
+| Source | SHA-256 | Entry VA | Image end | Static imports |
+| --- | --- | --- | --- | --- |
+| Davilex disc | `734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573` | `0x005651eb` | `0x006910e8` | 161 |
+| Loose setup collection | `52209c049b906d2ea8ee7a70735f2ad11e26a7abca8a31912a2ae6703f6ead1f` | `0x0069505e` | `0x00699000` | 13 |
+
+Records come from the PE headers and import directories in `work/media/{disc,loose}/Beach King.exe`. The loose entry lands in a second added executable section beyond the shared `.text`, `.rdata`, and `.data` section layout. Treat the two files as separate inputs. The loose version's static import count cannot establish a smaller runtime surface.
+
+The disc game's `.rdata` contains the complete `IDirectDraw7`, `IDirect3D7`, `IDirect3DHALDevice`, `IDirect3DTnLHalDevice` and `IDirectInputDevice2A` IID byte sequences at `0x0062c408`, `0x0062c3e8`, `0x0062c3c8`, `0x0062c3b8` and `0x0062c3a8`, respectively. Compare the bytes with the MinGW-w64 `ddraw.h`, `d3d.h`, and `dinput.h` definitions. The same addresses in the loose version contain the same sequences. The disc image also contains the `DirectDrawCreateEx` symbol string and `NiDX7Renderer` RTTI alongside NetImmerse strings. This identifies a NetImmerse DirectX 7 rendering implementation in the executable. A reference trace is still needed to identify the device and method sequence actually used for the menus and arenas.
+
+The disc's static DLL imports include `DDRAW.DLL!DirectDrawEnumerateA`, `DINPUT.DLL!DirectInputCreateA` and 52 `MSS32.DLL` functions covering startup, sample and stream playback, 3D providers, and file callbacks. `DirectDrawCreateEx` is a string in the image and does not appear in the static import directory. A2 and RedCat SuperKarts have 83 and 87 of the disc's 161 names in their existing host API bindings, respectively, including 0 of the 52 Miles imports. The count matches literal binding names and constant DLL prefixes in `source/host/*.js`. Matching a name does not establish compatible behavior. RedCat SuperKarts returns zero from both `LoadLibraryA` and `GetProcAddress` and uses `IDirect3D2` and `IDirect3DDevice2`. Its DirectInput host implements the mouse path used by its own game. These are concrete startup, graphics, audio and input gaps for reusing the reference host directly.
+
+## Reusable translation components
+
+| Reference | Revision checked | Applicability |
+| --- | --- | --- |
+| [A2 Racer 4](https://github.com/NostalgiaRealm/A2-Racer-4) | `772ef675e05faea84dd3dabab652e9fb2caaf77b` | `tools/recomp/{recompile,lift,wasmgen}.py` defines the original approach. `build.py` calls title-specific replacements and byte patches. The fixed memory layout and single `.text` loader assume `spel.dat`. |
+| [RedCat SuperKarts Recomp](https://github.com/NostalgiaRealm/RedCat-SuperKarts) | `6113c8488bf916ad63e5f8be400e9c72d7dad492` | Expands the loader for multiple executable segments, ordinal imports, relocations and an exception runtime. `build.py` is tied to a specific `rcskspel.dat` hash and calls its own patches and hooks. The underlying loader and lifter operate independently. |
+
+The RedCat memory layout allows both preferred image extents individually. Its code map would end at `0x00f421d0` for the disc program and `0x00f52000` for the loose program, before the heap at `0x01800000`. Loaded DLLs and allocations need their own layout and lifecycle checks. An adapter would also need function roots and call targets validated against the original executable, supported Win32 process/window/exception semantics and the normal Direct3D 7 and Miles boundaries.
+
+## Reproduce the fixture
+
+Run from the Beach King project root. Requirements are Python 3 with Capstone, NASM, the GNU MinGW-w64 cross-binutils, Node.js, and the local RedCat reference checkout. The command builds and runs a temporary synthetic fixture. It reads no game executable, installs no runtime and leaves no generated binaries in either checkout.
+
+```bash
+~/.local/share/reverse-engineering/python-analysis/bin/python tools/translation/probe.py \
+  --reference '/home/rick/Documents/Rebuilds/RedCat Superkarts Recomp'
+```
+
+The fixture exercises the PE image loader, absolute references, an indirect stdcall import, a conditional branch, a direct x86 call and an integer result computed using x87 code. The Node runner uses the existing `Machine` host and checks the match between traced Win32 arguments, the translated result and the restored stack pointer.
+
+| Check | Result on this host |
+| --- | --- |
+| Fixture PE SHA-256 | `63f3e8047d5517c751bd6d24a76bcc90a7753f563cd7c70de3b210a827b258f1` |
+| Generated Wasm | 3,273 bytes, SHA-256 `e821ee9ded8f2cf29db6a9add0ffe5f0da44ab7c97e2ba1fada43a5df993c255`, validated in Node.js 24.13.1 |
+| Trace | x86 `0x00401000` → host `KERNEL32.DLL!MulDiv(6, 14, 2)` → x86 `0x0040101f` |
+| Return | EAX `44`, ESP restored, identical results on re-run |
+
+For Beach King, the first runtime milestone remains normal original launch, visible menus, and the first arena with graphics and sound. Feasibility for gameplay requires a real stunt that awards points and a save that survives an independent reopen. A working synthetic translation covers only the fixture's instruction and host-call paths.

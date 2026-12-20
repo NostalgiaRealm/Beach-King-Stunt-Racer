@@ -1,0 +1,8 @@
+{
+  "name": "beach-king-stunt-racer-preview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "productName": "Beach King Stunt Racer"
+}

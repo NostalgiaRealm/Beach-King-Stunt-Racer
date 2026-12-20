@@ -1,0 +1,17 @@
+diff --git a/host.js b/host.js
+--- a/host.js
++++ b/host.js
+@@ -2851,7 +2851,12 @@
+       // Preserve the show request through queueing. hidden suppresses launch
+       // progress UI; guest startup/window-state handling remains separate.
+       const startup = { ready: false, exited: false };
+-      const launchOpts = { hidden: nShow === 0, showCmd: nShow,
++      // ShellExecute accepts SW_SHOWDEFAULT, while a child STARTUPINFO
++      // requires a concrete show state or no explicit show request.
++      const SW_SHOWDEFAULT = 10;
++      const launchOpts = {
++        hidden: nShow === 0,
++        showCmd: nShow === SW_SHOWDEFAULT ? undefined : nShow,
+         ...(parsedCommand.isWinExec ? {
+           beforeRun: child => {
+             child._winexecStartup = startup;

@@ -1,0 +1,223 @@
+(() => {
+    'use strict';
+
+    const keys = {
+        escape: 0x1b, enter: 0x0d, up: 0x26, down: 0x28, left: 0x25, right: 0x27,
+        handbrake: 0x10, stunt: 0x11, jump: 0x20, map: 0x70, pipe: 0x24,
+        rollLeft: 0x41, rollRight: 0x44, flipForward: 0x57, flipBack: 0x53,
+    };
+    const keyInfo = {
+        [keys.handbrake]: { code: 'ShiftRight', location: 2, repeat: false },
+        [keys.stunt]: { code: 'ControlRight', location: 2, repeat: false },
+    };
+    const labels = {
+        en: ['Back', 'Map', 'Pipe', 'Select', 'Gas', 'Brake', 'Jump', 'Super'],
+        nl: ['Terug', 'Kaart', 'Ramp', 'Kies', 'Gas', 'Rem', 'Spring', 'Super'],
+        fr: ['Retour', 'Carte', 'Rampe', 'Choisir', 'Gaz', 'Frein', 'Saut', 'Super'],
+        de: ['Zurück', 'Karte', 'Rampe', 'Wählen', 'Gas', 'Bremse', 'Sprung', 'Super'],
+    };
+
+    function layout(language) {
+        const [back, map, pipe, select, gas, brake, jump, stunt] = labels[language] || labels.en;
+        return {
+            keyboard: false,
+            viewToggle: false,
+            screenAnchored: true,
+            keyInfo,
+            buttons: [
+                { label: back, vk: keys.escape, pos: 'tl', hold: false },
+                { label: map, vk: keys.map, pos: 'tl', hold: false },
+                { label: pipe, vk: keys.pipe, pos: 'tl' },
+                { label: select, vk: keys.enter, pos: 'tr', hold: false },
+                { label: gas, vk: keys.up, pos: 'br', row: 0 },
+                { label: brake, vk: keys.down, pos: 'br', row: 0 },
+                { label: jump, vk: keys.jump, pos: 'br', row: 1 },
+                { label: stunt, vk: keys.stunt, pos: 'br', row: 1 },
+            ],
+            dpads: [
+                { pos: 'bl', ways: 4 },
+                { pos: 'br', row: 2, ways: 4, vks: {
+                    left: keys.rollLeft, right: keys.rollRight, up: keys.flipForward, down: keys.flipBack,
+                } },
+            ],
+        };
+    }
+
+    const css = `
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-corner { gap: 7px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-row { gap: 7px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-btn {
+    box-sizing: border-box; min-width: 46px; min-height: 46px; padding: 0 7px;
+    color: #fff; background: rgba(15, 23, 35, .72); font-size: 13px;
+}
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-br .tc-btn { min-width: 62px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-cross { width: 132px; height: 132px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-cross .tc-arrow {
+    box-sizing: border-box; width: 44px; height: 44px;
+    color: #fff; background: rgba(15, 23, 35, .72);
+}
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-cross .tc-up { left: 44px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-cross .tc-left { top: 44px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-cross .tc-right { left: 88px; top: 44px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-cross .tc-down-btn { left: 44px; top: 88px; }
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-br .tc-cross::after {
+    content: 'Stunt'; position: absolute; inset: 44px; display: grid; place-items: center;
+    pointer-events: none; color: #fff; font: 600 11px/1 system-ui, sans-serif;
+    text-shadow: 0 1px 3px #000;
+}
+.beach-king-controls #touch-controls.tc-screen-anchored .tc-tr {
+    padding-right: calc(70px + env(safe-area-inset-right, 0px));
+}
+.beach-king-controls #touch-controls.tc-screen-anchored :is(.tc-btn, .tc-cross .tc-arrow).tc-down {
+    background: #e7f2ff; color: #0e223c;
+}
+.beach-king-controls body.exclusive-fullscreen:not(.page-fullscreen):not(:has(#screen-wrap:fullscreen)) {
+    --beach-fullscreen-bar: 34px;
+}
+.beach-king-controls #touch-controls.tc-screen-anchored :is(.tc-tl, .tc-tr) {
+    top: var(--beach-fullscreen-bar, 0px);
+}
+.beach-king-controls body.touch-screen-anchored #page-fullscreen-exit {
+    translate: 0 var(--beach-fullscreen-bar, 0px);
+}
+@media (orientation: landscape) {
+    .beach-king-controls #touch-controls.tc-screen-anchored .tc-tr { padding-right: 60px; }
+}
+@media (max-width: 359px) {
+    .beach-king-controls #touch-controls.tc-screen-anchored .tc-tl {
+        padding-left: calc(8px + env(safe-area-inset-left, 0px));
+    }
+    .beach-king-controls #touch-controls.tc-screen-anchored .tc-tl .tc-row { gap: 5px; }
+    .beach-king-controls #touch-controls.tc-screen-anchored :is(.tc-tl, .tc-tr) .tc-btn {
+        padding-inline: 5px; font-size: 12px;
+    }
+}
+`;
+
+    const buttons = new Map([
+        [0, keys.jump],       // Cross / A
+        [1, keys.enter],      // Circle / B
+        [2, keys.escape],     // Square / X. The original Escape also skips the intro.
+        [3, keys.map],        // Triangle / Y
+        [4, keys.handbrake], [5, keys.stunt],
+        [6, keys.down], [7, keys.up],
+        [9, keys.escape], [10, keys.pipe],
+        [12, keys.up], [13, keys.down], [14, keys.left], [15, keys.right],
+    ]);
+    const axes = [
+        [keys.left, keys.right], [keys.up, keys.down],
+        [keys.rollLeft, keys.rollRight], [keys.flipForward, keys.flipBack],
+    ];
+    const emptyKeyInfo = { code: '', location: 0, repeat: false };
+    let controllerCleanup;
+
+    function controllerKeys(pad, held) {
+        const next = new Set();
+        for (const [index, vk] of buttons) {
+            const button = pad.buttons[index];
+            if (button && (button.pressed || button.value >= 0.5)) next.add(vk);
+        }
+        for (let index = 0; index < axes.length; index++) {
+            const [negative, positive] = axes[index];
+            const value = pad.axes[index] || 0;
+            if (value <= -(held.has(negative) ? 0.35 : 0.5)) next.add(negative);
+            if (value >= (held.has(positive) ? 0.35 : 0.5)) next.add(positive);
+        }
+        return next;
+    }
+
+    function installController() {
+        if (controllerCleanup || !navigator.getGamepads) return controllerCleanup;
+        let frame = 0;
+        let renderer;
+        let overlay;
+        let run;
+        let padIndex;
+        let waitForNeutral = true;
+        let held = new Set();
+
+        function deliver(vk, down) {
+            if (overlay) {
+                if (overlay.layout !== run.touchControls) return;
+                // Use the same ownership counts as the fingers on the overlay.
+                if (down) overlay._press(vk);
+                else overlay._release(vk);
+            } else if (renderer) {
+                if (down) renderer.handleKeyDown(vk, keyInfo[vk] || emptyKeyInfo);
+                else renderer.handleKeyUp(vk, keyInfo[vk] || emptyKeyInfo);
+            }
+        }
+
+        function reset() {
+            for (const vk of held) deliver(vk, false);
+            held.clear();
+            waitForNeutral = true;
+        }
+
+        function schedule() {
+            if (!frame && !document.hidden) frame = requestAnimationFrame(poll);
+        }
+
+        function poll() {
+            frame = 0;
+            const pads = Array.from(navigator.getGamepads()).filter(pad => pad?.connected && pad.mapping === 'standard');
+            const pad = pads.find(pad => pad.index === padIndex) || pads[0];
+            const shell = window.wineShell;
+            const active = shell?.runningApps.at(-1);
+            const nextRun = active?.touchControls?.keyInfo === keyInfo && active.wine?.running !== false ? active : null;
+            const nextOverlay = window.TouchControls?.installed && window.TouchControls.layout === nextRun?.touchControls
+                ? window.TouchControls : null;
+            if (nextRun !== run || nextOverlay !== overlay || pad?.index !== padIndex) reset();
+            run = nextRun;
+            renderer = run && shell.renderer;
+            overlay = nextOverlay;
+            padIndex = pad?.index;
+
+            if (!pad || !renderer || !document.hasFocus()) reset();
+            else {
+                const next = controllerKeys(pad, held);
+                if (waitForNeutral) waitForNeutral = next.size > 0;
+                else {
+                    for (const vk of held) if (!next.has(vk)) deliver(vk, false);
+                    for (const vk of next) if (!held.has(vk)) deliver(vk, true);
+                    held = next;
+                }
+            }
+            if (pad) schedule();
+        }
+
+        function suspend() {
+            cancelAnimationFrame(frame);
+            frame = 0;
+            reset();
+        }
+
+        const listeners = new AbortController();
+        const options = { signal: listeners.signal };
+        window.addEventListener('gamepadconnected', schedule, options);
+        window.addEventListener('gamepaddisconnected', schedule, options);
+        window.addEventListener('focus', schedule, options);
+        window.addEventListener('blur', suspend, options);
+        window.addEventListener('pagehide', suspend, options);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) suspend();
+            else schedule();
+        }, options);
+        schedule();
+        controllerCleanup = () => {
+            listeners.abort();
+            suspend();
+            controllerCleanup = undefined;
+        };
+        return controllerCleanup;
+    }
+
+    if (/^beach-(en|nl|fr|de)$/.test(new URLSearchParams(location.search).get('app'))) {
+        document.documentElement.classList.add('beach-king-controls');
+        const style = document.createElement('style');
+        style.textContent = css;
+        document.head.append(style);
+    }
+
+    window.BeachKingControls = { layout, installController };
+})();

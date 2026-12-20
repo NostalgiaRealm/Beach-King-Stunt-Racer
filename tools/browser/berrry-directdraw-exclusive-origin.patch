@@ -1,0 +1,16 @@
+--- a/lib/renderer.js
++++ b/lib/renderer.js
+@@ -921,7 +921,12 @@
+     // grSstWinOpen has taken the display it covers the whole screen, caption
+     // and all. At the client origin it lost its bottom rows -- Unreal SE's
+     // GlideDrv HUD (health/ammo) under a "-window" frame of the same size.
+-    if (layer.api === 'glide' && this._dxExclusiveHwnd(win) === (win.hwnd >>> 0)) return { x: 0, y: 0 };
++    const exclusiveOwner = this._dxExclusiveHwnd(win) === (win.hwnd >>> 0);
++    // A DirectDraw flip chain that matches the exclusive display mode is
++    // also the display. Caption insets still apply to client-sized layers.
++    const exclusiveDirectDraw = layer.api === 'd3dim-gps' &&
++      layer.canvas?.width === this.canvas.width && layer.canvas.height === this.canvas.height;
++    if (exclusiveOwner && (layer.api === 'glide' || exclusiveDirectDraw)) return { x: 0, y: 0 };
+     if (!win.clientRect && typeof this._computeClientRect === 'function') {
+       try { this._computeClientRect(win); } catch (_) {}
+     }
