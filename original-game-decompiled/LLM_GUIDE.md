@@ -16,6 +16,19 @@ ghidra-headless "$scratch/project" BeachKingInventory \
 diff -ru original-game-decompiled/davilex "$scratch/export"
 ```
 
+## Cosmi compiler inventory
+
+[The Cosmi inventory](cosmi/functions.csv), [non-returning entries](cosmi/noreturn_functions.csv) and [input receipt](cosmi/inventory-identity.json) belong to the English US disc. Its original `Bikini Beach Stunt Racer.exe` has SHA-256 `a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f`. The loader checks both CSV hashes against that receipt. The two games share much of their executable layout, but require distinct menus, disc identities, sound and save paths.
+
+To repeat the export with Ghidra on a fresh directory, run the following from the project root.
+
+```bash
+python3 -B tools/translation/prepare-cosmi-inventory.py work/translation/cosmi-inventory-recheck
+diff -ru original-game-decompiled/cosmi work/translation/cosmi-inventory-recheck
+```
+
+See [the two-edition build](../docs/translation.md#cosmi-english-and-the-five-choice-player) for compilation and staging.
+
 ## Sources and installed identity
 
 The immutable input directory is `/mnt/Storage/Cloud/YouTube/Games/Beach King Stunt Racer (2003, PC)/`. The source collections are the `Separate Davilex CD image.7z` and `Dutch setup file collection.7z` archives with the game name prefixed. Extract them separately. The ISO and expanded collection are held locally under `work/media/iso/` and `work/media/loose/`. `work/media/disc/` is the expanded ISO. The sibling Source records archive attributes the upstream loose material to the Archive.org item `beach-king-stunt-racer.-7z`. It does not establish how the executable variant was produced.

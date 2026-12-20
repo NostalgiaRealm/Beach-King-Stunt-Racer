@@ -1,17 +1,35 @@
 """Beach King's adapter to A2 Racer 4's original whole-program compiler."""
 import csv
+import json
 from a2_continuations import admit_qhull
-from davilex_lift import PE_SHA256, require, sha256
+from davilex_lift import PE_EDITIONS, require, sha256
 
 
-def load_image(registers, executable, inventory):
-    require(sha256(executable.read_bytes()) == PE_SHA256, "Expected the original Davilex PC executable")
+def inventory_identity(inventory, edition, image_sha):
+    return {
+        "schema": 1,
+        "edition": edition,
+        "imageSha256": image_sha,
+        "inventorySha256": sha256((inventory / "functions.csv").read_bytes()),
+        "noReturnSha256": sha256((inventory / "noreturn_functions.csv").read_bytes()),
+    }
+
+
+def load_image(registers, executable, inventory, *, edition="davilex"):
+    expected = PE_EDITIONS.get(edition)
+    require(expected and sha256(executable.read_bytes()) == expected, f"Expected the original {edition} PC executable")
     image = registers.Image(executable)
+    require(image.sha256 == expected, "Original executable changed during loading")
     image.end = image.base + len(image.mem)
     image.text_ranges = [(image.text_lo, image.text_hi)]
     # Reserve room for this larger image's function map and the existing Win32 host scratch layout.
     registers.HEAP_BASE = 0x01800000
     image.inventory = inventory / 'functions.csv'
+    if edition == "cosmi":
+        receipt = inventory / "inventory-identity.json"
+        require(receipt.is_file(), "Cosmi requires an inventory exported from its own original PE")
+        require(json.loads(receipt.read_text()) == inventory_identity(inventory, edition, image.sha256),
+                "Cosmi inventory does not match its original PE and CSV receipt")
     with (inventory / 'noreturn_functions.csv').open() as source:
         image.terminal = {int(row['address'], 16) for row in csv.DictReader(source) if row['external'] == 'false'}
     return image

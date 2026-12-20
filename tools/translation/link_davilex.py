@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile Davilex with A2 Racer 4's bulk compiler, or link a bounded reference fixture."""
+"""Compile a verified PC edition with A2 Racer 4 or link a bounded Davilex reference fixture."""
 
 import argparse
 import json
@@ -206,8 +206,9 @@ def link(reference, executable, specification, trace=(), inventory=None):
     scopes = load_scopes(specification)
     if inventory:
         from a2_bulk import load_image, add_original_data
-        image = load_image(registers, executable, inventory)
+        image = load_image(registers, executable, inventory, edition=specification["edition"])
     else:
+        require(specification["edition"] == "davilex", "Bounded reference fixtures require the original Davilex edition")
         image = read_image(registers, executable, executable.read_bytes())
     require(image.sha256 == specification["imageSha256"] and image.base == int(specification["imageBase"], 16),
             "Link specification belongs to a different original image")
@@ -440,7 +441,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", required=True, type=Path,
                         help="A2 Racer 4 checkout with --inventory, RedCat checkout for bounded reference fixtures")
-    parser.add_argument("--executable", required=True, type=Path, help="Verified original Davilex disc executable")
+    parser.add_argument("--executable", required=True, type=Path, help="Verified original PC disc executable")
     parser.add_argument("--manifest", type=Path, default=HERE / "davilex-harbour-link.json")
     parser.add_argument("--inventory", type=Path, help="Use A2 Racer 4's compiler with this Ghidra export directory")
     parser.add_argument("--trace", type=lambda address: int(address, 0), action="append", default=[],

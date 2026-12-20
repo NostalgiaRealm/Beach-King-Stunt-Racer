@@ -5,6 +5,8 @@ from dataclasses import dataclass, replace
 
 
 PE_SHA256 = "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573"
+COSMI_PE_SHA256 = "a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f"
+PE_EDITIONS = {"davilex": PE_SHA256, "cosmi": COSMI_PE_SHA256}
 
 
 def sha256(data):
