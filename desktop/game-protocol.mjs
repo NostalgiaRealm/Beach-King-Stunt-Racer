@@ -4,6 +4,7 @@ import { extname, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 
 export const gameScheme = 'beachking';
+export const a2GameScheme = 'beachking-a2';
 export const launcherUrl = `${gameScheme}://game/`;
 
 const types = {
@@ -18,26 +19,27 @@ const securityHeaders = {
     'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
-export function isGameUrl(value) {
+export function isGameUrl(value, scheme = gameScheme) {
     try {
         const url = new URL(value);
-        return url.protocol === `${gameScheme}:` && url.host === 'game' && !url.username && !url.password;
+        return url.protocol === `${scheme}:` && url.host === 'game' && !url.username && !url.password;
     } catch {
         return false;
     }
 }
 
-export async function createGameHandler(root) {
+export async function createGameHandler(root, { scheme = gameScheme } = {}) {
+    if (![gameScheme, a2GameScheme].includes(scheme)) throw new Error('Unknown local game origin');
     const base = await realpath(root);
     const within = file => file.startsWith(`${base}${sep}`);
     return async request => {
-        if (!isGameUrl(request.url)) return new Response(null, { status: 403 });
+        if (!isGameUrl(request.url, scheme)) return new Response(null, { status: 403 });
         if (request.method !== 'GET' && request.method !== 'HEAD') {
             return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
         }
         try {
             const pathname = decodeURIComponent(new URL(request.url).pathname);
-            if (pathname.includes('\\') || pathname.includes('\0') || pathname.split('/').includes('..')) {
+            if (/[\\:\0]/.test(pathname) || pathname.split('/').includes('..')) {
                 return new Response(null, { status: 403 });
             }
             const relative = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
@@ -48,25 +50,28 @@ export async function createGameHandler(root) {
             const digest = /-([0-9a-f]{64})\.[^/]+$/.exec(file)?.[1];
             const headers = {
                 ...securityHeaders,
-                'Content-Type': types[extname(file)] || 'application/octet-stream',
+                'Content-Type': types[extname(file).toLowerCase()] || 'application/octet-stream',
                 'Accept-Ranges': 'bytes',
-                'Cache-Control': digest ? 'public, max-age=31536000, immutable' : 'no-cache',
-                ETag: `"${digest || `${info.size}-${info.mtimeMs}`}"`,
+                'Cache-Control': digest ? 'public, max-age=31536000, immutable' :
+                    scheme === a2GameScheme ? 'no-store' : 'no-cache',
             };
+            if (digest || scheme === gameScheme) headers.ETag = `"${digest || `${info.size}-${info.mtimeMs}`}"`;
             let start = 0;
             let end = info.size - 1;
             const range = request.headers.get('range');
             if (range) {
                 const match = /^bytes=(\d+)-(\d+)$/.exec(range);
-                if (!match || Number(match[1]) > Number(match[2]) || Number(match[2]) >= info.size) {
+                const first = Number(match?.[1]);
+                const last = Number(match?.[2]);
+                if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first > last || last >= info.size) {
                     return new Response(null, { status: 416, headers: {
                         ...headers, 'Content-Range': `bytes */${info.size}`,
                     } });
                 }
-                start = Number(match[1]);
-                end = Number(match[2]);
+                start = first;
+                end = last;
                 headers['Content-Range'] = `bytes ${start}-${end}/${info.size}`;
-            } else if (request.headers.get('if-none-match') === headers.ETag) {
+            } else if (headers.ETag && request.headers.get('if-none-match') === headers.ETag) {
                 return new Response(null, { status: 304, headers });
             }
             headers['Content-Length'] = String(end - start + 1);
