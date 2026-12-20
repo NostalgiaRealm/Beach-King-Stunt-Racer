@@ -48,6 +48,8 @@ To include the case, pass `--webkit-runtime "$webkit_runtime_json"` to `pin_stag
 
 Rick authorized starting on the current preview on December 20. The full r10 preview matrix started at **13:31 CET** with run ID `r10-local-qa` and the owned WebKit case enabled. Earned campaign completion and release acceptance remain open. Keep the pinned loopback preview unchanged while this run is active. The live configuration and its results stay under `work/parity`. [Progress](../work/parity/PROGRESS.md)
 
+At 13:44 CET all 13 runnable cases had passed on the pinned r10 preview, including the independent Firefox and owned WebKitGTK Save and Load pairs. The English Chromium movie case passed on an exact retry after the first attempt could not capture a screenshot. That first receipt and its logs were retained. The other 1,915 cases require manual or newly instrumented evidence. The 13 passes constitute 0.67% of the 1,928-case matrix. [Current results](../work/parity/runs/3addfa22a75cec07-r10-local-qa/results/) · [First movie attempt receipt](../work/parity/runs/3addfa22a75cec07-r10-local-qa/retry-history/media-chromium-davilex-en-logo-end-intro-e-initial.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
