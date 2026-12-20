@@ -7,6 +7,7 @@ const keyboardBytes = 256;
 const scanCodes = new Map([
     ['Escape', 0x01],
     ['KeyW', 0x11],
+    ['KeyE', 0x12],
     ['Enter', 0x1c],
     ['KeyA', 0x1e],
     ['KeyS', 0x1f],

@@ -32,12 +32,14 @@ function writeSurface(memory, frame, pointer, pitch, width, height, bits) {
 }
 
 export class MediaStreamHost {
-    constructor({ openMovie, audioContext, onActiveChange, onError, clock = () => performance.now() / 1000 }) {
+    constructor({ openMovie, audioContext, onActiveChange, onError, clock = () => performance.now() / 1000,
+        sampleCurrent = false }) {
         this.openMovie = openMovie;
         this.audioContext = audioContext;
         this.onActiveChange = onActiveChange;
         this.onError = onError;
         this.clock = clock;
+        this.sampleCurrent = sampleCurrent;
         this.streams = new Map();
     }
 
@@ -154,6 +156,7 @@ export class MediaStreamHost {
         stream.abort.abort();
         stream.decoder?.close();
         stream.video.length = 0;
+        stream.currentFrame = null;
         stream.audio.length = 0;
         this.streams.delete(stream.id);
         return S_OK;
@@ -172,6 +175,16 @@ export class MediaStreamHost {
 
         // Catch up to the media clock if the guest missed a presentation.
         while (stream.video.length > 1 && stream.video[1].at <= time) stream.video.shift();
+        if (this.sampleCurrent) {
+            // The compiled player samples twice in a single render turn. Keep the
+            // current decoded image until its successor is due on the media clock.
+            if (stream.video[0]?.at <= time || (!stream.currentFrame && stream.video.length)) {
+                stream.currentFrame = stream.video.shift();
+            }
+            if (stream.eof && !stream.video.length && time >= stream.end) return MS_S_ENDOFSTREAM;
+            if (!stream.currentFrame) return E_PENDING;
+            return writeSurface(memory, stream.currentFrame.pixels, pointer, pitch, width, height, bits);
+        }
         if (stream.video[0]?.at <= time) {
             const { pixels } = stream.video.shift();
             return writeSurface(memory, pixels, pointer, pitch, width, height, bits);

@@ -21,15 +21,29 @@ def discover(compiler, registers, reviewed):
     # Include every previously tested entry, including callbacks invoked by the host.
     compiler.scope = None
     compiler.extra_roots = sorted(reviewed)
-    # Same two MSVC x87 intrinsics as A2. The operands and return values both occupy ST(0).
-    from replacements import _unary_math
-    for address, name, digest in (
-        (0x565330, 'acos', '1ca0e0cb8b1996c95e80e73d2bf5c873071a0e8aa56b40b3f3b1381d7d866492'),
-        (0x565500, 'asin', '66f464971347ceb5f55936c0d2fa832376ed871a627a69b2fa20447f6ee6fe67'),
+    # MSVC _CI helpers keep the result in ST(0). For binary operations
+    # ST(1) is the base or dividend and ST(0) is the exponent or divisor.
+    from replacements import _binary_math, _unary_math
+    from wasmgen import F64_SQRT
+
+    def square_root(lift, instruction, block, index):
+        # _CIsqrt stores ST(0) for classification and uses FSQRT at 0x61DC3C.
+        lift.c.gget(registers.G_ST0)
+        lift.c.op(F64_SQRT)
+        lift.c.gset(registers.G_ST0)
+
+    for address, name, inputs, digest in (
+        (0x565330, 'acos', 1, '1ca0e0cb8b1996c95e80e73d2bf5c873071a0e8aa56b40b3f3b1381d7d866492'),
+        (0x565500, 'asin', 1, '66f464971347ceb5f55936c0d2fa832376ed871a627a69b2fa20447f6ee6fe67'),
+        (0x564C10, 'pow', 2, '5c3728009008ffa80ac7e914a89ea9bc18117c33fd5742cf442da67c97ce93f3'),
+        (0x56514A, 'fmod', 2, 'e6563b4441a6f7f9a2fd67cbed9b2880ced5e23ea6479b752ad916cb1482ec73'),
+        (0x61DC00, 'sqrt', 1, '0a991aa29ed104f517d28bc9896afc32ec380588e939cdc3fef465e85f5da003'),
     ):
         start = address - compiler.img.base
         require(sha256(compiler.img.mem[start:start + 20]) == digest, f"Unexpected _CI{name} entry")
-        compiler.replacements[address] = dict(inline=_unary_math(name), name='_CI' + name, fpu=(1, 1))
+        emitter = _binary_math if inputs == 2 else _unary_math
+        compiler.replacements[address] = dict(inline=square_root if name == 'sqrt' else emitter(name),
+                                              name='_CI' + name, fpu=(inputs, 1))
     compiler.scan_entries()
     compiler.reviewed = compiler.funcs
     compiler.funcs = {}

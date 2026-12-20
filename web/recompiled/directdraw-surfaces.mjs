@@ -11,6 +11,7 @@ const DDERR_SURFACENOTATTACHED = 0x887601cc;
 const DDERR_NOCOOPERATIVELEVELSET = 0x887600d4;
 const DDERR_PRIMARYSURFACEALREADYEXISTS = 0x88760234;
 const DDERR_NOTFOUND = 0x887600ff;
+const DDERR_NOPALETTEATTACHED = 0x8876023c;
 const DDERR_NOEXCLUSIVEMODE = 0x887600e1;
 
 export const SURFACE_DESC_BYTES = 124; // 32-bit DDSURFACEDESC2.
@@ -45,6 +46,7 @@ const CAP_ZBUFFER = 0x20000;
 const DEPTH_FORMAT = [PIXEL_FORMAT_BYTES, 0x400, 0, 16, 0, 0xffff, 0, 0]; // DDPF_ZBUFFER, D16.
 const COLOR_SURFACE_CAPS = CAP_PRIMARY | CAP_COMPLEX | CAP_FLIP | 0x10006840;
 const SURFACE_IID = '805a67069b3bd211b92f00609797ea5b';
+const ORIGINAL_SURFACE_IID = '81db146c33a7ce11a5210020af0be560';
 const CLIPPER_IID = '85db146c33a7ce11a5210020af0be560';
 const UNKNOWN_IID = '0000000000000000c000000000000046';
 export const TEXTURE_FORMATS = [
@@ -109,14 +111,22 @@ export class DirectDrawSurfaces {
         ];
         this.#bindMethods(machine, SURFACE_VTABLE_OFFSET, 'IDirectDrawSurface7', [...common,
             [0x0c, 'AddAttachedSurface', 2, this.#attachDepth],
-            [0x14, 'Blt', 6, null, esp => this.#present.blt(esp)],
+            [0x14, 'Blt', 6, null, esp => this.#blt(esp)],
             [0x20, 'DeleteAttachedSurface', 3, this.#detachDepth],
             [0x2c, 'Flip', 3, null, esp => this.#present.flip(esp)],
             [0x30, 'GetAttachedSurface', 3, this.#getAttached],
+            [0x50, 'GetPalette', 2, this.#getPalette],
             [0x58, 'GetSurfaceDesc', 2, this.#getSurfaceDesc],
-            [0x60, 'IsLost', 1, null, esp => this.#present.isLost(esp)],
+            [0x60, 'IsLost', 1, null, esp => {
+                // The original checks all three surfaces before each Flip.
+                // A resident depth buffer is valid here, but cannot be presented.
+                const surface = this.#objects.get(this.#word(esp + 4));
+                if (surface?.caps & CAP_ZBUFFER) return S_OK;
+                return this.#present.isLost(esp);
+            }],
             [0x64, 'Lock', 5, this.#lock],
             [0x70, 'SetClipper', 2, this.#setClipper],
+            [0x7c, 'SetPalette', 2, this.#setPalette],
             [0x80, 'Unlock', 2, this.#unlock],
         ]);
         this.#bindMethods(machine, CLIPPER_VTABLE_OFFSET, 'IDirectDrawClipper', [...common,
@@ -226,12 +236,55 @@ export class DirectDrawSurfaces {
         return S_OK;
     }
 
+    // IDirectDrawStreamSample owns an RGB565 offscreen surface. Movie frames
+    // enter the same renderer through the game's own Blt and Flip calls.
+    createSampleSurface(adapter, width, height) {
+        if (!adapter.cooperative || !this.#heap || ![width, height].every(value =>
+            Number.isInteger(value) && value > 0 && value <= 8192)) return null;
+        this.#textureHeap ||= this.#heap.create(0, 0, 0);
+        if (!this.#textureHeap) return null;
+        const pitch = Math.ceil(width / 2) * 4;
+        const size = pitch * height;
+        const address = this.#heap.alloc(this.#textureHeap, 8, OBJECT_BYTES + size);
+        if (!address) return null;
+        const pointer = address + OBJECT_BYTES;
+        const surface = { iid: SURFACE_IID, adapter, references: 1, caps: 0x840, bits: 16,
+            format: [PIXEL_FORMAT_BYTES, 0x40, 0, 16, ...COLOR_MASKS[16], 0],
+            pixels: pointer, width, height, pitch, size, locked: false, revision: 0,
+            window: adapter.window, level: 0, attached: 0 };
+        this.#objects.set(address, surface);
+        this.#put(address, this.#base + SURFACE_VTABLE_OFFSET);
+        this.#present.registerSurface(address);
+        return { address, pointer, pitch,
+            retain: () => this.#addRef(address),
+            release: () => this.#release(address),
+            updated: () => { surface.revision++; },
+        };
+    }
+
     texture(address) {
         const texture = this.#objects.get(address);
         if (!texture?.pixels || texture.locked) return null;
         const { width, height, pitch, bits, format, revision, level, size, pixels, attached } = texture;
         return { width, height, pitch, bits, format: format.slice(), revision, level, attached,
             bytes: new Uint8Array(this.#view.buffer, pixels, size) };
+    }
+
+    #blt(esp) {
+        const receiver = this.#word(esp + 4);
+        const destination = this.#objects.get(receiver);
+        if (!(destination?.caps & CAP_TEXTURE)) return this.#present.blt(esp);
+        // NetImmerse uploads each level of its staging texture with a full-surface Blt.
+        const source = this.#objects.get(this.#word(esp + 12));
+        if (!source?.pixels || source.adapter !== destination.adapter) return E_INVALIDARG;
+        if (source.locked || destination.locked) return DDERR_SURFACEBUSY;
+        if (this.#word(esp + 8) || this.#word(esp + 16) || (this.#word(esp + 20) & ~0x01000000)
+            || this.#word(esp + 24) || source.width !== destination.width || source.height !== destination.height
+            || !source.format.every((value, i) => value === destination.format[i])) return E_NOTIMPL;
+        new Uint8Array(this.#view.buffer).copyWithin(destination.pixels, source.pixels, source.pixels + source.size);
+        destination.revision++;
+        this.#onTexture?.(receiver, this.texture(receiver));
+        return S_OK;
     }
 
     #lock(receiver, rect, descriptor, flags, event) {
@@ -352,6 +405,24 @@ export class DirectDrawSurfaces {
         return S_OK;
     }
 
+    #getPalette(receiver, output) {
+        const surface = this.#objects.get(receiver);
+        if (surface?.iid !== SURFACE_IID || !this.#valid(output, 4)) return E_INVALIDARG;
+        this.#put(output, surface.palette || 0);
+        if (!surface.palette) return DDERR_NOPALETTEATTACHED;
+        this.#addRef(surface.palette);
+        return S_OK;
+    }
+
+    #setPalette(receiver, handle) {
+        const surface = this.#objects.get(receiver);
+        if (surface?.iid !== SURFACE_IID || (handle && this.#objects.get(handle)?.iid !== PALETTE_IID)) return E_INVALIDARG;
+        if (handle) this.#addRef(handle);
+        if (surface.palette) this.#release(surface.palette);
+        surface.palette = handle;
+        return S_OK;
+    }
+
     #setClipper(receiver, handle) {
         const surface = this.#objects.get(receiver);
         if (surface?.iid !== SURFACE_IID || (handle && this.#objects.get(handle)?.iid !== CLIPPER_IID)) return E_INVALIDARG;
@@ -375,7 +446,10 @@ export class DirectDrawSurfaces {
         if (!object) return E_INVALIDARG;
         const bytes = new Uint8Array(this.#view.buffer, iid, 16);
         const guid = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-        if (guid !== UNKNOWN_IID && guid !== object.iid) return E_NOINTERFACE;
+        // The movie renderer queries IDirectDrawSurface v1. Its IUnknown
+        // methods and Blt have the same slots and calling convention as v7.
+        const legacy = guid === ORIGINAL_SURFACE_IID && object.iid === SURFACE_IID;
+        if (!legacy && guid !== UNKNOWN_IID && guid !== object.iid) return E_NOINTERFACE;
         this.#addRef(receiver);
         this.#put(output, receiver);
         return S_OK;
@@ -409,6 +483,7 @@ export class DirectDrawSurfaces {
             if (object.attached) this.#release(object.attached);
             if (object.depthBuffer) this.#release(object.depthBuffer);
             if (object.clipper) this.#release(object.clipper);
+            if (object.palette) this.#release(object.palette);
             if (object.pixels) {
                 this.#onTexture?.(receiver, null);
                 this.#heap.free(this.#textureHeap, 0, receiver);

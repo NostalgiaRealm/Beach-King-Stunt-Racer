@@ -1,6 +1,6 @@
 # Functional parity and compatibility evidence
 
-The [December 20 A2 bulk startup check](translation.md#davilex-bulk-build-and-startup) passed the original Davilex application initialization and first game-loop turn with tracing disabled. This CPU check covers renderer setup and keyboard handling. The browser and desktop results below belong to their named builds. The translated version still needs the in-scope release pass.
+The [December 20 A2 bulk startup check](translation.md#davilex-bulk-build-and-startup) passed the original Davilex application initialization and first game-loop turn with tracing disabled. [The movie checks](translation.md#intro-to-first-menu-frame) reached the first menu draw and publication after normal logo completion and after two separate skips. These CPU checks cover renderer calls and keyboard handling. The browser and desktop results below belong to their named builds. The translated version still needs the in-scope release pass.
 
 > **2026-12-20, 17:11:** the full matrix is no longer required. [The shared testing rule](</home/rick/Documents/Work/Ports/preferences/functional-parity.md>) and [AGENTS.md](../AGENTS.md#testing-scope) set the scope: shared-layer checks, Harbour played with save and relaunch, a smoke test of the rest and the listed configurations. Untested rows are not open work; recorded results stay as evidence and open defects stay open.
 

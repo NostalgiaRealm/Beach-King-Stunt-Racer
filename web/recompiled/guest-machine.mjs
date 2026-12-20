@@ -109,7 +109,12 @@ export class GuestMachine {
 
     #dispatch(slot, esp, eax, ecx, edx) {
         const binding = this.#slots[slot];
-        if (!binding) throw new Error(`Unbound Win32 host thunk ${slot} from ${this.#hex(this.#word(esp >>> 0))}`);
+        if (!binding) {
+            const name = Array.from(this.#importSlots).find(([, index]) => index === slot)?.[0];
+            const caller = this.#word(esp >>> 0);
+            throw Object.assign(new Error(`Unbound Win32 host thunk ${slot} (${name ?? 'unknown'}) from ${this.#hex(caller)}`),
+                { slot, importName: name, esp: esp >>> 0, returnVa: caller });
+        }
         const previous = this.#esp;
         this.#esp = esp >>> 0;
         try {

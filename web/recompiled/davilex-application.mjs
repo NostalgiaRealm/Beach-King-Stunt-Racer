@@ -11,6 +11,8 @@ import { bindMilesStreams } from './miles-streams.mjs';
 import { bindPerformanceCounter } from './performance-counter.mjs';
 import { Win32Messages } from './win32-messages.mjs';
 import { HarbourFramePump } from './harbour-frame-pump.mjs';
+import { AMStreamHost } from './amstream.mjs';
+import { MediaStreamHost } from '../media-stream-host.mjs';
 
 const APPLICATION_ENTRY = 0x49c8f0;
 const ACTIVE_GAME = 0x674ee0;
@@ -22,6 +24,7 @@ const GAME_INITIALIZERS = [0x4dc570, 0x559770, 0x575cf0, 0x59d220];
 /** Bind the original Davilex application to a mounted installation and disc in one guest address space. */
 export async function createDavilexApplication(link, program, vfs, {
     onCursorVisibility, onMessage, onTexture, onInputCall, drawIndexed, clear, present, trace, audioContext, destination,
+    openMovie, onMovieChange, onMovieError,
 } = {}) {
     if (link.edition !== 'davilex' || link.procedures[APPLICATION_ENTRY] !== 'startOriginalApplicationAndWindows') {
         throw new Error('Expected the compiled Davilex application entry');
@@ -38,6 +41,18 @@ export async function createDavilexApplication(link, program, vfs, {
             exceptionFilter = machine.view.getUint32(esp + 4, true);
             return previous;
         });
+        // The MSVC typeid helper checks its RTTI descriptor before following the name.
+        machine.bindImport('KERNEL32.DLL!IsBadReadPtr', 8, esp => {
+            const address = machine.view.getUint32(esp + 4, true);
+            const size = machine.view.getUint32(esp + 8, true);
+            const { STACK_LOW, STACK_TOP, TIB_BASE } = machine.layout;
+            const end = address + size;
+            if (size === 0 || (address >= link.imageBase && end <= link.imageEnd)
+                || (address >= STACK_LOW && end <= STACK_TOP)
+                || (address >= TIB_BASE && end <= TIB_BASE + 4096)
+                || heap.containsRange(address, size)) return 0;
+            return 1;
+        });
     }
     bindPerformanceCounter(machine);
     const sound = bindMilesStreams(machine, link.imports, vfs, {
@@ -52,13 +67,21 @@ export async function createDavilexApplication(link, program, vfs, {
         scratchBase: 0x34000, findWindow: hwnd => windows.window(hwnd), heap, onTexture, drawIndexed, clear, present,
     });
     bindWin32Modules(machine, { 'DDRAW.DLL': graphics.bind() }, { lastError });
+    const movies = openMovie ? new AMStreamHost(machine, {
+        scratchBase: 0x3e000, heap,
+        media: new MediaStreamHost({ openMovie, audioContext: () => audioContext,
+            onActiveChange: onMovieChange, onError: onMovieError, sampleCurrent: true }),
+        checkDirectDraw: address => graphics.isDirectDraw(address),
+        retainDirectDraw: address => graphics.retainDirectDraw(address),
+        createSampleSurface: (address, width, height) => graphics.createSampleSurface(address, width, height),
+    }).bind(link.imports) : null;
     const input = new DirectInputDiscovery(machine, {
         scratchBase: 0x30000, findWindow: hwnd => windows.window(hwnd), observe: onInputCall,
     }).bind();
     const files = bindWin32ReadOnlyFiles(machine, link.imports, vfs, { lastError });
     let started = false, disposed = false;
     return {
-        machine, windows, graphics, input, messages, pump,
+        machine, windows, graphics, input, messages, pump, movies,
         get address() { return machine.view.getUint32(ACTIVE_GAME, true); },
         start() {
             if (started || disposed) throw new Error('Application startup requires a fresh address space');
@@ -82,6 +105,8 @@ export async function createDavilexApplication(link, program, vfs, {
             if (!disposed) {
                 pump.stop();
                 input.releaseKeys();
+                movies?.dispose();
+                graphics.dispose();
                 sound.dispose();
                 files.dispose();
             }

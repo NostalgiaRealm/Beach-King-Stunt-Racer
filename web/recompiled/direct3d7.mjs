@@ -9,7 +9,7 @@ const MAX_TEXTURE_STAGES = 8;
 const MAX_TEXTURE_STAGE_STATE = 24;
 const TEXCOORD_COMPONENTS = [2, 3, 4, 1];
 
-function vertexStride(fvf) {
+export function vertexStride(fvf) {
     const position = fvf & 0x0e;
     const textureSets = (fvf >>> 8) & 0x0f;
     if ((position !== 2 && position !== 4) || textureSets > MAX_TEXTURE_STAGES || (fvf & 0xf001)) {
@@ -33,17 +33,19 @@ export class Direct3D7Host {
     #clear;
     #devices = new Map();
     #vertexBuffers = new Map();
+    #findVertexBuffer;
 
-    constructor(memory, drawIndexed, { clear } = {}) {
+    constructor(memory, drawIndexed, { clear, findVertexBuffer } = {}) {
         this.#memory = memory;
         this.#drawIndexed = drawIndexed;
         this.#clear = clear;
+        this.#findVertexBuffer = findVertexBuffer;
     }
 
     registerDevice(receiver, renderTarget = 0) {
         const device = { stages: Array.from({ length: MAX_TEXTURE_STAGES }, () => new Map()),
             textures: new Uint32Array(MAX_TEXTURE_STAGES), transforms: new Map(), renderStates: new Map(),
-            viewport: null, inScene: false, renderTarget };
+            material: null, viewport: null, inScene: false, renderTarget };
         this.#devices.set(receiver, device);
         return device;
     }
@@ -121,6 +123,28 @@ export class Direct3D7Host {
         return S_OK;
     }
 
+    getTransform(esp) {
+        const stack = this.#stack(esp, 4);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const transform = stack.getUint32(8, true);
+        const address = stack.getUint32(12, true);
+        if (!device || !address || address + 64 > stack.buffer.byteLength) return E_INVALIDARG;
+        const matrix = device.transforms.get(transform);
+        if (!matrix) return E_INVALIDARG;
+        new Uint8Array(stack.buffer, address, 64).set(matrix);
+        return S_OK;
+    }
+
+    setMaterial(esp) {
+        const stack = this.#stack(esp, 3);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const address = stack.getUint32(8, true);
+        // D3DMATERIAL7 has four RGBA vectors followed by specular power.
+        if (!device || !address || address + 68 > stack.buffer.byteLength) return E_INVALIDARG;
+        device.material = new Uint8Array(stack.buffer, address, 68).slice();
+        return S_OK;
+    }
+
     setViewport(esp) {
         const stack = this.#stack(esp, 3);
         const device = this.#devices.get(stack.getUint32(4, true));
@@ -180,7 +204,8 @@ export class Direct3D7Host {
         const provenance = stack.getUint32(0, true);
         const device = this.#devices.get(stack.getUint32(4, true));
         const primitive = stack.getUint32(8, true);
-        const vertexBuffer = this.#vertexBuffers.get(stack.getUint32(12, true));
+        const receiver = stack.getUint32(12, true);
+        const vertexBuffer = this.#findVertexBuffer?.(receiver) ?? this.#vertexBuffers.get(receiver);
         const start = stack.getUint32(16, true);
         const vertexCount = stack.getUint32(20, true);
         const indexAddress = stack.getUint32(24, true);

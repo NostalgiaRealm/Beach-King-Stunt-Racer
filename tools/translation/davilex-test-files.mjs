@@ -52,7 +52,7 @@ export async function mountDavilexTestFiles(preview, catalog, { language } = {})
         assert.equal(image.length, 55622815);
         assert.equal(digest(index), '38accc7b4129dc3a39400b76366bc3878b3f88e88ba61bc633a2e5703f80cba2');
         assert.equal(digest(image), 'b47f2fb4244fe96dc3f47688d2f2e99e58376f3a4fd300843cd9eb5391c8c8c9');
-        return { vfs, provider, installPath, index, image };
+        return { vfs, provider, installPath, index, image, discProvider: mountedDisc, entries };
     } catch (error) {
         provider.close();
         throw error;

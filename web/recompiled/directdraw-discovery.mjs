@@ -1,5 +1,6 @@
 import { DirectDrawSurfaces, SURFACE_DESC_BYTES, TEXTURE_FORMATS, writeDepthFormat, writeSurfaceDescription } from './directdraw-surfaces.mjs';
 import { Direct3D7Host } from './direct3d7.mjs';
+import { Direct3D7VertexBuffers } from './direct3d7-vertex-buffers.mjs';
 
 const S_OK = 0;
 const E_INVALIDARG = 0x80070057;
@@ -45,6 +46,7 @@ export class DirectDrawDiscovery {
     #findWindow;
     #surfaces;
     #renderer;
+    #vertexBuffers;
     #devices = new Map();
     #exclusive;
 
@@ -83,7 +85,10 @@ export class DirectDrawDiscovery {
 
         if (findWindow) {
             this.#surfaces = new DirectDrawSurfaces(machine, { scratchBase: scratchBase + WORKSPACE_BYTES, findWindow, heap, present, onTexture });
-            this.#renderer = new Direct3D7Host(() => machine.view, drawIndexed, { clear });
+            if (heap) this.#vertexBuffers = new Direct3D7VertexBuffers(machine, { heap });
+            this.#renderer = new Direct3D7Host(() => machine.view, drawIndexed, {
+                clear, findVertexBuffer: receiver => this.#vertexBuffers?.findVertexBuffer(receiver),
+            });
             this.#put(descriptor + 0x58, 8); // D3DPSHADECAPS_COLORGOURAUDRGB
             this.#put(descriptor + 0x5c, 1); // D3DPTEXTURECAPS_PERSPECTIVE
             this.#put(descriptor + 0x78, 0x400); // DDBD_16 depth
@@ -104,6 +109,7 @@ export class DirectDrawDiscovery {
             [0x00, 'QueryInterface', 3, this.#query], [0x04, 'AddRef', 1, this.#addRef],
             [0x08, 'Release', 1, this.#release], [0x0c, 'EnumDevices', 3, this.#enumDevices],
             ...(this.#renderer ? [[0x10, 'CreateDevice', 4, this.#createDevice], [0x18, 'EnumZBufferFormats', 4, this.#enumDepth]] : []),
+            ...(this.#vertexBuffers ? [[0x14, 'CreateVertexBuffer', 4, this.#createVertexBuffer]] : []),
         ]);
     }
 
@@ -121,6 +127,16 @@ export class DirectDrawDiscovery {
 
     surface(address) { return this.#surfaces?.surface(address) ?? null; }
     texture(address) { return this.#surfaces?.texture(address) ?? null; }
+    isDirectDraw(address) { return !!address && this.#objects.get(address)?.draw === address; }
+    retainDirectDraw(address) {
+        if (!this.isDirectDraw(address)) throw new RangeError('Expected an active IDirectDraw7 adapter');
+        this.#addRef(address);
+        return () => this.#release(address);
+    }
+    createSampleSurface(address, width, height) {
+        if (!this.isDirectDraw(address) || !this.#surfaces) return null;
+        return this.#surfaces.createSampleSurface(this.#objects.get(address), width, height);
+    }
     device(address) { return this.#devices.get(address)?.state ?? null; }
     get renderer() { return this.#renderer; }
 
@@ -284,6 +300,11 @@ export class DirectDrawDiscovery {
         return S_OK;
     }
 
+    #createVertexBuffer(receiver, descriptor, output, flags) {
+        if (this.#objects.get(receiver)?.d3d !== receiver) return E_INVALIDARG;
+        return this.#vertexBuffers.create(descriptor, output, flags);
+    }
+
     #createDevice(receiver, guid, target, output) {
         if (!this.#valid(output, 4)) return E_INVALIDARG;
         this.#put(output, 0);
@@ -310,7 +331,8 @@ export class DirectDrawDiscovery {
         ]);
         for (const [offset, method, count] of [
             [0x14, 'BeginScene', 1], [0x18, 'EndScene', 1], [0x28, 'Clear', 7], [0x2c, 'SetTransform', 3],
-            [0x34, 'SetViewport', 2], [0x50, 'SetRenderState', 3], [0x80, 'DrawIndexedPrimitiveVB', 8],
+            [0x30, 'GetTransform', 3], [0x34, 'SetViewport', 2], [0x40, 'SetMaterial', 2], [0x50, 'SetRenderState', 3],
+            [0x80, 'DrawIndexedPrimitiveVB', 8],
             [0x8c, 'SetTexture', 3], [0x94, 'SetTextureStageState', 4],
             [0x98, 'ValidateDevice', 2],
         ]) {
@@ -318,6 +340,8 @@ export class DirectDrawDiscovery {
             this.#put(vtable + offset, this.#machine.makeThunk('IDirect3DDevice7.' + method, count * 4, handler));
         }
     }
+
+    dispose() { this.#vertexBuffers?.dispose(); }
 
     #queryDevice(receiver, iid, output) {
         if (!this.#valid(output, 4)) return E_INVALIDARG;

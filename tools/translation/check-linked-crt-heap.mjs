@@ -79,7 +79,16 @@ assert.deepEqual(calls.splice(0), blocks.map(block => ({
     api: 'HeapFree', returnVa: 0x0056667c, args: [handle, 0, block], result: 1,
 })));
 assert.equal(machine.call(allocate, [33]).eax, blocks[0]);
+assert(heap.containsRange(blocks[0], 33));
+assert(!heap.containsRange(blocks[0] - 1, 2));
+assert(!heap.containsRange(0xffffffff, 2));
+const spill = heap.alloc(handle, 0, 8192);
+assert(spill && heap.containsRange(spill + 8184, 8));
+assert(!heap.containsRange(spill + 8184, 9));
+assert.equal(heap.free(handle, 0, spill), 1);
+assert(!heap.containsRange(spill, 1));
 assert.equal(heap.destroy(handle), 1);
+assert(!heap.containsRange(blocks[0], 1));
 assert.equal(lastError.value, 0);
 console.log(JSON.stringify({ wasmSha256: link.wasmSha256, originalHeapMode: 1, requested: wants, allocated: sizes,
     exactWin32CallSites: true, separateLiveAllocations: true, freedSpaceReused: true }));

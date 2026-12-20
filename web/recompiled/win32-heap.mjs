@@ -99,6 +99,18 @@ export class Win32Heap {
         return block ? block.bytes : INVALID_SIZE;
     }
 
+    containsRange(pointer, bytes) {
+        if (!isSize(pointer) || !isSize(bytes)) return false;
+        const end = pointer + bytes;
+        for (const heap of this.#heaps.values()) {
+            if (pointer >= heap.start && end <= heap.end) return true;
+            for (const [start, block] of heap.blocks) {
+                if (pointer >= start && end <= start + block.capacity) return true;
+            }
+        }
+        return false;
+    }
+
     free(handle, flags, pointer) {
         const heap = this.#heaps.get(handle);
         if (!heap) return this.#fail(ERROR_INVALID_HANDLE);
