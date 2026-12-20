@@ -1,0 +1,99 @@
+--- a/host.js
++++ b/host.js
+@@ -2042,6 +2042,7 @@
+         (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.renderer) || null,
+       d3d9Programmable: self.d3d9Programmable === true,
+       get preferRegisteredMediaStream() { return self.preferRegisteredMediaStream === true; },
++      get mediaStreamHost() { return self.mediaStreamHost || null; },
+       // Software-executor quality: the page's ?sw-quality= / toolbar select
+       // (window.WineD3D.softwareQuality), else the app's lib/apps.js default.
+       softwareQuality: (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.softwareQuality)
+@@ -6011,6 +6012,8 @@
+   }
+
+   stop(options = {}) {
++    this.mediaStreamHost?.dispose();
++    this.mediaStreamHost = null;
+     this._d3dimGpsObservation?.cancel('process-retired');
+     this.renderer?.failCurrentDisplayCapture?.({ instance: this.instance, processId: this.processId },
+       new Error('Current display capture owner stopped'));
+@@ -6859,7 +6862,7 @@
+   // mid-playback. Adding them here keeps the context alive without touching
+   // the emulator's scheduling quantum.
+   _audioNeedsContext() {
+-    if (this._isAudioHot()) return true;
++    if (this.mediaStreamHost?.active || this._isAudioHot()) return true;
+     const shared = this._sharedAudio || (this.hostCtx && this.hostCtx.sharedAudio);
+     if (!shared) return false;
+     if ((Number(shared.midiHotUntilMs) || 0) > this._audioSchedulerNow()) return true;
+--- a/lib/host-imports.js
++++ b/lib/host-imports.js
+@@ -2632,6 +2632,29 @@
+   };
+
+   const host = {
++    amstream_media: (op, session, a, b, c, d, e) => {
++      const media = ctx.mediaStreamHost;
++      if (!media) return op === 0 ? 0 : (0x80004005 | 0);
++      const memory = ctx.getMemory();
++      if (op === 1) {
++        // OpenFile receives a guest WCHAR pointer. Update, by contrast,
++        // already receives the backing offset of its DirectDraw surface.
++        const guest = a >>> 0;
++        if (!guest || (guest & 1) || guest > 0xfffffdf7) return 0x80070057 | 0;
++        const translate = ctx.g2w || _guestToWasm;
++        const view = new DataView(memory);
++        let path = '';
++        for (let index = 0; index < 260; index++) {
++          const offset = translate(guest + 2 * index) >>> 0;
++          if (offset > view.byteLength - 2) return 0x80070057 | 0;
++          const unit = view.getUint16(offset, true);
++          if (!unit) return media.call(memory, op, session, path, b, c, d, e);
++          path += String.fromCharCode(unit);
++        }
++        return 0x80070057 | 0;
++      }
++      return media.call(memory, op, session, a, b, c, d, e);
++    },
+     // --- Logging (override for tracing/UI) ---
+     log: () => {},
+     log_i32: (v) => { if (_env.DBG_INV) console.log('[LOG_I32]', '0x' + (v >>> 0).toString(16), v); },
+--- a/lib/worker-imports.js
++++ b/lib/worker-imports.js
+@@ -25,6 +25,7 @@
+   'glideBridge',        // one virtual Glide board and command order per process
+   'gpsProcessBridge',   // one D3DIM/GL/D3D9 ring consumer per process (lazy; main's factory)
+   'vfs',                // one filesystem: a worker must see main-thread writes
++  'mediaStreamHost',    // AMStream playback and audio owned by the process
+   'vlanWire',           // one wire per process, not per thread
+   'guestNowMs',         // one clock, so threads cannot disagree about "now"
+   'wallNowMs',          // calendar APIs share the process's date/time policy too
+--- /dev/null
++++ b/tools/callback-ownership-reviews/20261220T041330Z-beach-king-host-movie-process.json
+@@ -0,0 +1,26 @@
++{
++  "version": 1,
++  "revisions": [
++    {
++      "file": "host.js",
++      "name": "host-file",
++      "baseSHA256": "8cef8f6ead2c1d5f43ab0a5ca2fa7ec7808cc4e1fc6d6268b5f228472f42c6be",
++      "sha256": "7c3cdcd5cf8716077f071d091e312b7c6ba8af72132f94130e643a486e62e2d5",
++      "reason": "The media stream is owned by the WineAssembly instance. Retiring the process disposes decoder workers and WebAudio sources before guest memory retirement. An active movie keeps the existing audio context alive without changing scheduling ownership."
++    },
++    {
++      "file": "lib/host-imports.js",
++      "name": "host-file",
++      "baseSHA256": "1cecedccff70490f40bf433065a6a0307967801978f63f3e6bc3d7e5bb4adcc0",
++      "sha256": "69aa748ecd37963856fa6f2635d33619d2908cad083ad8935c29276d17045b29",
++      "reason": "The media import synchronously decodes bounded guest WCHAR units through the owning address translator and dispatches scalar operations to its process-owned adapter. Decoder waits stay in a timed guest continuation, with no retained guest-memory view or callback invoked across process teardown."
++    },
++    {
++      "file": "lib/worker-imports.js",
++      "name": "host-file",
++      "baseSHA256": "8d3727de464c9c76427c63eb7411a396e7e66fffba81e5186a6d4a877e708cbf",
++      "sha256": "3b281d8c449eedf4d1b80d5a70e25f187fc6730fbaf689098bb5df18e0423c1b",
++      "reason": "A late-bound process getter exposes the existing media owner to workers. The actor context still selects its own shared guest memory and worker retirement neither transfers the decoder nor grants callback ownership."
++    }
++  ]
++}

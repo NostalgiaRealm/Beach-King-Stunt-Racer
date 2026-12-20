@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 from release_iso import admitted_entries, project_iso
-from runtime_stack import MEDIA_PATCH, PATCHES, RUNTIME_REV, VIEWPORT_PATCHES, verify_stack
+from runtime_stack import HOST_MEDIA_PATCHES, MEDIA_PATCH, PATCHES, RUNTIME_REV, VIEWPORT_PATCHES, verify_stack
 
 ROOT = Path(__file__).resolve().parents[1]
 ISO_SHA = "5c515ff9a05a9a8f32921f091516c5485ea05bc169d4b61877b4a57a1f043cda"
@@ -247,14 +247,16 @@ def stage_media(out, iso, include_cosmi, release_media=False):
     print(f"{len(disc_files)} installed paths share the original disc, {len(extra_files)} use the extras pack")
 
 
-def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewport_probe=False):
+def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewport_probe=False, host_movies_probe=False):
     media_patch = movies_probe or viewport_probe
-    verify_stack(runtime, movies=media_patch, viewport=viewport_probe)
+    verify_stack(runtime, movies=media_patch, viewport=viewport_probe, host_movies=host_movies_probe)
     patches = {patch.name: sha(patch) for patch in PATCHES}
     if media_patch:
         patches[MEDIA_PATCH.name] = sha(MEDIA_PATCH)
     if viewport_probe:
         patches.update({patch.name: sha(patch) for patch in VIEWPORT_PATCHES})
+    if host_movies_probe:
+        patches.update({patch.name: sha(patch) for patch in HOST_MEDIA_PATCHES})
     for name in ("lib", "fonts", "icons"):
         shutil.copytree(runtime / name, out / name)
     for name in ("host.js", "sw-coi.js", "LICENSE", "manifest.webmanifest"):
@@ -309,7 +311,25 @@ def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewpo
         if markup.count(running_hook) != 1:
             raise ValueError("Berrry app lifecycle hook changed")
         markup = markup.replace(running_hook, running_hook + "\n        window.BeachKingGraphics?.setAppRunning(running);")
-    if movies_probe:
+    if host_movies_probe:
+        markup = markup.replace('  <script src="register-game.js"></script>',
+                                '  <script>window.BeachKingHostMovies = true;</script>\n'
+                                '  <script src="register-game.js"></script>')
+        for name in ('media-stream-host.mjs', 'disc-movie-decoder.mjs', 'disc-movie-worker.mjs'):
+            shutil.copyfile(ROOT / 'web' / name, out / name)
+        codec = ROOT / 'work/movie-codec'
+        receipt = codec / 'SHA256SUMS'
+        if not receipt.is_file():
+            raise ValueError('Run tools/build-movie-codec.sh to prepare the original AVI decoder.')
+        target = out / 'movie-codec'
+        target.mkdir()
+        modules = {'libav-beach.mjs', 'libav-6.11.9.0.2-beach.wasm.mjs', 'libav-6.11.9.0.2-beach.wasm.wasm'}
+        recorded = dict(line.split('  ', 1)[::-1] for line in receipt.read_text().splitlines())
+        if recorded.keys() != modules or any(sha(codec / name) != recorded[name] for name in modules):
+            raise ValueError('Movie decoder files differ from their build receipt.')
+        for name in sorted(modules | {'SHA256SUMS', 'LICENSE-libav.js.md', 'COPYING.LGPLv2.1', 'ffmpeg-config.txt'}):
+            shutil.copyfile(codec / name, target / name)
+    elif movies_probe:
         markup = markup.replace('  <script src="register-game.js"></script>',
                                 '  <script>window.BeachKingOriginalMovies = true;</script>\n'
                                 '  <script src="register-game.js"></script>')
@@ -355,13 +375,16 @@ def main():
     parser.add_argument("--cosmi", action="store_true", help="Include the verified Bikini Beach CD and English install.")
     parser.add_argument("--graphics-probe", action="store_true", help="Include optional render-scale and MSAA controls.")
     parser.add_argument("--movies-probe", action="store_true", help="Enable original disc movies through the private media runtime.")
+    parser.add_argument("--host-movies-probe", action="store_true", help="Decode original disc movies with the independent media runtime.")
     parser.add_argument("--viewport-probe", action="store_true", help="Stage the widescreen and portrait presentation test.")
     parser.add_argument("--release-media", action="store_true", help="Stage verified game media without the original installer prerequisites.")
     args = parser.parse_args()
     if args.release_media and args.movies_probe:
         parser.error("--release-media excludes the Microsoft installer required by --movies-probe")
-    if args.viewport_probe and not (args.graphics_probe and (args.movies_probe or args.release_media)):
-        parser.error("--viewport-probe requires --graphics-probe and either --movies-probe or --release-media")
+    if args.host_movies_probe and (args.movies_probe or not args.viewport_probe):
+        parser.error("--host-movies-probe requires --viewport-probe and selects its own movie runtime")
+    if args.viewport_probe and not (args.graphics_probe and (args.movies_probe or args.release_media or args.host_movies_probe)):
+        parser.error("--viewport-probe requires --graphics-probe and a movie or release-media option")
     destination = args.destination.resolve()
     if destination.exists():
         parser.error("choose a new destination directory")
@@ -370,9 +393,11 @@ def main():
         stage = Path(temp) / "site"
         for directory in ("media", "runtime"):
             (stage / directory).mkdir(parents=True, exist_ok=True)
-        name = "berrry-viewport" if args.viewport_probe else "berrry-media" if args.movies_probe else "berrry"
+        name = ("berrry-host-movies" if args.host_movies_probe else "berrry-viewport" if args.viewport_probe
+                else "berrry-media" if args.movies_probe else "berrry")
         runtime = ROOT / "work/vendor" / name
-        stage_runtime(stage / "runtime", runtime, args.graphics_probe, args.movies_probe, args.viewport_probe)
+        stage_runtime(stage / "runtime", runtime, args.graphics_probe, args.movies_probe, args.viewport_probe,
+                      args.host_movies_probe)
         stage_media(stage / "media", ROOT / "work/media/iso/Beach King Stunt Racer Davilex.iso", args.cosmi, args.release_media)
         for name in ("index.html", "launcher.css"):
             shutil.copyfile(ROOT / "web" / name, stage / name)

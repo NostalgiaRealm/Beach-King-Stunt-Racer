@@ -49,7 +49,22 @@
         const { iso, provider: discProvider } = await window.Iso9660.parseIsoAsync(image);
         window.Iso9660.mountIso(vfs, image, { parsed: iso, provider: discProvider });
         const entries = new Map(iso.files.map(file => [file.path.toLowerCase(), file]));
-        if (window.BeachKingOriginalMovies) {
+        if (window.BeachKingHostMovies) {
+            const [{ MediaStreamHost }, { openDiscMovie }] = await Promise.all([
+                import('./media-stream-host.mjs'), import('./disc-movie-decoder.mjs'),
+            ]);
+            wine.markAudioRequested();
+            wine.mediaStreamHost = new MediaStreamHost({
+                openMovie(path, signal) {
+                    const relative = path.slice(path.lastIndexOf('data\\video\\'));
+                    const entry = entries.get(relative);
+                    if (!entry || entry.isDirectory) throw new Error(`Original movie is missing: ${relative}`);
+                    return openDiscMovie(discProvider, entry, signal);
+                },
+                audioContext: () => wine.primeAudio(),
+                onError: error => console.error('Beach King movie playback', error),
+            });
+        } else if (window.BeachKingOriginalMovies) {
             const { provisionDirectShow } = await import('./media-redist/provision.js');
             await provisionDirectShow({
                 vfs, image: discProvider, entries, fetchMedia: gameFetch,

@@ -243,7 +243,7 @@
         const run = shell?.runningApps.at(-1);
         const renderer = shell?.renderer;
         if (run?.touchControls?.keyInfo !== keyInfo || !renderer) return null;
-        const movieWindow = Object.values(renderer.windows).find(candidate =>
+        const movieWindow = run.wine?.mediaStreamHost?.active || Object.values(renderer.windows).find(candidate =>
             String(candidate?.className).toLowerCase() === 'filtergraphwindow' &&
             String(candidate?.title).toLowerCase() === 'activemovie window');
         return movieWindow ? { window: movieWindow, run, renderer } : null;
