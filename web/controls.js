@@ -256,22 +256,52 @@
             if (pending) return;
             const overlay = window.TouchControls?.installed && window.TouchControls.layout === movie.run.touchControls
                 ? window.TouchControls : null;
-            if (overlay) overlay._press(keys.escape);
-            else movie.renderer.handleKeyDown(keys.escape, { ...emptyKeyInfo, code: 'Escape' });
-
-            const finish = () => {
-                if (!pending) return;
-                cancelAnimationFrame(pending.frame);
-                clearTimeout(pending.timer);
-                pending = undefined;
+            const info = { ...emptyKeyInfo, code: 'Escape' };
+            const stillPlaying = () => currentMovie()?.window === movie.window;
+            const request = { frame: 0, timer: 0, finish };
+            let escapeDown = false;
+            let attempts = 0;
+            const release = () => {
+                if (!escapeDown) return;
+                escapeDown = false;
                 if (overlay) overlay._release(keys.escape);
-                else movie.renderer.handleKeyUp(keys.escape, { ...emptyKeyInfo, code: 'Escape' });
+                else movie.renderer.handleKeyUp(keys.escape, info);
             };
+
+            function finish() {
+                if (pending !== request) return;
+                cancelAnimationFrame(request.frame);
+                clearTimeout(request.timer);
+                pending = undefined;
+                release();
+            }
             const watch = () => {
-                if (currentMovie()?.window !== movie.window) finish();
-                else pending.frame = requestAnimationFrame(watch);
+                if (pending !== request) return;
+                if (!stillPlaying()) finish();
+                else request.frame = requestAnimationFrame(watch);
             };
-            pending = { finish, frame: requestAnimationFrame(watch), timer: setTimeout(finish, 180) };
+            const press = () => {
+                if (pending !== request) return;
+                if (!stillPlaying()) {
+                    finish();
+                    return;
+                }
+                attempts++;
+                escapeDown = true;
+                if (overlay) overlay._press(keys.escape);
+                else movie.renderer.handleKeyDown(keys.escape, info);
+                if (pending !== request) return;
+                request.timer = setTimeout(() => {
+                    release();
+                    // The window can appear while DirectShow is still starting.
+                    // Retry the same guest input only while this graph owns it.
+                    if (attempts === 5 || !stillPlaying()) finish();
+                    else if (pending === request) request.timer = setTimeout(press, 220);
+                }, 180);
+            };
+            pending = request;
+            request.frame = requestAnimationFrame(watch);
+            press();
         }
 
         window.addEventListener('keydown', event => {

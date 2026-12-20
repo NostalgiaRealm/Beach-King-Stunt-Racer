@@ -15,8 +15,9 @@ const output = await mkdtemp(resolve(evidence, 'original-movie-skip-'));
 const result = { edition, input, pageErrors: [] };
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
+let page;
 try {
-    const page = await browser.newPage({ viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, hasTouch: true });
+    page = await browser.newPage({ viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, hasTouch: true });
     page.on('pageerror', error => result.pageErrors.push(error.message));
     await page.addInitScript(input => {
         const instances = new WeakMap();
@@ -74,6 +75,10 @@ try {
     await page.screenshot({ path: resolve(output, '03-after-primary-tap.png') });
 } catch (error) {
     result.failure = String(error);
+    if (page) {
+        result.finalMovie = await page.evaluate(() => window.movieForTest?.()).catch(() => undefined);
+        await page.screenshot({ path: resolve(output, '04-incomplete.png') }).catch(() => {});
+    }
     throw error;
 } finally {
     await browser.close();
