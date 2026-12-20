@@ -71,6 +71,12 @@ The 8× run missed 30 FPS and submitted 14 new widescreen scenes. The original b
 
 The Wasm memory remained 512 MiB. Observed allocator bumps peaked at 22,550,432 bytes at 8× and 26,750,112 bytes at 1×, with extents of 22,904,832 and 27,099,136 bytes. Neither sample traversed a campaign ending. The 8× interval added no tracked GPU reads. The 1× interval logged 32 readbacks totaling 19,671,956 bytes. [Allocator and renderer samples](../work/evidence/harbour-pacing-6WiaOZ/result.json)
 
+## 8× check after the Pause and touch fixes
+
+The December 20 18:25–18:26 CET sample used candidate `9ce0ef8e…`, cooperative Chromium 145 and the RX 6700 XT through ANGLE Vulkan. The 800×360 CSS game region at DPR 2 produced a 1600×720 scene at Auto 1× with MSAA Off. The preflight recorded 0% GPU busy. The other test workloads had closed, and a pre-existing Windows 98 QEMU process used about 4–6% of one of 32 logical host CPUs during the observed process samples. [Build, host and process receipts](../work/reference/render-scaling/quiet-candidate.i19ED4/)
+
+At 8× CPU slowdown the renderer presented **14 new scenes in 9.59 seconds**, or **1.46 scenes/s** against the 30 FPS target. The original HUD changed from **7:55 to 7:54** through the throttle sample. Wasm memory stayed at 512 MiB and the observed allocator high-water offset reached 22,550,472 bytes. This sample covers the beginning of Harbour at the specified slowdown. [Timing and allocator receipt](../work/evidence/harbour-pacing-V8jKoh/result.json) · [Before input](../work/evidence/harbour-pacing-V8jKoh/04-clock-before.png) · [After input](../work/evidence/harbour-pacing-V8jKoh/05-clock-and-score-after.png)
+
 ## Exact r9 qualitative CPU profile
 
 The original English Davilex guest reached Harbour, drove past Start and selected the original **Restart Arena**. Its clock reset to 8:00 and reached 7:59 in the same process, PID 1000. The profile then covered 2,250 ms of Up, 250 ms of Right while Up remained held, and another 250 ms of Up. The original HUD advanced from 7:59 to 7:56 and the scenery moved. Chromium 145.0.7632.6 used cooperative execution and ANGLE Vulkan on the RX 6700 XT. The profile sampled every 1.5 ms and recorded 1,808 samples across 2.863 wall seconds. [Original Restart and movement receipt](../work/reference/harbour-uop/davilex-r9-cdp-profile/result.json) · [Before input](../work/reference/harbour-uop/davilex-r9-cdp-profile/05-profile-before.png) · [After input](../work/reference/harbour-uop/davilex-r9-cdp-profile/06-profile-after.png)
