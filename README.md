@@ -13,6 +13,7 @@ The project runs the original Win32 program and its game data. The first referen
 - [PC media and executable index](original-game-decompiled/LLM_GUIDE.md)
 - [Build-time translation, startup checks and compiler coverage](docs/translation.md)
 - [Pinned compiler inputs](docs/a2-compiler.md) and [offline player builds](desktop/README.md)
+- [Build the standalone player and serve it on another website](docs/compiled-export.md)
 - [Original gameplay and hidden-content checklist](docs/pc-play-checklist.md)
 - [Earned campaign checkpoints](docs/earned-progression.md) and [Harbour diamond route](docs/harbour-route.md)
 - [Cosmi English reference](docs/bikini-beach-reference.md) and [Novy Disk Russian reference](docs/novy-disk-reference.md)

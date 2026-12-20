@@ -1,0 +1,43 @@
+# Build and host the compiled player
+
+## Prepared game inputs
+
+The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. A release must supply the matching `manifest.json` and `.part` files. The December 21 development set is private. A clean public tag and its downloads still need verification.
+
+From the project root, choose a new output directory. In this example `player-inputs` contains the parts for the same revision.
+
+```bash
+python3 -B tools/player-inputs.py build player-inputs work/browser-export
+node tools/serve-preview.mjs work/browser-export 8091
+```
+
+Open [the local player](http://127.0.0.1:8091/). Select an edition, press Play and use E once per intro. Enter advances through the original English menus. In Harbour, skip the flyover with Escape, wait for the countdown, accelerate with Up and hold Space before releasing it to jump. Escape pauses. Save from Options → Savegames, exit and use the same browser profile and origin to reopen. The [desktop assembler](../desktop/README.md) takes the same `work/browser-export` as its `--stage` argument.
+
+The builder restores the two compiled modules and their link metadata, four filesystem libraries, movie codec and notices, catalog and two filtered media packs. It validates each part and assembled file by SHA-256, builds from the checked-out player source, checks both modules and reconstructs the projected US disc digest. Repeating the original [x86 translation](translation.md#davilex-bulk-build-and-startup) is a separate developer workflow.
+
+For maintainers, use `python3 -B tools/player-inputs.py pack REVIEWED_STAGE NEW_INPUT_DIRECTORY` on the filtered two-edition stage. The packer only admits its fixed list of runtime files. It writes parts of at most 48 MiB with a per-file manifest. Keep that manifest pinned to the same tag as the player. Preserve the existing rights and notices on each input. A working profile, guest disk and full installer disc are outside this input list.
+
+## Hosting
+
+Upload **all** of `work/browser-export/` to an HTTPS directory ending in `/` at the site root or under a subpath. The static export uses relative URLs. Keep the directory layout and filename case intact. Do not direct missing file requests to the HTML page. The preview server binds only to loopback.
+
+- Serve `.mjs` and `.js` as JavaScript, `.wasm` as `application/wasm`, `.json` as `application/json`, `.css` as `text/css`, `.html` as `text/html` and `.game` and `.iso` as `application/octet-stream`.
+- Keep media on the same origin. Serve identity-encoded bytes with `Accept-Ranges: bytes`. Single ranges need HTTP 206 with exact `Content-Range`, `Content-Length` and a consistent validator. Use the quoted SHA-256 from the pack filename as a strong ETag to enable persistent range caching. Disable HTTP compression of these files and preserve range requests through the proxy.
+- Revalidate the stable HTML page on every launch. For a single unversioned export, revalidate all files except the two content-addressed media packs. For versioned hosting, serve `releases/<version>/` and the digest-named packs as immutable. Keep previous versions accessible to old tabs.
+- Allow same-origin scripts, module workers, WebAssembly compilation, same-origin fetches and the player's inline styles. A versioned site needs a same-origin HTML base URL. See [the loopback server](../tools/serve-preview.mjs) for an example policy. The compiled player uses WebGL 2, Web Audio and IndexedDB and does not require cross-origin isolation.
+
+To stage a version under a separate local test origin, run from the project root on Linux with GNU coreutils. Choose an unused version. The example creates the stable HTML page for the local test only.
+
+```bash
+python3 -B tools/stage-web-release.py work/site/ports/beachkingstuntracer 0.1.0-a2.1 \
+    --a2 work/browser-export --activate
+node tools/serve-preview.mjs work/site 8234
+```
+
+Visit [the nested test path](http://127.0.0.1:8234/ports/beachkingstuntracer/). Each version carries its own catalog and program files. The stable page points to that version with a relative HTML base. The catalog resolves the two shared packs from `../../../media/` relative to the versioned catalog URL. For rollback, retain the previous folder and run the same activation command for its version without `--a2`.
+
+## Development evidence
+
+On December 21, the private input manifest `f7c82107dadfc4896acae21555c0d0b1bb445df7723e8b65f082b2ea6dfb160d` described 18 prepared files totaling 614,371,809 bytes. Restoring those inputs from an isolated copy of the builder and web sources yielded a [59-file export](../work/translation/restore-proof.E5j3Ao/output/) identical to the reviewed local stage under `diff -qr`. Public-tag and signed-out checks are pending.
+
+The [nested-site Chromium check](../work/translation/web-a2-tests/subcosmi1/report.json) served that restored export at `/ports/beachkingstuntracer/` on a separate loopback origin. It opened the US edition, played its two intro clips, reached [the original title](../work/translation/web-a2-tests/subcosmi1/03-title.png), drove through Harbour, [jumped](../work/translation/web-a2-tests/subcosmi1/14-jump.png), paused across the full display and resumed. The player received 66 HTTP 206 responses. Both music tracks used in the test and 52 sample reads succeeded. This test used HTTP on loopback. HTTPS upgrades, request refusals on the full player and saved progress on the nested site remain separate checks.

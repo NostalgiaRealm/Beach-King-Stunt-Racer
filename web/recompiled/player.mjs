@@ -109,16 +109,20 @@ async function play(choice) {
             return peak;
         };
     }
+    const catalogURL = new URL('media/catalog.json', document.baseURI);
     const [link, program, catalog] = await Promise.all([
         request(folder + 'link.json').then(r => r.json()),
         request(folder + 'program.wasm').then(r => WebAssembly.compileStreaming(r)),
-        request('media/catalog.json').then(r => r.json()), resuming,
+        request(catalogURL).then(r => r.json()), resuming,
     ]);
     if (link.edition !== edition) throw new Error('Wrong program for selected edition');
     report.wasm = link.wasmSha256;
     report.phase = 'disc';
+    const mediaBase = new URL(catalog.mediaBase ?? './', catalogURL);
+    if (mediaBase.protocol !== catalogURL.protocol || mediaBase.host !== catalogURL.host ||
+        mediaBase.username || mediaBase.password) throw new Error('Expected local game media');
     install = await mountBeachKingDisc({
-        baseURL: new URL('media/', document.baseURI).href, catalog, edition, language,
+        baseURL: mediaBase.href, catalog, edition, language,
         onProgress({phase, loaded, total}) {
             if (diagnostics) report.media[phase] = { loaded, total, at: performance.now(), turn: report.turns };
             const percent = total ? Math.floor(100 * loaded / total) : 0;
