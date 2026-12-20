@@ -2,7 +2,6 @@
 """Build and compare one original Davilex renderer function in x86 and Wasm."""
 
 import argparse
-import hashlib
 import json
 import random
 import struct
@@ -11,10 +10,10 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from davilex_lift import PE_SHA256, build_function, read_image, require, sha256, tool_hashes
 from probe import add_guest_globals
 
 
-PE_SHA256 = "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573"
 FUNCTION_SHA256 = "119947f3a7824e03f4bb667281e2c4c0ee58b09d3ea0224a3c629889f0f5613e"
 ENTRY, END = 0x005DA8F0, 0x005DA9BB
 HALF, RETURN = 0x0061F644, 0x005DAA00
@@ -22,15 +21,6 @@ STATE, SOURCE, STACK = 0x10000, 0x16000, 0x20FF0
 SCRATCH_SIZE = 0x12000
 X87_CONTROL = 0x027F
 HERE = Path(__file__).resolve().parent
-
-
-def sha256(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
 
 
 def compile_function(reference, executable, data):
@@ -41,40 +31,15 @@ def compile_function(reference, executable, data):
     import recompile as registers
     import wasmgen as types
 
-    image = registers.Image([{"id": "davilex", "path": executable, "name": executable.name}])
-    require(image.sha256 == sha256(data) == PE_SHA256, "Expected the original Davilex PC executable")
-    require(image.base == 0x00400000, "Unexpected PE load address")
-    require(any(low <= ENTRY < END <= high for low, high in image.text_ranges),
-            "Selected function must be in the original executable section")
-    original = bytes(image.mem[ENTRY - image.base:END - image.base])
+    image = read_image(registers, executable, data)
     half = bytes(image.mem[HALF - image.base:HALF - image.base + 4])
-    require(sha256(original) == FUNCTION_SHA256, "Original renderer function bytes changed")
     require(half == struct.pack("<f", 0.5), "Original renderer constant changed")
-
-    class LocalRecompiler(registers.Recompiler):
-        def decode(self, address):
-            require(ENTRY <= address < END, "Decoder left the verified renderer function")
-            instruction = super().decode(address)
-            require(instruction.next <= END, "Instruction crosses the verified function end")
-            return instruction
-
-    compiler = LocalRecompiler(image, {}, (), (), {}, fpu_pc=53)
-    compiler.real_entries.add(ENTRY)
-    compiler.trace_set = set()
-    compiler.force_uses.add(ENTRY)
-    function = compiler.build(ENTRY)
+    allowed = {"mov", "fld", "add", "lea", "fmul", "push", "faddp", "fstp", "fxch", "fadd", "fsub", "inc", "pop", "ret"}
+    compiler, function, original = build_function(registers, image, ENTRY, END, FUNCTION_SHA256, allowed)
     require(len(function.blocks) == 1, "Expected one complete x86 block")
     block = function.blocks[ENTRY]
     require(block.kind == "ret" and block.tail_insn.next == END and function.insn_count == 57,
             "Unexpected original control flow")
-    allowed = {"mov", "fld", "add", "lea", "fmul", "push", "faddp", "fstp", "fxch", "fadd", "fsub", "inc", "pop", "ret"}
-    require({instruction.mn for instruction in block.insns} <= allowed, "Unexpected instruction in verified helper")
-    compiler.funcs[ENTRY] = function
-    compiler.analyse_fpu()
-    compiler.analyse_inputs()
-    compiler.analyse_flags(function)
-    require(function.fpu_ok and (function.fpu_in, function.fpu_out) == (0, 0),
-            "Expected a balanced x87 stack")
 
     context = ModuleContext(compiler)
     module = context.mod
@@ -83,9 +48,7 @@ def compile_function(reference, executable, data):
     entry = module.add_func(context.type0, registers.LOCALS_DECL, machine_code, "davilex_harbour_transform")
     module.mem_pages = (HALF + 4 + 0xFFFF) >> 16
     module.exports.extend((("memory", 2, 0), ("transform", 0, entry)))
-    tool_hashes = {name: sha256((tools / name).read_bytes())
-                   for name in ("recompile.py", "lift.py", "wasmgen.py", "build.py")}
-    return module.encode(), original, half, tool_hashes
+    return module.encode(), original, half, tool_hashes(tools)
 
 
 def fixture_writes(slot, counter, coordinates, matrix, esi):

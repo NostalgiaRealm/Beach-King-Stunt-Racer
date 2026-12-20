@@ -13,7 +13,39 @@ Node executed the **806-byte Wasm module** with no host imports. Across 65 isola
   --output work/translation/davilex-harbour-transform-retest
 ```
 
-Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces when the translated draw path crosses those boundaries. A compiled call to rendering must preserve the original guest return-address and stack provenance that the current widescreen classifier uses. Wider coverage and in-game verification are required before attributing any frame-rate improvement to the translated code. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
+### Direct3D 7 texture state
+
+The same build toolchain now translates two complete methods reached from the original render pass at `0x005D9020`. Each uses slot 37 of the original `IDirect3DDevice7` vtable to call `SetTextureStageState`. The Wasm thunk implements x86 stdcall cleanup and preserves the original guest return address at the point of each call.
+
+| Original method (end exclusive) | Wasm size | Independent x86 cases | Calls compared | Original call sites covered |
+| --- | ---: | ---: | ---: | ---: |
+| Stage 1 `0x005D94E0–0x005D95BF` | 1,786 bytes | 13 | 16 | 6 |
+| Stage 2 `0x005D9420–0x005D94D8` | 1,479 bytes | 9 | 10 | 4 |
+
+Each generated module matched the original x86 in Node, including call order, the receiver and arguments, the caller's stack and return offsets, the checked registers and the entire scratch-memory image. The test also verified that an unbound device method traps. The test vtable supplies a synthetic device that returns `S_OK` and records the calls for comparison. [Stage 1 receipt](../work/translation/davilex-harbour-texture-retest/receipt.json) · [Stage 2 receipt](../work/translation/davilex-harbour-texture-stage2/receipt.json)
+
+```bash
+~/.local/share/reverse-engineering/python-analysis/bin/python tools/translation/harbour_texture.py \
+  --stage 2 \
+  --reference '/home/rick/Documents/Rebuilds/RedCat Superkarts Recomp' \
+  --executable 'work/media/disc/Beach King.exe' \
+  --output work/translation/davilex-harbour-texture-stage2-retest
+```
+
+### A linked render pass
+
+The build now links the original parent at `0x005D9020–0x005D920E` and both texture-state methods in one **5,357-byte Wasm module** with shared guest memory and direct calls between compiled functions. Two paired-descriptor paths matched the original x86 exactly for scratch memory, preserved registers, cached state and the render cursors. The changed path emitted five ordered Direct3D calls. The stable path emitted zero. The test exposed and fixed a caller-boundary issue where the lifter's internal register-transfer values were visible to the host after return. [Linked pass receipt](../work/translation/davilex-harbour-pass/receipt.json)
+
+Two renderer callees and the device method use test endpoints in this fixture. Six other direct targets and the parent's `SetTexture` call remain unresolved. The single-descriptor test confirms that reaching an unresolved target stops the module.
+
+```bash
+~/.local/share/reverse-engineering/python-analysis/bin/python tools/translation/harbour_pass.py \
+  --reference '/home/rick/Documents/Rebuilds/RedCat Superkarts Recomp' \
+  --executable 'work/media/disc/Beach King.exe' \
+  --output work/translation/davilex-harbour-pass-retest
+```
+
+Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces. The runtime must preserve the original guest return address and stack provenance that the widescreen classifier uses. A live translated race is required to measure performance. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
 
 ## Earlier compatibility preview
 

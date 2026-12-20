@@ -1,0 +1,83 @@
+"""Pin and decode an explicitly reviewed function in the original Davilex PE."""
+
+import hashlib
+from dataclasses import dataclass
+
+
+PE_SHA256 = "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573"
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def read_image(registers, executable, data):
+    require(sha256(data) == PE_SHA256, "Expected the original Davilex PC executable")
+    image = registers.Image([{"id": "davilex", "path": executable, "name": executable.name}])
+    require(image.sha256 == PE_SHA256 and image.base == 0x00400000, "Unexpected PE identity or load address")
+    return image
+
+
+@dataclass(frozen=True)
+class CodeRange:
+    entry: int
+    end: int
+    digest: str
+    opcodes: frozenset[str]
+
+
+def build_functions(registers, image, scopes):
+    contents = {}
+    previous_end = 0
+    for scope in sorted(scopes, key=lambda scope: scope.entry):
+        require(previous_end <= scope.entry and
+                any(low <= scope.entry < scope.end <= high for low, high in image.text_ranges),
+                f"Invalid original renderer range at {scope.entry:#x}")
+        previous_end = scope.end
+        original = bytes(image.mem[scope.entry - image.base:scope.end - image.base])
+        require(sha256(original) == scope.digest, f"Original function bytes changed at {scope.entry:#x}")
+        contents[scope.entry] = original
+
+    class LocalRecompiler(registers.Recompiler):
+        scope: CodeRange
+
+        def decode(self, address):
+            scope = self.scope
+            require(scope.entry <= address < scope.end, f"Decoder left the verified function at {address:#x}")
+            instruction = super().decode(address)
+            require(instruction.next <= scope.end and instruction.mn in scope.opcodes,
+                    f"Unreviewed instruction at {address:#x}: {instruction.text}")
+            return instruction
+
+    # Keep real return addresses in guest stack words across indirect calls.
+    compiler = LocalRecompiler(image, {}, (), (), {}, debug_ret=True, fpu_pc=53)
+    compiler.real_entries.update(contents)
+    compiler.trace_set = set()
+    compiler.force_uses.update(contents)
+    for scope in scopes:
+        compiler.scope = scope
+        compiler.funcs[scope.entry] = compiler.build(scope.entry)
+    compiler.analyse_fpu()
+    compiler.analyse_inputs()
+    require(not compiler.problems, "Incomplete control flow in the original functions")
+    for function in compiler.funcs.values():
+        compiler.analyse_flags(function)
+        require(function.fpu_ok and (function.fpu_in, function.fpu_out) == (0, 0),
+                f"Expected a balanced x87 stack at {function.addr:#x}")
+    return compiler, contents
+
+
+def build_function(registers, image, entry, end, digest, opcodes):
+    scope = CodeRange(entry, end, digest, frozenset(opcodes))
+    compiler, contents = build_functions(registers, image, (scope,))
+    return compiler, compiler.funcs[entry], contents[entry]
+
+
+def tool_hashes(tools):
+    return {name: sha256((tools / name).read_bytes())
+            for name in ("recompile.py", "lift.py", "wasmgen.py", "build.py")}
