@@ -58,7 +58,7 @@ function bindObservedDiscovery(machine, scratchBase) {
 
 function compareCalls(calls, reference, nativeModule) {
     assert.equal(calls.length, reference.length);
-    const actualModule = calls[0].result;
+    const actualModule = calls.find(row => row.name === 'GetModuleHandleA')?.result;
     const stackWord = (value, esp) => value > esp && value < esp + 0x500 ? `stack+${value - esp}` : value;
     const normalize = (row, module) => ({
         name: row.name, iat: row.iat, returnVa: row.returnVa, stackBytes: row.returnEsp - row.esp,
@@ -179,7 +179,39 @@ function verifyDiscovery(machine, link, windowOracle) {
     assert.equal(Buffer.from(modeRecordHex, 'hex').readUInt32LE(initializedBytes), modeStackWord.value);
     assert.deepEqual({ ...display, modeRecordHex: hex(modeRecord, initializedBytes) },
         { ...nativeFields, modeRecordHex: modeRecordHex.slice(0, initializedBytes * 2) });
-    return { postWindow, head, dimensions, display, ...(options ? { options } : {}),
+    let owner;
+    if (native.result.owner) {
+        const expected = native.result.owner;
+        const start = calls.length;
+        const constructed = machine.call(expected.entry, [device, 0]);
+        assert.equal(constructed.esp, machine.layout.STACK_TOP - 8, 'Original owner cdecl cleanup');
+        const ownerAddress = constructed.eax;
+        assert.equal(ownerAddress, expected.owner);
+        const copy = word(ownerAddress + 0x18c);
+        const copyModes = word(copy + 0x18);
+        const copyNode = word(copyModes + 4);
+        const copiedMode = word(copyNode);
+        const registryNode = word(0x677944);
+        assert.equal(word(0x677940), 1);
+        assert.equal(word(0x677948), registryNode);
+        assert.equal(word(copyModes), 1);
+        assert.equal(word(copyModes + 8), copyNode);
+        assert.notEqual(copy, device);
+        assert.notEqual(word(copy + 4), word(device + 4));
+        assert.notEqual(copiedMode, modeRecord);
+        assert.equal(hex(copiedMode, 44), hex(modeRecord, 44), 'Original copies the entire discovered mode');
+        owner = {
+            owner: ownerAddress, interface: word(ownerAddress + 8), ownerHex: hex(ownerAddress, 0x1a0), registryNode,
+            registryNodeHex: hex(registryNode, 12), copy, copyHex: hex(copy, 28), label: string(word(copy + 4)),
+            modes: copyModes, modeNode: copyNode, mode: copiedMode, originalMode: modeRecord,
+            initializedModeHex: hex(copiedMode, initializedBytes),
+        };
+        for (const [field, value] of Object.entries(owner)) assert.deepEqual(value, expected[field], field);
+        const ownerCalls = calls.slice(start);
+        compareCalls(ownerCalls, expected.calls);
+        owner.calls = ownerCalls;
+    }
+    return { postWindow, head, dimensions, display, ...(options ? { options } : {}), ...(owner ? { owner } : {}),
         uninitializedModeWord: word(modeRecord + 40), calls: discoveryCalls, matchesNativeCalls: native.result.calls.length };
 }
 

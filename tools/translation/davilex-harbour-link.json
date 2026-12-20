@@ -317,6 +317,13 @@
       "opcodes": ["ret", "xor"]
     },
     {
+      "name": "appendOriginalDisplayMode",
+      "entry": "0x0049B9E0",
+      "end": "0x0049BA1F",
+      "sha256": "30fa898226b110061c4a26a26896e0f761348fb2a4a5edbe99a5e7ea6e57058c",
+      "opcodes": ["add", "call", "inc", "je", "mov", "pop", "push", "ret", "test"]
+    },
+    {
       "name": "initializeWindowedGameApplicationBase",
       "entry": "0x0049C570",
       "end": "0x0049C5D2",
@@ -1988,6 +1995,20 @@
       "opcodes": ["add", "call", "cmp", "je", "jmp", "mov", "pop", "push", "ret", "sub"]
     },
     {
+      "name": "constructRendererDirectDrawOwner",
+      "entry": "0x005CB580",
+      "end": "0x005CB9C5",
+      "sha256": "c14e12d302325c7cbe97a1ba183edc3b67364990ccd471daf70973ddf1157a3e",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "je", "jmp", "jne", "lea", "mov", "not", "or", "pop", "push", "rep movsb", "rep movsd", "rep stosd", "repne scasb", "ret", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "copyOriginalDisplayMode",
+      "entry": "0x005CBAF0",
+      "end": "0x005CBB39",
+      "sha256": "a3cf955c4b7c1378cad768590b300ceb2423f63e604b0665aec17a5c2f9dfa17",
+      "opcodes": ["mov", "ret"]
+    },
+    {
       "name": "visitDirectDrawDisplayMode",
       "entry": "0x005CBB40",
       "end": "0x005CBC97",
@@ -2198,6 +2219,13 @@
       "opcodes": ["and", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test"]
     },
     {
+      "name": "nextOriginalDisplayMode",
+      "entry": "0x005DCE90",
+      "end": "0x005DCEA9",
+      "sha256": "c385c66713ce2c8fd76a64f6f9e77f7410816fb059035862e2513510e23a9f53",
+      "opcodes": ["jne", "mov", "ret", "test", "xor"]
+    },
+    {
       "name": "registerMilesExitHandler",
       "entry": "0x005DD390",
       "end": "0x005DD3A0",
@@ -2231,6 +2259,13 @@
       "end": "0x0061D8FC",
       "sha256": "f7724488fd2b2c6b247e5d0b0f5eca2db9a1749a1ab676f93ba472fd9aa82e9f",
       "opcodes": ["add", "and", "call", "cmp", "inc", "je", "jmp", "jne", "lea", "leave", "mov", "movsx", "or", "pop", "push", "ret", "sbb", "sub", "xchg", "xor"]
+    },
+    {
+      "name": "formatRendererDiagnosticBounded",
+      "entry": "0x0061DCBA",
+      "end": "0x0061DD0B",
+      "sha256": "c169ea810883e23f9d9a976ee558e35eec7cabc063b915ff2a36ad78af3c499b",
+      "opcodes": ["add", "and", "call", "dec", "jmp", "js", "lea", "leave", "mov", "pop", "push", "ret", "sub"]
     },
     {
       "name": "legacyDirectDrawEnumerateImport",
@@ -2678,6 +2713,24 @@
       "address": "0x00654260",
       "size": 8,
       "sha256": "00a5c30d8496b574ffa4adf3727999c162777f0c26004166a247eb4c0ee81013"
+    },
+    {
+      "name": "rendererDiagnosticPrefix",
+      "address": "0x00664614",
+      "size": 21,
+      "sha256": "9ec75110317525790c0181ee73e3158ef07a0614593fd7e65e1fd9d0aa304734"
+    },
+    {
+      "name": "rendererDirectDrawSuccessMessage",
+      "address": "0x006646BC",
+      "size": 55,
+      "sha256": "e0279428bc9699f75f5e2eb7cba08d852e8f169fd31996fd27d9640f54870a43"
+    },
+    {
+      "name": "rendererBeginDirectDrawMessage",
+      "address": "0x006647FC",
+      "size": 55,
+      "sha256": "9abc89140588e6c1ddd2f237a6fee468633c0ccc07c86a2cf8ecd0197a64f02c"
     }
   ]
 }
