@@ -6,14 +6,13 @@ if [[ $# -lt 1 ]]; then
     exit 2
 fi
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-compiler=${A2_RACER_4:-"$root/../A2 Racer 4"}
-revision=54abd211306a87c1f1a49c9bcc632fa8cef68e65
+python=${PYTHON:-python3}
 output=$1
 shift
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-git -C "$compiler" archive "$revision" -- tools/recomp/{build,lift,recompile,replacements,wasmgen}.py | tar -xf - -C "$scratch"
-"${PYTHON:-python3}" -B "$root/tools/translation/link_davilex.py" \
+"$python" -B "$root/tools/translation/bootstrap_a2.py" "$scratch"
+"$python" -B "$root/tools/translation/link_davilex.py" \
     --reference "$scratch" --inventory "$root/original-game-decompiled/davilex" \
     --executable "$root/work/media/disc/Beach King.exe" --output "$output" "$@"
 wasm-validate "$output/program.wasm"
