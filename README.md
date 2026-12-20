@@ -1,6 +1,6 @@
 # Beach King Stunt Racer compatibility port
 
-**Functional coverage. The original Davilex PC build reaches localized menus in English, Dutch, French and German under Wine. English St. Tropez Harbour runs under Wine and a Windows XP guest. A Chromium preview has rendered the original title, menu and Harbour flythrough. The full campaign, bonus unlocks, regional releases and distributable desktop packages are pending. Full parity is authorized and starts as soon as the port is complete.**
+**Functional coverage. The original Davilex PC build reaches localized menus in English, Dutch, French and German under Wine. English St. Tropez Harbour runs under Wine, in a Windows XP guest and in the local Chromium preview. A real Left Ski banked 1,200 points under Wine. The full campaign, bonus unlocks, regional releases and public desktop packages are pending. Full parity is authorized and starts as soon as the port is complete.**
 
 The project runs the original Win32 program and its game data. The first reference is the supplied Davilex CD image. Release candidates must pass the original installer or an equivalent verified provisioning path with access protections intact.
 

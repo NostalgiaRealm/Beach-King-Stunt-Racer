@@ -21,6 +21,8 @@ Checked on 20 December 2026 in Europe/Amsterdam. The search found no published b
 
 The search did not surface a publisher PC demo or current digital release. The GOG page is a community request, and the localized 2005 magazine disc is a full retail-era reissue. The search used public listing and source metadata and made no game, disc, or patch file transfers. [GOG Dreamlist entry](https://www.gog.com/dreamlist/game/bikini-beach-stunt-racer-2003)
 
+A later bounded acquisition check on 20 December reached the normal public download for the catalogued Novy Disk MDF/MDS. The transfer advanced too slowly to finish within a short run. It was stopped with 35,651,584 bytes retained in `work/media/regional/Beach_King_Stunt_Racer_RUS_ISO.partial`. This is incomplete and has not been installed or counted as a verified edition. The catalogue also identifies an English ISO reported as from original unprotected retail media. Its identity relative to the supplied Davilex disc remains unverified. [Windows files catalogue](https://www.old-games.ru/game/download/11984.html)
+
 ## Publication path
 
 - `https://games.nostalgiarealm.com/beachkingstuntracer/` returned HTTP 404. The public Ready to Play page returned HTTP 200 without a matching title or game slug. A local text search of the Nostalgia Realm website working directory found no matching title or slug. Confirm the deployment configuration before creating the path. [Proposed URL](https://games.nostalgiarealm.com/beachkingstuntracer/) · [Ready to Play](https://www.nostalgiarealm.com/ready-to-play/)
