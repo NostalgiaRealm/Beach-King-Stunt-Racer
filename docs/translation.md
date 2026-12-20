@@ -1,10 +1,23 @@
 # Win32 x86-to-WebAssembly feasibility
 
-## Result on 2026-12-20
+## Build-time translation of original Beach King code
 
-The RedCat SuperKarts loader, lifter, Wasm encoder and host dispatch run an independent 32-bit Windows test executable successfully. The A2 Racer 4 and RedCat SuperKarts game build drivers cannot build the supplied Beach King executables as configured. Both are coupled to their own inputs, entry points and host interfaces, and the renderer implements DirectX 5-era Direct3D interfaces. The Davilex disc executable contains Direct3D 7 interface IDs and requires Miles Sound System. No Beach King code has run in a translated Wasm module.
+Rick selected the A2 Racer 4 build-time approach for the release. On December 20 the RedCat PE loader and A2-derived lifter compiled the complete original Davilex renderer transform helper at `0x005DA8F0–0x005DA9BB` (end exclusive). The helper contains 57 x86 instructions and makes no calls. It is a conditional callee of an observed Harbour draw path. Its live frequency remains unmeasured. [Original Harbour draw ranges](../work/reference/harbour-uop/r9-gameplay-head-spans.json) · [Counted call-path evidence](../work/reference/harbour-uop/davilex-r9-reviewed-heads-1/result.json)
 
-The port uses Berrry Wine, which executes the original Win32 x86 guest inside its WebAssembly compatibility runtime. The browser and offline Electron previews use the original installed Davilex and Cosmi executables and their verified disc data. The loose variant remains an inventory item while its provenance and normal launch are unresolved. [Browser compatibility and editions](web-preview.md) · [Offline desktop preview](desktop-preview.md)
+Node executed the **806-byte Wasm module** with no host imports. Across 65 isolated inputs with x87 control word `0x027F`, the translated routine matched an independent Unicorn run of the original x86 for the full scratch-memory image and the checked EAX, EDX and ESP effects. The fixed transform produced `(2, −3, 4, 7.5)` and incremented the original renderer counter. The compiler emits code and initializes test inputs in the verifier. The artifact includes no original PE data segments. [Build and comparison receipt](../work/translation/davilex-harbour-transform/receipt.json)
+
+```bash
+~/.local/share/reverse-engineering/python-analysis/bin/python tools/translation/harbour_transform.py \
+  --reference '/home/rick/Documents/Rebuilds/RedCat Superkarts Recomp' \
+  --executable 'work/media/disc/Beach King.exe' \
+  --output work/translation/davilex-harbour-transform-retest
+```
+
+Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces when the translated draw path crosses those boundaries. A compiled call to rendering must preserve the original guest return-address and stack provenance that the current widescreen classifier uses. Wider coverage and in-game verification are required before attributing any frame-rate improvement to the translated code. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
+
+## Earlier compatibility preview
+
+The original A2 Racer 4 and RedCat game build drivers are tied to their own inputs, entry points and DirectX 5-era host interfaces. The Davilex disc executable uses Direct3D 7 and requires Miles Sound System. The Berrry browser and offline Electron previews run the original Davilex and Cosmi games and provide a gameplay reference during the translation work. The loose variant remains an inventory item while its provenance and normal launch are unresolved. [Browser compatibility and editions](web-preview.md) · [Offline desktop preview](desktop-preview.md)
 
 ## Executable comparison
 

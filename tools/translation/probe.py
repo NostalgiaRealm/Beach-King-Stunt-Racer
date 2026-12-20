@@ -14,6 +14,26 @@ HERE = Path(__file__).resolve().parent
 IMPORT_NAME = "KERNEL32.DLL!MulDiv"
 
 
+def add_guest_globals(wasm, registers, types):
+    for name, kind, initial, index in (
+        ("g_edx", types.I32, 0, registers.G_EDX),
+        ("g_st0", types.F64, 0, registers.G_ST0),
+        ("g_st1", types.F64, 0, registers.G_ST1),
+        ("g_cw", types.I32, 0x27F, registers.G_CW),
+        ("g_esp", types.I32, 0, registers.G_ESP),
+        ("g_a", types.I32, 0, registers.G_A),
+        ("g_b", types.I32, 0, registers.G_B),
+        ("g_zf", types.I32, 0, registers.G_ZF),
+        ("g_ebx", types.I32, 0, registers.G_EBX),
+        ("g_ebp", types.I32, 0, registers.G_EBP),
+        ("g_esi", types.I32, 0, registers.G_ESI),
+        ("g_edi", types.I32, 0, registers.G_EDI),
+    ):
+        if wasm.add_global(kind, initial) != index:
+            raise ValueError(f"Translation ABI global ordering changed at {name}")
+        wasm.exports.append((name, 3, index))
+
+
 def build_fixture(work):
     (work / "kernel32.def").write_text("LIBRARY KERNEL32.dll\nEXPORTS\nMulDiv@12\n")
     subprocess.run(["nasm", "-f", "win32", "-o", "probe.obj", HERE / "probe.asm"], cwd=work, check=True)
@@ -53,14 +73,7 @@ def lift_fixture(reference, work):
     for name, params, results in MATH_IMPORTS:
         ctx.rt[name] = wasm.add_import("env", name, params, results)
 
-    for name, kind, initial, index in (
-        ("g_edx", W.I32, 0, R.G_EDX), ("g_st0", W.F64, 0, R.G_ST0), ("g_st1", W.F64, 0, R.G_ST1),
-        ("g_cw", W.I32, 0x27F, R.G_CW), ("g_esp", W.I32, 0, R.G_ESP), ("g_a", W.I32, 0, R.G_A),
-        ("g_b", W.I32, 0, R.G_B), ("g_zf", W.I32, 0, R.G_ZF), ("g_ebx", W.I32, 0, R.G_EBX),
-        ("g_ebp", W.I32, 0, R.G_EBP), ("g_esi", W.I32, 0, R.G_ESI), ("g_edi", W.I32, 0, R.G_EDI),
-    ):
-        wasm.add_global(kind, initial)
-        wasm.exports.append((name, 3, index))
+    add_guest_globals(wasm, R, W)
     for name, signature, locals_decl, body in build_runtime_helpers(ctx, len(wasm.imports)):
         wasm.add_func(signature, locals_decl, body.b, name)
 
