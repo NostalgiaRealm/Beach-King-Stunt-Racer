@@ -25,6 +25,10 @@ const expected = edition === 'cosmi' ? {
     introHeader: '924f38522c299d45813cb696140747be33733ce076eaa460ca5144e76ec4e477',
 };
 const LOGO_HEADER = '3db4b110f1e6d637e7b0b056c67930fc5783309cc3069776c39581e7eec57605';
+const HARBOUR_MUSIC = {
+    'Music_StTropez_01.wav': 'ed2770e483a2930bb65569e2a1cf3b8dd89a67b2adfb6254808296dd5c1ad663',
+    'Music_StTropez_02.wav': 'f3d5f76041a85c73ea6f292ffe841d757e9121c68c910a7ec15d0a5ec2272453',
+};
 const baseURL = new URL('http://127.0.0.1:8082/media/');
 const requests = [];
 const handles = new Map();
@@ -139,6 +143,7 @@ try {
     const { vfs, discProvider, entries, installPath } = mounted;
     const bootRequests = requests.length;
     const bootBytes = requests.reduce((sum, item) => sum + item.length, 0);
+    assert(bootRequests <= 40, `Cold heap-safe mount split into ${bootRequests} physical requests`);
     assert.equal(mounted.edition, edition);
     assert.equal(installPath, expected.installPath);
     assert.equal(vfs.cwd, expected.installPath);
@@ -171,13 +176,16 @@ try {
         }
     }
 
+    let arenaRequests;
     if (options.includes('--harbour-audio')) {
         await mounted.prepareArenaAudio('harbour');
         const count = requests.length;
-        assert(count > bootRequests);
-        for (const name of ['Music_StTropez_01.wav', 'Music_StTropez_02.wav']) {
+        arenaRequests = count - bootRequests;
+        assert(arenaRequests > 0 && arenaRequests <= 32, `Arena audio split into ${arenaRequests} physical requests`);
+        for (const [name, expectedDigest] of Object.entries(HARBOUR_MUSIC)) {
             const bytes = readResident(vfs, 'Data\\Music\\' + name);
-            assert.equal(new TextDecoder().decode(bytes.subarray(0, 4)), 'RIFF');
+            assert.equal(createHash('sha256').update(bytes).digest('hex'), expectedDigest, name);
+            assert.deepEqual(readResident(vfs, 'D:\\Data\\Music\\' + name), bytes, 'CD and installed copies share exact sound data');
         }
         assert.equal(new TextDecoder().decode(readResident(vfs, 'Data\\Sound\\M01_084.wav', 4)), 'RIFF');
         await mounted.prepareArenaAudio('harbour');
@@ -202,7 +210,7 @@ try {
     await assert.rejects(mount({ baseURL, catalog, ...selection, language: 'en' }), /range request returned HTTP 200/);
     assert(cancelled, 'A refused range must retire the whole-body response');
     console.log(JSON.stringify({ edition, installPath, discIdentity: { label: expected.label, serial: expected.serial },
-        bootRequests, bootBytes, requests: requests.length,
+        bootRequests, bootBytes, arenaRequests, requests: requests.length,
         bytes: requests.reduce((sum, item) => sum + item.length, 0),
         logo: movies.logo, intro: movies.intro, progress: Object.fromEntries(progress) }, null, 2));
 } finally {

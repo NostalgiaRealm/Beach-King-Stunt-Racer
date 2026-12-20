@@ -8,8 +8,17 @@ const [build, source, directory, codec = 'work/movie-codec', cosmi, ...args] = p
 assert(build && source && directory && !args.length,
     'Usage: node tools/translation/stage-player.mjs A2_BUILD ISO_STAGE NEW_OUTPUT [CODEC_DIR [COSMI_A2_BUILD]]');
 const catalog = JSON.parse(await readFile(join(source, 'media/catalog.json')));
-assert.equal(catalog.disc.file, 'davilex-5c515ff9a05a9a8f32921f091516c5485ea05bc169d4b61877b4a57a1f043cda.iso');
-if (cosmi) assert.equal(catalog.cosmi?.disc.sha256, '6def1ebdfdff39c5b9245e66ca3d7dfc5d4ef98bd3cbca612e040efc0dbbf8b8');
+const filtered = Boolean(catalog.disc.releaseMedia);
+const original = '5c515ff9a05a9a8f32921f091516c5485ea05bc169d4b61877b4a57a1f043cda';
+const projected = '51f0b3bc6a3407d96901ffa3db64405f3069b4efbc58863b0511fc4fbb217e23';
+if (filtered) {
+    assert.equal(catalog.disc.releaseMedia.originalSha256, original);
+    assert.equal(catalog.disc.releaseMedia.sha256, projected);
+}
+assert.equal(catalog.disc.file, filtered ? `davilex-release-${projected}.iso` : `davilex-${original}.iso`);
+if (cosmi) assert.equal(catalog.cosmi?.disc.sha256, filtered
+    ? 'a361f68c78cb45dcfe9c630e9989b9b28b7a7b2b36bb2c930b9f21de5dee42ab'
+    : '6def1ebdfdff39c5b9245e66ca3d7dfc5d4ef98bd3cbca612e040efc0dbbf8b8');
 await mkdir(directory);
 const dest = (...components) => join(directory, ...components);
 await mkdir(dest('runtime/lib'), { recursive: true });
@@ -26,7 +35,7 @@ await cp('web/recompiled', dest('recompiled'), { recursive: true, filter: path =
 const html = await readFile('web/recompiled/player.html', 'utf8');
 await writeFile(dest('index.html'), html.replace('<!-- edition -->', cosmi
     ? '<option value="cosmi-en">English (US) — Bikini Beach Stunt Racer</option>' : ''));
-for (const file of ['media-stream-host.mjs', 'disc-movie-decoder.mjs', 'disc-movie-worker.mjs']) {
+for (const file of ['fetch-retry.js', 'media-stream-host.mjs', 'disc-movie-decoder.mjs', 'disc-movie-worker.mjs']) {
     await copyFile(join('web', file), dest(file));
 }
 async function stageEdition(input, folder, expected) {

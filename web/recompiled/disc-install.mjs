@@ -56,7 +56,7 @@ function rangeGroups(records) {
     for (const record of records.toSorted((a, b) => a.offset - b.offset)) {
         const end = record.offset + record.length;
         const group = groups.at(-1);
-        if (group && record.offset <= group.end + MERGE_GAP && end - group.offset <= RANGE_BYTES) {
+        if (group && record.offset <= group.end + MERGE_GAP && Math.max(end, group.end) - group.offset <= RANGE_BYTES) {
             group.end = Math.max(group.end, end);
             group.records.push(record);
         } else {
@@ -78,15 +78,24 @@ function soundFiles(ini, all) {
 
 function composeCosmi({ SliceProvider, ConcatProvider }, disc, packs) {
     if (!Array.isArray(disc.segments) || !disc.segments.length) throw new Error('Missing original Cosmi disc segments');
+    let cursor = 0;
     const segments = disc.segments.map(([source, offset, length]) => {
         const pack = Object.hasOwn(packs, source) ? packs[source] : null;
         if (!pack || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length <= 0
             || offset > pack.size - length) throw new Error('Invalid original Cosmi disc segment');
-        return new SliceProvider(pack, offset, length);
+        const segment = { start: cursor, end: cursor + length, source: pack, offset, length };
+        cursor = segment.end;
+        return segment;
     });
-    const image = new ConcatProvider(segments, disc.name);
+    const image = new ConcatProvider(segments.map(({ source, offset, length }) => new SliceProvider(source, offset, length)), disc.name);
     if (image.size !== disc.bytes) throw new Error('Unexpected original Cosmi disc size');
-    return image;
+    return { image, physicalFile(offset, length) {
+        const segment = segments.findLast(item => item.start <= offset);
+        // The catalog projects whole shared files. A file spanning segments
+        // still reads through the original virtual disc provider.
+        if (!segment || offset + length > segment.end) return { source: image, offset };
+        return { source: segment.source, offset: segment.offset + offset - segment.start };
+    } };
 }
 
 /** Mount the selected original PC installation and its matching read-only CD. */
@@ -127,7 +136,8 @@ export async function mountBeachKingDisc({ baseURL, catalog, edition = 'davilex'
             extras = openPack(catalog.extras);
             extraCache = cached(extras, cacheOptions);
         }
-        image = edition === 'cosmi' ? composeCosmi(byteProvider, media.disc, { disc, extras }) : disc;
+        const projection = edition === 'cosmi' ? composeCosmi(byteProvider, media.disc, { disc, extras }) : null;
+        image = projection?.image ?? disc;
         cache = cached(image, cacheOptions);
         const vfs = new FilesystemImports.VirtualFS();
         vfs.cwd = installPath;
@@ -145,16 +155,17 @@ export async function mountBeachKingDisc({ baseURL, catalog, edition = 'davilex'
         });
         const files = new Map();
         const ready = new Set();
-        function install(name, record, backing) {
+        function install(name, record, backing, backingOffset = record.offset) {
             const key = name.toLowerCase();
             if (files.has(key)) throw new Error(`Duplicate original installed file: ${name}`);
-            vfs.setProviderFile(installPath + name, { provider: backing, offset: record.offset, length: record.length });
+            vfs.setProviderFile(installPath + name, { provider: backing, offset: backingOffset, length: record.length });
             files.set(key, { name, ...record });
         }
         function installDiscFile(name, entry) {
             if (!entry || entry.isDirectory) throw new Error(`Original disc file is missing: ${name}`);
             const { path, offset, length, hidden } = entry;
-            install(name, { source: image, discPath: path, attrs: hidden ? 3 : 1, offset, length }, discProvider);
+            const physical = projection?.physicalFile(offset, length) ?? { source: image, offset };
+            install(name, { ...physical, discPath: path, attrs: hidden ? 3 : 1, length }, discProvider, offset);
         }
         for (const [installed, source] of media.discFiles) installDiscFile(installed, entries.get(source.toLowerCase()));
         // The original installer leaves the movies on the disc. Additional C:
@@ -185,16 +196,29 @@ export async function mountBeachKingDisc({ baseURL, catalog, edition = 'davilex'
             onStage(phase, 0, total);
             for (const [source, siblings] of bySource) {
                 for (const { offset, end, records: batch } of rangeGroups(siblings)) {
-                    const bytes = new Uint8Array(end - offset);
-                    for (let cursor = offset; cursor < end; cursor += RANGE_BYTES) {
-                        const length = Math.min(end - cursor, RANGE_BYTES);
-                        const part = await source.readRange(cursor, length);
-                        if (!(part instanceof Uint8Array) || part.length !== length) throw new Error('Incomplete original media range');
-                        bytes.set(part, cursor - offset);
+                    const length = end - offset;
+                    async function readExact(start, size) {
+                        if (closed) throw new Error('Original game media is closed');
+                        const bytes = await source.readRange(start, size);
+                        if (!(bytes instanceof Uint8Array) || bytes.length !== size) throw new Error('Incomplete original media range');
+                        return bytes;
+                    }
+                    let bytes;
+                    if (length <= RANGE_BYTES) bytes = await readExact(offset, length);
+                    else {
+                        // Larger batches contain a single file. Assemble its
+                        // final backing with at most one temporary range.
+                        bytes = new Uint8Array(length);
+                        for (let cursor = 0; cursor < length; cursor += RANGE_BYTES) {
+                            const part = await readExact(offset + cursor, Math.min(length - cursor, RANGE_BYTES));
+                            bytes.set(part, cursor);
+                            if (cursor + part.length < length) onStage(phase, loaded + cursor + part.length, total);
+                        }
                     }
                     for (const record of batch) {
                         if (closed) throw new Error('Original game media is closed');
-                        const data = bytes.subarray(record.offset - offset, record.offset - offset + record.length);
+                        const data = record.offset === offset && record.length === bytes.length ? bytes
+                            : bytes.slice(record.offset - offset, record.offset - offset + record.length);
                         await afterFile?.(record.name, data);
                         if (closed) throw new Error('Original game media is closed');
                         const local = residentProvider(BytesProvider, data, record.name);
