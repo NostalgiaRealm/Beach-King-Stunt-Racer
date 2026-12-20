@@ -62,8 +62,8 @@ def validate_method(function, method):
             all(ins.ops[0].imm == method.argument_bytes for ins in returns),
             "Original renderer method stack cleanup changed")
 
-def add_texture_adapter(context, registers, types, host):
-    # One reviewed stdcall target supplies a status and leaves the guest stack pop to the thunk.
+def add_com_adapter(context, registers, types, host, stack_pop, name):
+    # The host supplies a status. The thunk handles the original stdcall stack pop.
     thunk = types.Code()
     thunk.get(0)
     thunk.call(host)
@@ -71,10 +71,10 @@ def add_texture_adapter(context, registers, types, host):
     thunk.get(3)
     thunk.gset(registers.G_EDX)
     thunk.get(0)
-    thunk.i32(COM_STACK_POP)
+    thunk.i32(stack_pop)
     thunk.op(types.I32_ADD)
     thunk.get(1)
-    return context.mod.add_func(context.type0, [], thunk.b, "d3d7_SetTextureStageState_stdcall")
+    return context.mod.add_func(context.type0, [], thunk.b, name)
 
 
 def build_module(reference, executable, stage):
@@ -99,7 +99,7 @@ def build_module(reference, executable, stage):
     trap = types.Code()
     trap.op(types.UNREACHABLE)
     invalid_target = module.add_func(context.type0, [], trap.b, "unmapped_guest_target")
-    target = add_texture_adapter(context, registers, types, host)
+    target = add_com_adapter(context, registers, types, host, COM_STACK_POP, "d3d7_SetTextureStageState_stdcall")
 
     machine_code = FnLifter(context, function).run()
     entry = module.add_func(context.type0, registers.LOCALS_DECL, machine_code, "davilex_texture_state")

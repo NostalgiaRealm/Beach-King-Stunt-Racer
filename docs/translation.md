@@ -54,6 +54,12 @@ Two renderer callees and the device method use test endpoints in this fixture. S
   --output work/translation/davilex-harbour-pass-retest
 ```
 
+### Indexed Harbour geometry
+
+With `--draw`, the build also compiles the original indexed-draw wrapper at `0x005D3A10–0x005D3C15` into the same module. Two independent x86 cases and the **8,285-byte Wasm** build followed the paired-descriptor path and submitted one `DrawIndexedPrimitiveVB` call each. The fixture uses the recorded Harbour buggy draw's 676 vertices, 1,698 indices and FVF `0x152`. The compiled call preserved all eight arguments and the original return address `0x005D3BF1`. Both cases matched the original scratch memory, including the two caller-stack byte updates. [Original buggy draw](browser-buggy-rendering.md) · [Indexed draw comparison](../work/translation/davilex-harbour-indexed-draw/receipt.json)
+
+The indexed-draw check uses test endpoints for five other renderer helpers and the device calls. It checks the original code through the draw submission and uses a synthetic vertex-buffer object. Rendering the original vertex data from a translated live race is open. Re-run the linked-pass command above with `--draw` and a new output directory to reproduce the comparison.
+
 Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces. The runtime must preserve the original guest return address and stack provenance that the widescreen classifier uses. A live translated race is required to measure performance. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
 
 ## Earlier compatibility preview

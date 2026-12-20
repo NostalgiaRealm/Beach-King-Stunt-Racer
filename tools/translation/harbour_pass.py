@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile a reviewed Harbour render pass and its original texture-state callees."""
+"""Compile the reviewed Harbour draw and render pass through their original texture-state calls."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from davilex_lift import CodeRange, PE_SHA256, build_functions, read_image, require, sha256, tool_hashes
-from harbour_texture import METHODS, VTABLE_OFFSET, add_texture_adapter, validate_method
+from harbour_texture import COM_STACK_POP, METHODS, VTABLE_OFFSET, add_com_adapter, validate_method
 from probe import add_guest_globals
 
 
@@ -28,24 +28,38 @@ DIRECT_CALLS = {
     0x005D91E2: 0x005D9670,
 }
 FIXTURE_CALLEES = {0x005D9300: 2, 0x005D9670: 3}
+DRAW = CodeRange(
+    0x005D3A10, 0x005D3C15, "779aacb52f75b83e3c652ad2a155924e0361f64e88ae5dbc331a1f81636bff70",
+    frozenset({"push", "mov", "test", "je", "jne", "xor", "jmp", "cmp", "jbe", "setne", "call", "pop", "ret"}),
+)
+DRAW_DIRECT_CALLS = {
+    0x005D3A5A: 0x005D4AE0, 0x005D3A79: 0x005D8720, 0x005D3A97: 0x005CE5A0,
+    0x005D3AC6: 0x005D3890, 0x005D3AF9: 0x005DB030, 0x005D3B0E: PASS.entry,
+    0x005D3B59: PASS.entry, 0x005D3BB3: 0x005D3890, 0x005D3BC4: PASS.entry, 0x005D3C0F: PASS.entry,
+}
+DRAW_FIXTURE_CALLEES = {0x005D4AE0: 1, 0x005D8720: 5, 0x005CE5A0: 3}
+DRAW_RETURNS = {0x005D3B3B: 32, 0x005D3B46: 31, 0x005D3BF1: 32, 0x005D3BFC: 31}
+DRAW_TARGET_OFFSET = 0x20
 
 
-def validate_pass(function):
+def validate_calls(function, expected_direct, expected_indirect, return_end, argument_bytes):
     from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_REG_ECX
 
     instructions = [instruction for block in function.blocks.values() for instruction in block.insns]
     calls = [instruction for instruction in instructions if instruction.mn == "call"]
     direct = {call.next: call.ops[0].imm for call in calls if call.ops[0].type == X86_OP_IMM}
-    require(direct == DIRECT_CALLS, "Unexpected original render-pass call graph")
+    require(direct == expected_direct, f"Unexpected original call graph at {function.addr:#x}")
     indirect = [call for call in calls if call.ops[0].type != X86_OP_IMM]
-    require(len(indirect) == 1 and indirect[0].next == 0x005D919E, "Unexpected render-pass vtable call")
-    operand = indirect[0].ops[0]
-    require(operand.type == X86_OP_MEM and operand.size == 4 and operand.base == X86_REG_ECX and
-            not operand.index and not operand.seg and operand.disp == 35 * 4,
-            "Expected the original IDirect3DDevice7 SetTexture vtable slot")
+    require({call.next for call in indirect} == expected_indirect.keys(), "Unexpected renderer vtable call sites")
+    for call in indirect:
+        operand = call.ops[0]
+        require(operand.type == X86_OP_MEM and operand.size == 4 and operand.base == X86_REG_ECX and
+                not operand.index and not operand.seg and operand.disp == 4 * expected_indirect[call.next],
+                f"Unexpected original IDirect3DDevice7 vtable slot at {call.addr:#x}")
     returns = [instruction for instruction in instructions if instruction.mn == "ret"]
-    require(len(returns) == 1 and returns[0].next == PASS.end and not returns[0].ops,
-            "Unexpected original render-pass return ABI")
+    require(len(returns) == 1 and returns[0].next == return_end, "Unexpected original renderer return")
+    operations = returns[0].ops
+    require((operations[0].imm if operations else 0) == argument_bytes, "Unexpected original renderer stack pop")
 
 
 def add_fixture_callee(context, registers, types, host, target, arg_count):
@@ -64,7 +78,7 @@ def add_fixture_callee(context, registers, types, host, target, arg_count):
     context.func_idx[target] = context.mod.add_func(context.type0, [], thunk.b, f"fixture_{target:08x}")
 
 
-def build_module(reference, executable):
+def build_module(reference, executable, draw=False):
     tools = reference / "tools/recomp"
     sys.path.insert(0, str(tools))
     from build import ModuleContext
@@ -73,8 +87,13 @@ def build_module(reference, executable):
     import wasmgen as types
 
     image = read_image(registers, executable, executable.read_bytes())
-    compiler, _ = build_functions(registers, image, (PASS, *(method.scope() for method in METHODS.values())))
-    validate_pass(compiler.funcs[PASS.entry])
+    scopes = [PASS, *(method.scope() for method in METHODS.values())]
+    if draw:
+        scopes.append(DRAW)
+    compiler, _ = build_functions(registers, image, scopes)
+    validate_calls(compiler.funcs[PASS.entry], DIRECT_CALLS, {0x005D919E: 35}, PASS.end, 0)
+    if draw:
+        validate_calls(compiler.funcs[DRAW.entry], DRAW_DIRECT_CALLS, DRAW_RETURNS, 0x005D3B9E, 36)
     for method in METHODS.values():
         validate_method(compiler.funcs[method.entry], method)
 
@@ -82,16 +101,29 @@ def build_module(reference, executable):
     module = context.mod
     texture = module.add_import("env", "setTextureStageState", [types.I32], [types.I32])
     fixture = module.add_import("env", "renderBoundary", [types.I32] * 3, [types.I32])
+    if draw:
+        draw_indexed = module.add_import("env", "drawIndexedPrimitiveVB", [types.I32], [types.I32])
     add_guest_globals(module, registers, types)
 
     trap = types.Code()
     trap.op(types.UNREACHABLE)
     unmapped = module.add_func(context.type0, [], trap.b, "unverified_render_target")
-    texture_adapter = add_texture_adapter(context, registers, types, texture)
-    for target, arg_count in FIXTURE_CALLEES.items():
+    texture_adapter = add_com_adapter(context, registers, types, texture, COM_STACK_POP,
+                                      "d3d7_SetTextureStageState_stdcall")
+    table = [unmapped, texture_adapter]
+    code_map = [1]
+    fixture_callees = FIXTURE_CALLEES
+    direct_calls = set(DIRECT_CALLS.values())
+    if draw:
+        table.append(add_com_adapter(context, registers, types, draw_indexed, 36, "d3d7_DrawIndexedPrimitiveVB"))
+        code_map.extend([0] * DRAW_TARGET_OFFSET)
+        code_map[DRAW_TARGET_OFFSET] = 2
+        fixture_callees = {**FIXTURE_CALLEES, **DRAW_FIXTURE_CALLEES}
+        direct_calls.update(DRAW_DIRECT_CALLS.values())
+    for target, arg_count in fixture_callees.items():
         add_fixture_callee(context, registers, types, fixture, target, arg_count)
 
-    unresolved = sorted(set(DIRECT_CALLS.values()) - compiler.funcs.keys() - FIXTURE_CALLEES.keys())
+    unresolved = sorted(direct_calls - compiler.funcs.keys() - fixture_callees.keys())
     context.func_idx.update(dict.fromkeys(unresolved, unmapped))
     first_index = len(module.imports) + len(module.funcs)
     for index, address in enumerate(compiler.funcs, first_index):
@@ -110,20 +142,24 @@ def build_module(reference, executable):
         wrapper.set(local)
     for parameter in range(4):
         wrapper.get(parameter)
-    wrapper.call(context.func_idx[PASS.entry])
+    root = DRAW if draw else PASS
+    wrapper.call(context.func_idx[root.entry])
     for local, register in enumerate(saved, 4):
         wrapper.get(local)
         wrapper.gset(register)
     entry = module.add_func(context.type0, [(len(saved), types.I32)], wrapper.b, "render_pass_entry")
 
-    module.table_size = 2
-    module.elems.append((0, [unmapped, texture_adapter]))
-    module.mem_pages = (registers.CODE_MAP + 2 + 0xFFFF) >> 16
-    module.data.append((registers.CODE_MAP, struct.pack("<H", 1)))
+    module.table_size = len(table)
+    module.elems.append((0, table))
+    module.mem_pages = (registers.CODE_MAP + 2 * len(code_map) + 0xFFFF) >> 16
+    module.data.append((registers.CODE_MAP, struct.pack(f"<{len(code_map)}H", *code_map)))
     module.exports.extend((("memory", 2, 0), ("renderPass", 0, entry)))
     abi = {"methodTarget": registers.MAP_LO, "methodSlot": VTABLE_OFFSET // 4,
            "callReturns": {address: stage for stage, method in METHODS.items() for address in method.call_returns},
-           "fixtureCallees": FIXTURE_CALLEES, "unresolvedDirectTargets": unresolved}
+           "fixtureCallees": fixture_callees, "unresolvedDirectTargets": unresolved}
+    if draw:
+        abi["draw"] = {"methodTarget": registers.MAP_LO + DRAW_TARGET_OFFSET, "methodSlot": 32,
+                       "callReturns": [address for address, slot in DRAW_RETURNS.items() if slot == 32]}
     return module.encode(), abi, tool_hashes(tools)
 
 
@@ -132,13 +168,16 @@ def main():
     parser.add_argument("--reference", required=True, type=Path, help="Local RedCat SuperKarts Recomp checkout")
     parser.add_argument("--executable", required=True, type=Path, help="Verified original Davilex disc executable")
     parser.add_argument("--output", required=True, type=Path, help="New directory for Wasm and verification receipt")
+    parser.add_argument("--draw", action="store_true", help="Include the original indexed-draw caller")
     args = parser.parse_args()
     sys.dont_write_bytecode = True
     executable = args.executable.resolve(strict=True)
     destination = args.output.resolve()
     require(not destination.exists(), "Use a new output directory")
-    wasm, abi, hashes = build_module(args.reference.resolve(strict=True), executable)
-    fixtures = subprocess.run([sys.executable, HERE / "harbour_pass_reference.py", "--executable", executable],
+    root = DRAW if args.draw else PASS
+    reference_file = "harbour_draw_reference.py" if args.draw else "harbour_pass_reference.py"
+    wasm, abi, hashes = build_module(args.reference.resolve(strict=True), executable, args.draw)
+    fixtures = subprocess.run([sys.executable, HERE / reference_file, "--executable", executable],
                               stdout=subprocess.PIPE, text=True, check=True, timeout=30)
 
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -153,8 +192,8 @@ def main():
         adapter.write_text(json.dumps(abi))
         result = subprocess.run(["node", HERE / "check-harbour-pass.mjs", module, cases, adapter],
                                 stdout=subprocess.PIPE, text=True, check=True, timeout=30)
-        receipt = {"sourceSha256": PE_SHA256, "entry": hex(PASS.entry), "endExclusive": hex(PASS.end),
-                   "codeSha256": PASS.digest, "wasmSha256": sha256(wasm), "wasmBytes": len(wasm),
+        receipt = {"sourceSha256": PE_SHA256, "entry": hex(root.entry), "endExclusive": hex(root.end),
+                   "codeSha256": root.digest, "wasmSha256": sha256(wasm), "wasmBytes": len(wasm),
                    "abi": abi, "lifterFiles": hashes, "verification": json.loads(result.stdout)}
         (staged / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         staged.rename(destination)
