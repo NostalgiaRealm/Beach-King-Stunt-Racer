@@ -1,6 +1,16 @@
-# Offline desktop preview
+# Offline desktop players
 
-The current desktop preview offers four Davilex languages and the English Cosmi edition. It runs the original executables and data through the same Berrry runtime as the web preview. Electron reads the staged files from an application-local `beachking://game/` origin. The local handler streams the original disc and installed extras in byte ranges, and the renderer retains its normal sandbox. The application opens no HTTP server and blocks external web, WebSocket and file requests from the renderer. The same origin is used on each launch so the selected app's IndexedDB storage persists in the local Electron profile. Use **Game → Choose language** to return to the chooser.
+## Compiled desktop player
+
+The [A2 package instructions](../desktop/README.md) build the same two compiled programs and five choices as the standalone web export. On December 21 the local `0.1.0-a2.1` assembly verified both PC programs and their projected discs, then copied and rehashed all 59 staged files for Linux x64, Windows x64, macOS arm64 and macOS x64. These are development builds. Each desktop opens `beachking-a2://game/` with the renderer sandbox and context isolation enabled. Its separate user profile holds the saves and graphics settings.
+
+The first Linux launch on a plain virtual X display showed the [chooser](../work/translation/web-a2-tests/linux1/00-cold-desktop.png) but [failed to create WebGL 2](../work/translation/web-a2-tests/linux1/failure.png). A [Vulkan replay](../work/translation/web-a2-tests/linux2/report.json) used the Radeon RX 6700 XT and the Davilex English program. It played both clips, opened Harbour, [jumped](../work/translation/web-a2-tests/linux2/14-jump.png), [paused](../work/translation/web-a2-tests/linux2/16-pause.png) and [resumed](../work/translation/web-a2-tests/linux2/17-resume.png). Recorded sound reached −9.2 dBFS peak.
+
+The [Linux default graphics test](../work/translation/web-a2-tests/linux5/report.json) used a private GPU-backed Gamescope desktop. Electron chose AMD OpenGL without any renderer override. The [first visible window](../work/translation/web-a2-tests/linux5/00-cold-desktop.png) opened all five choices. The English US program showed its [Bikini Beach title](../work/translation/web-a2-tests/linux5/03-title.png), drove through [Harbour](../work/translation/web-a2-tests/linux5/13-drive.png) and filled the 1100×732 viewport in [Pause](../work/translation/web-a2-tests/linux5/16-pause.png) and [Resume](../work/translation/web-a2-tests/linux5/17-resume.png). The sink recorded −21 dBFS mean and −10.2 dBFS peak. Both runs had only loopback, no network routes and a new process that retained the selected 0.75× scale.
+
+## Earlier compatibility previews
+
+The earlier desktop preview offers four Davilex languages and the English Cosmi edition. It runs the original executables and data through the same Berrry runtime as the web preview. Electron reads the staged files from an application-local `beachking://game/` origin. The local handler streams the original disc and installed extras in byte ranges, and the renderer retains its normal sandbox. The application opens no HTTP server and blocks external web, WebSocket and file requests from the renderer. The same origin is used on each launch so the selected app's IndexedDB storage persists in the local Electron profile. Use **Game → Choose language** to return to the chooser.
 
 ## Assemble locally
 

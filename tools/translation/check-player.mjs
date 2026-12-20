@@ -6,17 +6,22 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const [url, directory, engine = 'chromium', route = 'title', ...extra] = process.argv.slice(2);
 assert(url && directory && extra.length === 0);
-assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','benchmark'].includes(route));
+assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','recovery','benchmark'].includes(route));
 if (route === 'benchmark') assert.equal(engine, 'chromium');
 const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const address = new URL(url);
-assert(['localhost', '127.0.0.1'].includes(address.hostname));
+const linux = engine === 'linux';
+if (linux) assert(['title','drive','ski'].includes(route));
+const address = new URL(linux ? 'beachking-a2://game/' : url);
+if (!linux) assert(['localhost', '127.0.0.1'].includes(address.hostname));
 address.searchParams.set('diagnostics', '1');
 await mkdir(directory);
 const args = ['--use-angle=vulkan', '--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE', '--ignore-gpu-blocklist'];
-const browser = await playwright[engine].launch({ headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) });
-const evidence = { engine, version: browser.version(), route, console: [], errors: [], states: [], requests: [] };
+const evidence = { engine, route, console: [], errors: [], states: [], requests: [] };
+const browser = linux
+    ? await (await import('../../desktop/check-linux.mjs')).linuxPlayer({ playwright, portable: url, directory, evidence })
+    : await playwright[engine].launch({ headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) });
+evidence.version = browser.version();
 let page;
 async function capture(name) {
     const state = await page.evaluate(() => {
@@ -96,13 +101,18 @@ try {
             evidence.timing = await measureHarbour(page, directory, capture);
             console.log(evidence.timing);
         }
-        if (['drive','ski','display'].includes(route)) {
+        if (['drive','ski','display','recovery'].includes(route)) {
             await press('Escape');
             await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
             for (const [label, delay] of [['10-after-skip', 900], ['11-grid', 1500], ['12-ready', 1600]]) {
                 await sleep(delay);
                 await capture(label);
             }
+            if (route === 'recovery') {
+                const { resetGraphics } = await import('./check-display.mjs');
+                await resetGraphics(page, capture, false);
+            }
+            const audioCapture = linux ? browser.record().catch(error => evidence.errors.push(error.message)) : null;
             await page.keyboard.down('ArrowUp');
             if (route === 'ski') {
                 await sleep(790);
@@ -137,6 +147,7 @@ try {
                 await sleep(1150);
                 await capture('15-land');
             }
+            await audioCapture;
             const ready = evidence.states.find(state => state.name === '12-ready');
             const moving = evidence.states.at(-1);
             assert(ready.graphics.hud && moving.graphics.hud, 'Expected the original player HUD');
@@ -155,6 +166,10 @@ try {
                 const { checkDisplay } = await import('./check-display.mjs');
                 evidence.display = await checkDisplay(page, capture);
             }
+            if (route === 'recovery') {
+                const { resetGraphics } = await import('./check-display.mjs');
+                await resetGraphics(page, capture, true);
+            }
             await press('Enter');
             await page.waitForFunction(() => window.beachKingReport.phase === 'error'
                 || window.beachKingReport.graphics.hud, null, { timeout: 8500 });
@@ -163,6 +178,7 @@ try {
             assert(resumed.graphics.hud && !resumed.graphics.paused);
         }
     }
+    if (linux) await browser.verify();
     assert.deepEqual(evidence.errors, []);
     evidence.passed = true;
 } catch (error) {

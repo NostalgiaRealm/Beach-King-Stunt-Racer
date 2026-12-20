@@ -21,3 +21,14 @@ python3 -B desktop/archive-release.py --channel a2 0.1.0-a2.1 \
 ```
 
 The Windows entry is `Beach King Stunt Racer A2.exe`. The Linux entry is `beach-king-stunt-racer-a2`. The macOS portable retains the original Electron application bundle layout. Use the whole portable directory. To test a clean profile, set `BEACH_KING_A2_DESKTOP_PROFILE` to an empty test directory. For save testing, use the game's own Save and Exit commands before reopening.
+
+## Linux offline test
+
+Run this one at a time with a new output directory. Set `PLAYWRIGHT_MODULE` to an installed Playwright module if the project cannot resolve it. The script needs a working Pulse server, FFmpeg, ImageMagick, Bubblewrap, Xvfb and WebGL 2. It creates a private audio sink, a network namespace with only loopback, and a fresh user profile. The screenshots and JSON retain the build manifest hash and reported GPU.
+
+```bash
+BK_LINUX_VULKAN=1 bash desktop/check-linux.sh \
+  work/desktop-a2/beach-king-stunt-racer-a2-linux-x64 work/qa-linux drive
+```
+
+The example explicitly selects hardware Vulkan in Xvfb. Leave `BK_LINUX_VULKAN` unset for Electron's normal GPU selection. For a private hardware desktop set `BK_GAMESCOPE_CAPTURE` to the absolute path of a local Gamescope screenshot helper that accepts the destination PNG path. Use `BK_LANGUAGE=cosmi-en` for the US edition. [Results and limitations](../docs/desktop-preview.md#compiled-desktop-player)
