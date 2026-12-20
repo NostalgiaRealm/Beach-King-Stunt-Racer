@@ -18,7 +18,8 @@ assert.equal(sha256(bytes), link.wasmSha256);
 assert.equal(original.peSha256, link.imageSha256);
 const [entry] = original.code;
 const { layout } = original;
-assert.equal(link.procedures[entry.entry], layout.manager ? 'dispatchInputDevices' : 'pollKeyboard');
+const routine = layout.frameThis ? 'dispatchHarbourFrame' : layout.manager ? 'dispatchInputDevices' : 'pollKeyboard';
+assert.equal(link.procedures[entry.entry], routine);
 const timer = Number(Object.keys(link.procedures).find(address => link.procedures[address] === 'elapsedSeconds'));
 assert(Number.isInteger(timer));
 const module = await WebAssembly.compile(bytes);
@@ -49,6 +50,8 @@ for (const session of original.cases) {
     apply(session.input.globals);
     apply(session.input.writes);
     const calls = [];
+    const phaseCalls = [];
+    const frameOrder = [];
     let active;
 
     function observe(name, esp, count, handler) {
@@ -71,6 +74,7 @@ for (const session of original.cases) {
             }
         }
         calls.push({ name, this: args[0], args, esp, returnVa: word(esp), hresult: result, pressed: [...scanCodes] });
+        if (layout.frameThis) frameOrder.push(name);
         return result;
     }
 
@@ -80,6 +84,16 @@ for (const session of original.cases) {
         esp => observe('GetDeviceState', esp, 3, frame => keyboard.getDeviceState(frame)));
     const nativeTargets = [[layout.vtable + 0x1c, word(layout.vtable + 0x1c), acquire],
         [layout.vtable + 0x24, word(layout.vtable + 0x24), readState]];
+    for (const { offset, name } of layout.phaseMethods ?? []) {
+        const address = layout.frameVtable + offset;
+        const target = word(address);
+        const thunk = machine.makeThunk(name, 0, (esp, ecx) => {
+            phaseCalls.push({ name, target, ecx, esp, returnVa: word(esp), args: [], hresult: 0 });
+            frameOrder.push(name);
+            return 0;
+        });
+        nativeTargets.push([address, target, thunk]);
+    }
     for (const [address, , target] of nativeTargets) write(address, target);
     assert.equal(machine.call(acquire, [layout.device]).eax, 0);
 
@@ -94,19 +108,29 @@ for (const session of original.cases) {
     const events = [];
     const elapsed = [];
     const mappedEvents = [];
+    const phases = [];
     for (const poll of session.polls) {
         active = poll;
         calls.length = 0;
+        phaseCalls.length = 0;
+        frameOrder.length = 0;
         ticks.push(origin + BigInt(Math.round(poll.input.time * 1000000)));
         machine.call(timer);
         assert.equal(ticks.length, 0);
         const time = machine.x87Result;
         assert.equal(time, poll.input.time);
         apply(poll.input.writes);
-        machine.view.setFloat32(poll.input.registers.esp + 4, time, true);
+        const elapsedAddress = layout.frameThis ? layout.frameThis + layout.timerOffset : poll.input.registers.esp + 4;
+        machine.view.setFloat32(elapsedAddress, time, true);
         assert.equal(normalizedHash(), poll.memory.beforeSha256, poll.name);
         const result = machine.invoke(entry.entry, poll.input.registers);
         assert.deepEqual(calls, poll.calls, poll.name);
+        if (layout.frameThis) {
+            assert.deepEqual(phaseCalls, poll.phaseCalls, `${poll.name} frame callbacks`);
+            assert.deepEqual(frameOrder, [...poll.calls, ...poll.phaseCalls].map(({ name }) => name),
+                `${poll.name} input before both frame callbacks`);
+            phases.push(phaseCalls.map(({ returnVa }) => returnVa));
+        }
         for (const [key, value] of Object.entries(result)) assert.equal(value, poll.output[key], `${poll.name}: ${key}`);
         assert.equal(machine.x87ControlWord, poll.output.fpcw);
         assert.equal(normalizedHash(), poll.memory.afterSha256, `${poll.name}: final guest memory`);
@@ -124,7 +148,8 @@ for (const session of original.cases) {
             mappedEvents.push(count);
         }
     }
-    summaries.push({ name: session.name, throttle, events, elapsed, ...(layout.manager && { mappedEvents }) });
+    summaries.push({ name: session.name, throttle, events, elapsed, ...(layout.manager && { mappedEvents }),
+        ...(layout.frameThis && { phases }) });
 }
 
 console.log(JSON.stringify({ cases: summaries, exactGuestScratch: true }));
