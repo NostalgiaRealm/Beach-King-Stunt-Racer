@@ -11,6 +11,10 @@ protocol.registerSchemesAsPrivileged([{ scheme: gameScheme, privileges: {
 app.setName(name);
 app.commandLine.appendSwitch('disable-background-networking');
 if (process.platform === 'linux') app.commandLine.appendSwitch('disable-setuid-sandbox');
+// Wine/DXVK lacks the swap chain Chromium requests through DirectComposition.
+if (process.platform === 'win32' && process.env.WINELOADER && process.env.WINECONFIGDIR) {
+    app.commandLine.appendSwitch('disable-direct-composition');
+}
 
 if (process.env.BEACH_KING_DESKTOP_PROFILE) {
     const profile = resolve(process.env.BEACH_KING_DESKTOP_PROFILE);
