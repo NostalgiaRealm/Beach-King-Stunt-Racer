@@ -17,6 +17,10 @@ export class DirectDrawPresentHost {
         this.#surfaces.set(receiver, { backBuffer, lost });
     }
 
+    unregisterSurface(receiver) {
+        this.#surfaces.delete(receiver);
+    }
+
     isLost(esp) {
         const receiver = this.#stack(esp, 2).getUint32(4, true);
         return this.#surfaceStatus(receiver);

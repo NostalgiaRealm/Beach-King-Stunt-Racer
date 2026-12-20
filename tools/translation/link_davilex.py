@@ -88,13 +88,23 @@ def imported_addresses(functions, image, registers):
     return sorted(addresses)
 
 
-def add_data(module, image, specification):
+def add_data(module, image, specification, scopes, functions):
     ranges = []
     for row in specification:
         start = int(row["address"], 16)
         end = start + row["size"]
-        require(start < end and any(name != ".text" and va <= start and end <= va + raw_size
-                for name, va, _, _, raw_size in image.sections), f"Invalid original data range at {start:#x}")
+        if "codeTableOf" in row:
+            owner = int(row["codeTableOf"], 16)
+            require(owner in scopes, f"Original table references missing procedure {owner:#x}")
+            scope = scopes[owner]
+            require(scope.start <= start < end <= scope.end and any(
+                table.operand_base + 4 * (table.first_index + table.count) == start for table in scope.switches
+            ) and all(insn.next <= start or end <= insn.addr
+                      for block in functions[owner].blocks.values() for insn in block.insns),
+                    f"Invalid original in-code data table at {start:#x}")
+        else:
+            require(start < end and any(name != ".text" and va <= start and end <= va + raw_size
+                    for name, va, _, _, raw_size in image.sections), f"Invalid original data range at {start:#x}")
         require(all(end <= low or start >= high for low, high in ranges), "Overlapping initial data ranges")
         data = bytes(image.mem[start - image.base:end - image.base])
         require(sha256(data) == row["sha256"], f"Original data bytes changed at {start:#x}")
@@ -327,7 +337,7 @@ def link(reference, executable, specification, trace=()):
     for index, address in enumerate(addresses, registers.N_THUNKS + 1):
         slot = registers.CODE_MAP + 2 * (address - registers.MAP_LO)
         module.data.append((slot, struct.pack("<H", index)))
-    ranges = add_data(module, image, specification["data"])
+    ranges = add_data(module, image, specification["data"], scopes, compiler.funcs)
     iat = [{"address": address, "slot": slot, "name": image.iat[address]} for address, slot in sorted(context.imp_thunk.items())]
     for row in iat:
         module.data.append((row["address"], struct.pack("<I", registers.THUNK_BASE + row["slot"])))

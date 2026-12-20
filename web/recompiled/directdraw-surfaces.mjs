@@ -1,0 +1,301 @@
+import { DirectDrawPresentHost } from './directdraw-present.mjs';
+
+const S_OK = 0;
+const E_INVALIDARG = 0x80070057;
+const E_NOINTERFACE = 0x80004002;
+const E_NOTIMPL = 0x80004001;
+const E_OUTOFMEMORY = 0x8007000e;
+const DDERR_CANNOTATTACHSURFACE = 0x8876000a;
+const DDERR_SURFACEALREADYATTACHED = 0x8876019a;
+const DDERR_SURFACENOTATTACHED = 0x887601cc;
+const DDERR_NOCOOPERATIVELEVELSET = 0x887600d4;
+const DDERR_PRIMARYSURFACEALREADYEXISTS = 0x88760234;
+const DDERR_NOTFOUND = 0x887600ff;
+const DDERR_NOEXCLUSIVEMODE = 0x887600e1;
+
+export const SURFACE_DESC_BYTES = 124; // 32-bit DDSURFACEDESC2.
+const PIXEL_FORMAT_BYTES = 32;
+const ROOM_BYTES = 0x400;
+const OBJECT_BYTES = 0x10;
+const SURFACE_VTABLE_OFFSET = 0x200;
+const CLIPPER_VTABLE_OFFSET = 0x300;
+const DESC_CAPS = 0x1;
+const DESC_HEIGHT = 0x2;
+const DESC_WIDTH = 0x4;
+const DESC_PITCH = 0x8;
+const DESC_BACK_BUFFERS = 0x20;
+const DESC_PIXEL_FORMAT = 0x1000;
+const DESC_REFRESH = 0x40000;
+const CAP_BACK_BUFFER = 0x4;
+const CAP_COMPLEX = 0x8;
+const CAP_FLIP = 0x10;
+const CAP_FRONT_BUFFER = 0x20;
+const CAP_PRIMARY = 0x200;
+const CAP_3D_DEVICE = 0x2000;
+const CAP_ZBUFFER = 0x20000;
+const DEPTH_FORMAT = [PIXEL_FORMAT_BYTES, 0x400, 0, 16, 0, 0xffff, 0, 0]; // DDPF_ZBUFFER, D16.
+const COLOR_SURFACE_CAPS = CAP_PRIMARY | CAP_COMPLEX | CAP_FLIP | 0x10006840;
+const SURFACE_IID = '805a67069b3bd211b92f00609797ea5b';
+const CLIPPER_IID = '85db146c33a7ce11a5210020af0be560';
+const UNKNOWN_IID = '0000000000000000c000000000000046';
+const COLOR_MASKS = {
+    16: [0xf800, 0x07e0, 0x001f],
+    32: [0xff0000, 0x00ff00, 0x0000ff],
+};
+
+function putWords(view, address, words) {
+    for (let index = 0; index < words.length; index++) view.setUint32(address + index * 4, words[index], true);
+}
+
+export function writeDepthFormat(view, address) {
+    putWords(view, address, DEPTH_FORMAT);
+}
+
+export function writeSurfaceDescription(view, address, { width, height, bits, refreshRate = 0, caps = 0, backBuffers = 0 }) {
+    const flags = DESC_HEIGHT | DESC_WIDTH | DESC_PITCH | DESC_PIXEL_FORMAT
+        | (caps ? DESC_CAPS : 0) | (refreshRate ? DESC_REFRESH : 0) | (backBuffers ? DESC_BACK_BUFFERS : 0);
+    new Uint8Array(view.buffer, address, SURFACE_DESC_BYTES).fill(0);
+    putWords(view, address, [SURFACE_DESC_BYTES, flags, height, width, Math.ceil(width * bits / 32) * 4, backBuffers, refreshRate]);
+    if (caps & CAP_ZBUFFER) writeDepthFormat(view, address + 0x48);
+    else putWords(view, address + 0x48, [PIXEL_FORMAT_BYTES, 0x40, 0, bits, ...COLOR_MASKS[bits], 0]);
+    view.setUint32(address + 0x68, caps, true);
+}
+
+/** Host COM objects for the game's color surfaces, depth buffers, flip chain and window clipper. */
+export class DirectDrawSurfaces {
+    #view;
+    #base;
+    #findWindow;
+    #objects = new Map();
+    #present;
+
+    constructor(machine, { scratchBase, findWindow, present }) {
+        this.#view = machine.view;
+        this.#base = scratchBase;
+        this.#findWindow = findWindow;
+        this.#present = new DirectDrawPresentHost(() => machine.view, present ?? (() => E_NOTIMPL));
+        const { STACK_LOW, STACK_TOP } = machine.layout;
+        if (!this.#valid(scratchBase, ROOM_BYTES) || scratchBase % 4
+            || (scratchBase < STACK_TOP && scratchBase + ROOM_BYTES > STACK_LOW)) {
+            throw new RangeError('DirectDraw surfaces require reserved guest memory outside the stack');
+        }
+        new Uint8Array(this.#view.buffer, scratchBase, ROOM_BYTES).fill(0);
+        const common = [
+            [0x00, 'QueryInterface', 3, this.#query], [0x04, 'AddRef', 1, this.#addRef], [0x08, 'Release', 1, this.#release],
+        ];
+        this.#bindMethods(machine, SURFACE_VTABLE_OFFSET, 'IDirectDrawSurface7', [...common,
+            [0x0c, 'AddAttachedSurface', 2, this.#attachDepth],
+            [0x14, 'Blt', 6, null, esp => this.#present.blt(esp)],
+            [0x20, 'DeleteAttachedSurface', 3, this.#detachDepth],
+            [0x2c, 'Flip', 3, null, esp => this.#present.flip(esp)],
+            [0x30, 'GetAttachedSurface', 3, this.#getAttached],
+            [0x58, 'GetSurfaceDesc', 2, this.#getSurfaceDesc],
+            [0x60, 'IsLost', 1, null, esp => this.#present.isLost(esp)],
+            [0x70, 'SetClipper', 2, this.#setClipper],
+        ]);
+        this.#bindMethods(machine, CLIPPER_VTABLE_OFFSET, 'IDirectDrawClipper', [...common,
+            [0x20, 'SetHWnd', 3, this.#setClipperWindow],
+        ]);
+    }
+
+    createSurface(adapter, descriptor, output, outer) {
+        if (!this.#valid(output, 4)) return E_INVALIDARG;
+        this.#put(output, 0);
+        if (outer || !this.#valid(descriptor, SURFACE_DESC_BYTES) || this.#word(descriptor) !== SURFACE_DESC_BYTES) return E_INVALIDARG;
+        if (!adapter.cooperative) return DDERR_NOCOOPERATIVELEVELSET;
+        const flags = this.#word(descriptor + 4);
+        const caps = this.#word(descriptor + 0x68);
+        const depth = Boolean(caps & CAP_ZBUFFER);
+        if (!(flags & DESC_CAPS) || (flags & ~(DESC_CAPS | DESC_WIDTH | DESC_HEIGHT | DESC_BACK_BUFFERS | DESC_PIXEL_FORMAT))
+            || !caps || (depth ? ![0x20800, 0x24000].includes(caps) : (caps & ~COLOR_SURFACE_CAPS))) return E_INVALIDARG;
+        const caps2 = this.#word(descriptor + 0x6c);
+        if (caps2 || this.#word(descriptor + 0x70) || this.#word(descriptor + 0x74)) return E_INVALIDARG;
+        const primary = Boolean(caps & CAP_PRIMARY);
+        const backBuffers = flags & DESC_BACK_BUFFERS ? this.#word(descriptor + 0x14) : 0;
+        const flipChain = CAP_COMPLEX | CAP_FLIP;
+        if (primary && adapter.primary) return DDERR_PRIMARYSURFACEALREADYEXISTS;
+        if ((caps & flipChain) || (flags & DESC_BACK_BUFFERS)) {
+            if (!primary || (caps & flipChain) !== flipChain || backBuffers !== 1) return E_INVALIDARG;
+            if (!adapter.exclusive) return DDERR_NOEXCLUSIVEMODE;
+        }
+        const dimensions = DESC_WIDTH | DESC_HEIGHT;
+        if (primary ? (flags & (dimensions | DESC_PIXEL_FORMAT)) : (flags & dimensions) !== dimensions) return E_INVALIDARG;
+        const { mode, window } = adapter;
+        const width = primary ? mode.width : this.#word(descriptor + 0x0c);
+        const height = primary ? mode.height : this.#word(descriptor + 0x08);
+        const bits = flags & DESC_PIXEL_FORMAT ? this.#word(descriptor + 0x54) : mode.bits;
+        if (!width || !height || width > 8192 || height > 8192 || !Object.hasOwn(COLOR_MASKS, bits)) return E_INVALIDARG;
+        if (depth) {
+            if (!(flags & DESC_PIXEL_FORMAT) ||
+                !DEPTH_FORMAT.every((value, i) => this.#word(descriptor + 0x48 + i * 4) === value)) return E_INVALIDARG;
+        } else if (flags & DESC_PIXEL_FORMAT && !this.#matchesColorFormat(descriptor + 0x48, bits)) return E_INVALIDARG;
+
+        const surface = { width, height, bits, caps: caps | (backBuffers ? CAP_FRONT_BUFFER : 0), window,
+            backBuffers, clipper: 0, attached: 0, depthBuffer: 0, primary, adapter, iid: SURFACE_IID };
+        const receiver = this.#allocate(surface, SURFACE_VTABLE_OFFSET);
+        if (!receiver) return E_OUTOFMEMORY;
+        if (backBuffers) {
+            const attached = { ...surface, caps: (caps & ~CAP_PRIMARY) | CAP_BACK_BUFFER, backBuffers: 0, primary: false };
+            surface.attached = this.#allocate(attached, SURFACE_VTABLE_OFFSET);
+            if (!surface.attached) {
+                this.#release(receiver);
+                return E_OUTOFMEMORY;
+            }
+            this.#present.registerSurface(surface.attached);
+        }
+        if (!depth) this.#present.registerSurface(receiver, { backBuffer: surface.attached });
+        if (primary) adapter.primary = receiver;
+        this.#put(output, receiver);
+        return S_OK;
+    }
+
+    createClipper(flags, output, outer) {
+        if (!this.#valid(output, 4)) return E_INVALIDARG;
+        this.#put(output, 0);
+        if (outer || flags) return E_INVALIDARG;
+        const handle = this.#allocate({ iid: CLIPPER_IID, window: 0 }, CLIPPER_VTABLE_OFFSET);
+        if (!handle) return E_OUTOFMEMORY;
+        this.#put(output, handle);
+        return S_OK;
+    }
+
+    surface(address) {
+        const state = this.#objects.get(address);
+        if (state?.iid !== SURFACE_IID) return null;
+        const { width, height, bits, caps, attached, clipper, depthBuffer } = state;
+        const window = this.#objects.get(clipper)?.window || state.window;
+        return { width, height, bits, caps, attached, depthBuffer, window };
+    }
+
+    retainRenderTarget(address, adapter) {
+        const surface = this.#objects.get(address);
+        if (surface?.adapter !== adapter || !(surface.caps & CAP_3D_DEVICE)) return false;
+        this.#addRef(address);
+        return true;
+    }
+
+    releaseRenderTarget(address) { this.#release(address); }
+
+    #getSurfaceDesc(receiver, output) {
+        const surface = this.#objects.get(receiver);
+        if (surface?.iid !== SURFACE_IID || !this.#valid(output, SURFACE_DESC_BYTES)
+            || this.#word(output) !== SURFACE_DESC_BYTES) return E_INVALIDARG;
+        writeSurfaceDescription(this.#view, output, surface);
+        return S_OK;
+    }
+
+    #getAttached(receiver, capsAddress, output) {
+        const surface = this.#objects.get(receiver);
+        if (surface?.iid !== SURFACE_IID || !this.#valid(capsAddress, 16) || !this.#valid(output, 4)) return E_INVALIDARG;
+        this.#put(output, 0);
+        const caps = this.#word(capsAddress);
+        const handle = caps & CAP_ZBUFFER ? surface.depthBuffer : surface.attached;
+        const attached = this.#objects.get(handle);
+        if (!caps || !attached || (attached.caps & caps) !== caps || this.#word(capsAddress + 4)
+            || this.#word(capsAddress + 8) || this.#word(capsAddress + 12)) return DDERR_NOTFOUND;
+        this.#addRef(handle);
+        this.#put(output, handle);
+        return S_OK;
+    }
+
+    #attachDepth(receiver, handle) {
+        const target = this.#objects.get(receiver);
+        const depth = this.#objects.get(handle);
+        if (target?.iid !== SURFACE_IID || depth?.iid !== SURFACE_IID) return E_INVALIDARG;
+        if (!(target.caps & CAP_3D_DEVICE) || !(depth.caps & CAP_ZBUFFER) || target.adapter !== depth.adapter
+            || target.width !== depth.width || target.height !== depth.height) return DDERR_CANNOTATTACHSURFACE;
+        if (target.depthBuffer) return DDERR_SURFACEALREADYATTACHED;
+        this.#addRef(handle);
+        target.depthBuffer = handle;
+        return S_OK;
+    }
+
+    #detachDepth(receiver, flags, handle) {
+        const target = this.#objects.get(receiver);
+        if (flags || !handle || target?.iid !== SURFACE_IID) return E_INVALIDARG;
+        if (target.depthBuffer !== handle) return DDERR_SURFACENOTATTACHED;
+        target.depthBuffer = 0;
+        this.#release(handle);
+        return S_OK;
+    }
+
+    #setClipper(receiver, handle) {
+        const surface = this.#objects.get(receiver);
+        if (surface?.iid !== SURFACE_IID || (handle && this.#objects.get(handle)?.iid !== CLIPPER_IID)) return E_INVALIDARG;
+        if (handle) this.#addRef(handle);
+        if (surface.clipper) this.#release(surface.clipper);
+        surface.clipper = handle;
+        return S_OK;
+    }
+
+    #setClipperWindow(receiver, flags, window) {
+        const clipper = this.#objects.get(receiver);
+        if (clipper?.iid !== CLIPPER_IID || flags || (window && !this.#findWindow(window))) return E_INVALIDARG;
+        clipper.window = window;
+        return S_OK;
+    }
+
+    #query(receiver, iid, output) {
+        if (!this.#valid(output, 4) || !this.#valid(iid, 16)) return E_INVALIDARG;
+        const object = this.#objects.get(receiver);
+        this.#put(output, 0);
+        if (!object) return E_INVALIDARG;
+        const bytes = new Uint8Array(this.#view.buffer, iid, 16);
+        const guid = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+        if (guid !== UNKNOWN_IID && guid !== object.iid) return E_NOINTERFACE;
+        this.#addRef(receiver);
+        this.#put(output, receiver);
+        return S_OK;
+    }
+
+    #allocate(object, vtable) {
+        let address = this.#base;
+        while (this.#objects.has(address)) address += OBJECT_BYTES;
+        if (address >= this.#base + SURFACE_VTABLE_OFFSET) return 0;
+        object.references = 1;
+        this.#objects.set(address, object);
+        this.#put(address, this.#base + vtable);
+        return address;
+    }
+
+    #addRef(receiver) {
+        const object = this.#objects.get(receiver);
+        return object ? ++object.references : 0;
+    }
+
+    #release(receiver) {
+        const object = this.#objects.get(receiver);
+        if (!object) return 0;
+        if (--object.references) return object.references;
+        this.#objects.delete(receiver);
+        this.#put(receiver, 0);
+        if (object.iid === SURFACE_IID) {
+            this.#present.unregisterSurface(receiver);
+            if (object.primary && object.adapter.primary === receiver) object.adapter.primary = 0;
+            if (object.attached) this.#release(object.attached);
+            if (object.depthBuffer) this.#release(object.depthBuffer);
+            if (object.clipper) this.#release(object.clipper);
+        }
+        return 0;
+    }
+
+    #matchesColorFormat(address, bits) {
+        return this.#word(address) === PIXEL_FORMAT_BYTES && this.#word(address + 4) === 0x40
+            && COLOR_MASKS[bits].every((mask, index) => this.#word(address + 16 + index * 4) === mask)
+            && !this.#word(address + 28);
+    }
+
+    #bindMethods(machine, vtable, owner, methods) {
+        for (const [offset, method, count, handler, direct] of methods) {
+            const thunk = machine.makeThunk(`${owner}.${method}`, count * 4, direct ?? (esp => {
+                const args = Array.from({ length: count }, (_, n) => this.#word(esp + 4 + n * 4));
+                return handler.apply(this, args);
+            }));
+            this.#put(this.#base + vtable + offset, thunk);
+        }
+    }
+
+    #valid(address, length) { return Number.isSafeInteger(address) && address > 0 && address + length <= this.#view.byteLength; }
+    #word(address) { return this.#view.getUint32(address, true); }
+    #put(address, value) { this.#view.setUint32(address, value, true); }
+}

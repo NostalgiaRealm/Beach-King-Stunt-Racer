@@ -19,6 +19,7 @@ FACTORY, CONCRETE_CTOR, GAME_CTOR, BASE_CTOR = 0x4294D0, 0x4294F0, 0x43E440, 0x4
 BASE_RETURN, ARENA_ITEM, ARENA_RETURN = 0x43E47C, 0x4518B0, 0x43E630
 ARENA_COMPLETE = 0x43E6F7
 ARENA_NEXT_TYPE, ARENA_NEXT_RETURN = 0x43F970, 0x43EB11
+FILE_ALIAS, FILE_ALIAS_RETURN = 0x559790, 0x4295C9
 ARENA_INSERT_CALLS = {ARENA_ITEM: 2, 0x452270: 1, 0x452400: 1, 0x452460: 1}
 ARENA_INSERT_RETURNS = (0x4518D2, ARENA_RETURN, 0x43E6B5, 0x43E6EE)
 OBJECT_BYTES = 0x530
@@ -105,6 +106,43 @@ ARENA_GROUPS = (
     ('Character', 'Character.ini', 0x621C10),
     ('CharacterRepresentation', '', 0),
 )
+LATER_ARENA_GROUPS = (
+    (0x64D600, 'CharacterRepresentation', 0x64D5E4, 'CharacterRepresentation.ini', 0x621C04),
+    (0x64D5D8, 'GameData', 0x64D5C8, 'GameData.ini', 0x621BF8),
+    (0x64D5B8, 'LoadingScreen', 0x64D5A4, 'LoadingScreen.ini', 0x621BEC),
+    (0x64B52C, 'Music', 0x64D598, 'Music.ini', 0x621BE0),
+    (0x64D590, 'Player', 0x64D584, 'Player.ini', 0x621BD4),
+    (0x64D574, 'ScrapbookItem', 0x64D564, 'Scrapbook.ini', 0x621BC8),
+    (0x64D55C, 'Still', 0x64D550, 'Still.ini', 0x621BBC),
+    (0x64D540, 'StillSequence', 0x64D52C, 'StillSequence.ini', 0x621BB0),
+    (0x64D520, 'StuntData', 0x64D510, 'StuntData.ini', 0x621BA4),
+    (0x64D504, 'Controller', 0x64D4F4, 'Controller.ini', 0x621B98),
+    (0x64D4EC, 'Preset', 0x64D4E0, 'Preset.ini', 0x621B8C),
+    (0x64D4D4, 'DebugData', 0x64D4C4, 'DebugData.ini', 0x621B80),
+    (0x64D4B4, 'MapCameraInfo', 0x64D4A0, 'MapCameraInfo.ini', 0x621B74),
+    (0x64D498, 'Couple', 0x64D48C, 'Couple.ini', 0x621B68),
+)
+APP_ALIAS_STAGE = {
+    CONCRETE_CTOR: (FILE_ALIAS_RETURN, 'constructConcreteGameApplicationPrefix'),
+    GAME_CTOR: (0x43E52B, 'constructNamedGameBase'),
+    0x43E5C0: (0x43F6E7, 'initializeArenaSettings'),
+    0x402130: (0x40214B, 'releaseReferenceCountedSetting'),
+    0x43F970: (0x43F980, 'initializeTypedSettingMetadata'),
+    0x4447E0: (0x4447ED, 'initializeEmbeddedSettingsField'),
+    0x44DC80: (0x44DCB4, 'initializeEmbeddedSettingsState'),
+    0x44DEF0: (0x44DFF7, 'initializeEmbeddedInputSettings'),
+    0x44E060: (0x44E0EC, 'assignOriginalInputCodes'),
+    0x61CF80: (0x61CFAA, 'copyDwordRange'),
+}
+FILE_ALIAS_NAME, FILE_ALIAS_DIRECTORY = 0x64B3A0, 0x64B3A8
+APP_ALIAS_DATA = {
+    FILE_ALIAS_NAME: (6, 'originalFileAliasName'),
+    FILE_ALIAS_DIRECTORY: (3, 'originalFileAliasDirectory'),
+    0x673CD8: (1, 'originalEmptyInputSettingsName'),
+    **{address: (len(text) + 1, f'original{label}{suffix}')
+       for label_address, label, name_address, name, _ in LATER_ARENA_GROUPS
+       for address, text, suffix in ((label_address, label, 'SettingName'), (name_address, name, 'IniName'))},
+}
 ENTRY_ARGUMENTS = {
     FACTORY: 0, CONCRETE_CTOR: 0, GAME_CTOR: 2, BASE_CTOR: 5, 0x49C570: 7, 0x49DA90: 6,
 }
@@ -140,15 +178,18 @@ def run(oracle, image, stop=BASE_RETURN):
     cpu = oracle.cpu
     require(oracle.invoke('initialize-ordinary-NT-CRT', 0x569F26, [1]) == 1 and oracle.word(CRT_MODE) == 1,
             'Original CRT did not select its ordinary process heap')
-    arena_insert = stop in (ARENA_COMPLETE, ARENA_NEXT_TYPE)
+    arena_insert = stop in (ARENA_COMPLETE, ARENA_NEXT_TYPE, FILE_ALIAS)
     code = STAGE_CODE | ARENA_STAGE if stop != BASE_RETURN else STAGE_CODE
     data = DATA | ARENA_DATA if stop != BASE_RETURN else DATA
     if arena_insert:
         code = code | ARENA_INSERT_STAGE
         data = data | ARENA_INSERT_DATA
-    if stop == ARENA_NEXT_TYPE:
+    if stop in (ARENA_NEXT_TYPE, FILE_ALIAS):
         code = code | ARENA_GROUP_STAGE
         data = data | ARENA_GROUP_DATA
+    if stop == FILE_ALIAS:
+        code = code | APP_ALIAS_STAGE
+        data = data | APP_ALIAS_DATA
     attach_constructor(cpu, oracle.admitted, image, code, data)
     before = len(oracle.calls)
     entries = []
@@ -179,7 +220,9 @@ def run(oracle, image, stop=BASE_RETURN):
     require(app == entries[1]['ecx'] == entries[5]['ecx'], 'Factory object was not published by the original base')
     descriptor = oracle.word(app + 0x14)
     require((oracle.word(app - 4) & 0x7FFFFF) * 16 == 0x540, 'Original factory object size changed')
-    require(oracle.word(app) == 0x624F10 and oracle.word(ACTIVE_REGISTRY), 'Original renderer base or registry was not initialized')
+    expected_type = 0x6211D4 if stop == FILE_ALIAS else 0x624F10
+    require(oracle.word(app) == expected_type and oracle.word(ACTIVE_REGISTRY),
+            'Original application or renderer registry type was not initialized')
     dwords = [oracle.word(app + offset) for offset in (0x360, 0x364, 0x368)]
     require(dwords == [0, 0, 0], 'Original display-option defaults changed')
     empty_left, empty_right = (oracle.word(app + offset) for offset in (0x36C, 0x370))
@@ -190,7 +233,9 @@ def run(oracle, image, stop=BASE_RETURN):
             and oracle.word(descriptor + 0x14) == 640 and oracle.word(descriptor + 0x1C) == 480,
             'Original renderer descriptor did not inherit title and default dimensions')
     extra = {}
-    if stop == ARENA_NEXT_TYPE:
+    if stop == FILE_ALIAS:
+        extra = completed_app_settings(oracle, app, arena_calls)
+    elif stop == ARENA_NEXT_TYPE:
         extra = inserted_arena_groups(oracle, app, arena_calls)
     elif arena_insert:
         extra = inserted_arena(oracle, app, arena_calls, arena_returns)
@@ -268,25 +313,55 @@ def read_arena_setting(oracle, address, label, ini, expected_metadata_type):
 
 def inserted_arena_groups(oracle, app, calls):
     cpu = oracle.cpu
-    table = app + 0x3FC
-    vtable, vector, used, capacity = struct.unpack('<IIHH', cpu.mem_read(table, 12))
-    require(vtable == 0x621C4C and vector and used == len(ARENA_GROUPS) and capacity == 8,
-            'Original settings-vector size at next metadata callback changed')
-    vector_items = struct.unpack(f'<{used}I', cpu.mem_read(vector, 4 * used))
-    slotted_items = struct.unpack(f'<{used}I', cpu.mem_read(table + 12, 4 * used))
-    require(vector_items == slotted_items and len(set(vector_items)) == used,
-            'Original inline settings slots differ from their vector')
-    items = [read_arena_setting(oracle, address, *expected)
-             for address, expected in zip(vector_items, ARENA_GROUPS, strict=True)]
-    require([call['entry'] for call in calls] == list(ARENA_INSERT_CALLS) * (used - 1) + [ARENA_ITEM, 0x452270],
+    table, items = arena_table(oracle, app, ARENA_GROUPS, 8, 0x621C4C)
+    require([call['entry'] for call in calls] == list(ARENA_INSERT_CALLS) * (table['used'] - 1) + [ARENA_ITEM, 0x452270],
             'Original metadata preparation sequence changed')
     boundary = function_entry(cpu, ARENA_NEXT_TYPE, 0)
     require(boundary['returnVa'] == ARENA_NEXT_RETURN and boundary['ecx'] != 0,
             'Original settings did not reach the next metadata constructor with an allocated object')
     return {'arenaBoundary': boundary | {'target': ARENA_NEXT_TYPE, 'objectBytes': oracle.hex(boundary['ecx'], 8)},
-            'arenaTable': {'address': table, 'bytes': oracle.hex(table, 0x58), 'used': used, 'capacity': capacity,
-                           'vector': vector, 'vectorBytes': oracle.hex(vector, used * 4)},
-            'arenaItems': items, 'arenaCalls': calls}
+            'arenaTable': table, 'arenaItems': items, 'arenaCalls': calls}
+
+
+def arena_table(oracle, app, groups, expected_capacity, expected_type):
+    cpu = oracle.cpu
+    table = app + 0x3FC
+    vtable, vector, used, capacity = struct.unpack('<IIHH', cpu.mem_read(table, 12))
+    require(vtable == expected_type and vector and used == len(groups) and capacity == expected_capacity,
+            f'Original settings-vector header changed: type {vtable:#x}, vector {vector:#x}, count {used}/{capacity}')
+    vector_items = struct.unpack(f'<{used}I', cpu.mem_read(vector, 4 * used))
+    slotted_items = struct.unpack(f'<{used}I', cpu.mem_read(table + 12, 4 * used))
+    require(vector_items == slotted_items and len(set(vector_items)) == used,
+            'Original inline settings slots differ from their vector')
+    items = [read_arena_setting(oracle, address, *expected)
+             for address, expected in zip(vector_items, groups, strict=True)]
+    return {'address': table, 'bytes': oracle.hex(table, 0x58), 'used': used, 'capacity': capacity,
+            'vector': vector, 'vectorBytes': oracle.hex(vector, used * 4)}, items
+
+
+def completed_app_settings(oracle, app, calls):
+    cpu = oracle.cpu
+    groups = ARENA_GROUPS[:-1] + tuple((label, ini, kind) for _, label, _, ini, kind in LATER_ARENA_GROUPS)
+    table, items = arena_table(oracle, app, groups, 19, 0x621B60)
+    require([call['entry'] for call in calls] == list(ARENA_INSERT_CALLS) * len(groups),
+            'Original completed metadata preparation sequence changed')
+    require(oracle.word(app + 0x4BC) == app, 'Original game base did not store its self-reference')
+    boundary = function_entry(cpu, FILE_ALIAS, 2)
+    require(boundary['returnVa'] == FILE_ALIAS_RETURN and boundary['args'] == [FILE_ALIAS_NAME, FILE_ALIAS_DIRECTORY]
+            and cpu.mem_read(FILE_ALIAS_NAME, 6) == b'file:\0' and cpu.mem_read(FILE_ALIAS_DIRECTORY, 3) == b'.\\\0',
+            'Original concrete application did not reach the first file alias with its authored arguments')
+    input_settings = table['address'] + 0x90
+    input_vector = oracle.word(input_settings + 0x14)
+    count, capacity = struct.unpack('<HH', cpu.mem_read(input_settings + 0x18, 4))
+    codes = struct.unpack(f'<{count}I', cpu.mem_read(input_vector, count * 4))
+    require((oracle.word(input_settings), count, capacity) == (0x6221A8, 14, 19)
+            and codes == (0x5E, 0x63, 0x60, 0x61, 0x1D, 0x1F, 0x10, 0x1E, 0x38, 0x59, 0x3A, 0x35, 0x1B, 0x5D),
+            f'Original embedded input settings defaults changed: count {count}/{capacity}, codes {codes}')
+    return {'fileAliasBoundary': boundary | {'target': FILE_ALIAS, 'alias': 'file:', 'directory': '.\\'},
+            'arenaTable': table, 'arenaItems': items, 'arenaCalls': calls,
+            'inputSettings': {'address': input_settings, 'bytes': oracle.hex(input_settings, 0x1C),
+                              'vector': input_vector, 'vectorBytes': oracle.hex(input_vector, count * 4),
+                              'vectorCount': count, 'vectorCapacity': capacity, 'codes': codes}}
 
 
 def main():
@@ -300,6 +375,8 @@ def main():
                        help='Run the original first Arena table insertion and Arena.ini metadata assignment')
     arena.add_argument('--arena-groups', dest='stop', action='store_const', const=ARENA_NEXT_TYPE,
                        help='Run through the first Arena settings groups to the next metadata constructor')
+    arena.add_argument('--alias-boundary', dest='stop', action='store_const', const=FILE_ALIAS,
+                       help='Finish the original game settings construction and stop at the first file alias call')
     args = parser.parse_args()
     image, manifest = args.executable.read_bytes(), json.loads(args.manifest.read_bytes())
     require(sha256(image).hexdigest() == PE_SHA256 == manifest['imageSha256'], 'Expected the original Davilex PC PE')

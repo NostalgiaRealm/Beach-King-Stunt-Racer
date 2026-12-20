@@ -16,8 +16,15 @@ assert(build && application && registration && nativeDiscovery && !extra.length,
     'Usage: node check-linked-directdraw-discovery.mjs BUILD_DIR APP_X86_JSON WINDOW_X86_JSON DISCOVERY_X86_JSON');
 const native = JSON.parse(await readFile(nativeDiscovery, 'utf8'));
 
-function bindObservedDiscovery(machine, scratchBase) {
-    const calls = [];
+const traces = [];
+let stopAt;
+function trace(registers) {
+    traces.push(registers);
+    if (registers.target === stopAt) throw registers;
+}
+
+function bindObservedDiscovery(machine, scratchBase, { windows, calls }) {
+    const hex = (address, count) => Buffer.from(machine.view.buffer, address, count).toString('hex');
     const active = [];
     const word = address => machine.view.getUint32(address, true);
     const observe = (name, iat, bytes, fn) => esp => {
@@ -27,6 +34,22 @@ function bindObservedDiscovery(machine, scratchBase) {
         active.push(call);
         try {
             call.result = fn(esp) >>> 0;
+            if (['IDirectDraw7.GetDisplayMode', 'IDirectDrawSurface7.GetSurfaceDesc'].includes(name)) {
+                call.descriptorHex = hex(args[1], 124);
+            } else if (name === 'IDirectDraw7.CreateSurface') {
+                const descriptor = args[1];
+                call.descriptorHex = hex(descriptor, 124);
+                call.surface = word(args[2]);
+                call.caps = word(descriptor + 0x68);
+                call.flags = word(descriptor + 4);
+                call.requestedDimensions = [word(descriptor + 12), word(descriptor + 8)];
+            } else if (name === 'IDirect3D7.EnumZBufferFormats') {
+                call.formatHex = hex(call.callbackArgs[0], 32);
+            } else if (name === 'IDirect3D7.CreateDevice') {
+                call.adapterGuidHex = hex(args[1], 16);
+            } else if (name === 'IDirect3DDevice7.GetCaps') {
+                call.capsHex = hex(args[1], 236);
+            }
             return call.result;
         } finally {
             active.pop();
@@ -52,8 +75,9 @@ function bindObservedDiscovery(machine, scratchBase) {
             return result;
         },
     };
-    bindWin32Modules(host, { 'DDRAW.DLL': new DirectDrawDiscovery(host, { scratchBase }).bind() });
-    return calls;
+    const draw = new DirectDrawDiscovery(host, { scratchBase, findWindow: hwnd => windows.window(hwnd) });
+    bindWin32Modules(host, { 'DDRAW.DLL': draw.bind() });
+    return { calls, draw };
 }
 
 function compareCalls(calls, reference, nativeModule) {
@@ -100,7 +124,7 @@ function displayOptions(view, bytes) {
     };
 }
 
-function verifyDiscovery(machine, link, windowOracle) {
+function verifyDiscovery(machine, link, windowOracle, registered, heapCalls) {
     const { view } = machine;
     const word = address => view.getUint32(address, true);
     const bytes = new Uint8Array(view.buffer);
@@ -113,7 +137,8 @@ function verifyDiscovery(machine, link, windowOracle) {
     assert.equal(native.schema, 1);
     assert.equal(native.peSha256, link.imageSha256);
     assert.deepEqual(native.priorWindow, windowOracle.output);
-    const calls = bindObservedDiscovery(machine, native.profile.scratchBase);
+    const { calls, draw } = bindObservedDiscovery(machine, native.profile.scratchBase, registered);
+    const discoveryStart = calls.length;
     assert.equal(word(HEAD), 0);
     assert.equal(word(0x67795c), 0);
 
@@ -143,7 +168,7 @@ function verifyDiscovery(machine, link, windowOracle) {
         const result = machine.call(DISCOVER);
         assert.equal(result.eax, word(HEAD));
     }
-    const discoveryCalls = calls.slice();
+    const discoveryCalls = calls.slice(discoveryStart);
     const count = calls.length;
     assert.equal(machine.call(DISCOVER).eax, word(HEAD), 'Original cached adapter list');
     assert.equal(calls.length, count, 'Cached discovery avoided extra COM calls');
@@ -179,13 +204,7 @@ function verifyDiscovery(machine, link, windowOracle) {
     assert.equal(Buffer.from(modeRecordHex, 'hex').readUInt32LE(initializedBytes), modeStackWord.value);
     assert.deepEqual({ ...display, modeRecordHex: hex(modeRecord, initializedBytes) },
         { ...nativeFields, modeRecordHex: modeRecordHex.slice(0, initializedBytes * 2) });
-    let owner;
-    if (native.result.owner) {
-        const expected = native.result.owner;
-        const start = calls.length;
-        const constructed = machine.call(expected.entry, [device, 0]);
-        assert.equal(constructed.esp, machine.layout.STACK_TOP - 8, 'Original owner cdecl cleanup');
-        const ownerAddress = constructed.eax;
+    function compareOwner(expected, ownerAddress, ownerCalls) {
         assert.equal(ownerAddress, expected.owner);
         const copy = word(ownerAddress + 0x18c);
         const copyModes = word(copy + 0x18);
@@ -200,20 +219,105 @@ function verifyDiscovery(machine, link, windowOracle) {
         assert.notEqual(word(copy + 4), word(device + 4));
         assert.notEqual(copiedMode, modeRecord);
         assert.equal(hex(copiedMode, 44), hex(modeRecord, 44), 'Original copies the entire discovered mode');
-        owner = {
+        const owner = {
             owner: ownerAddress, interface: word(ownerAddress + 8), ownerHex: hex(ownerAddress, 0x1a0), registryNode,
             registryNodeHex: hex(registryNode, 12), copy, copyHex: hex(copy, 28), label: string(word(copy + 4)),
             modes: copyModes, modeNode: copyNode, mode: copiedMode, originalMode: modeRecord,
             initializedModeHex: hex(copiedMode, initializedBytes),
         };
         for (const [field, value] of Object.entries(owner)) assert.deepEqual(value, expected[field], field);
-        const ownerCalls = calls.slice(start);
         compareCalls(ownerCalls, expected.calls);
-        owner.calls = ownerCalls;
+        return { ...owner, calls: ownerCalls };
+    }
+
+    let owner, renderer;
+    if (native.result.owner) {
+        const expected = native.result.owner;
+        const start = calls.length;
+        const constructed = machine.call(expected.entry, [device, 0]);
+        assert.equal(constructed.esp, machine.layout.STACK_TOP - 8, 'Original owner cdecl cleanup');
+        owner = compareOwner(expected, constructed.eax, calls.slice(start));
+    }
+    const expected = native.result.windowSurfaces ?? native.result.rendererPrefix;
+    if (expected) {
+        const child = word(word(APP + 0x14) + 8);
+        assert.equal(registered.windows.window(child).parent, word(word(APP + 0x14) + 4));
+        assert.equal(hex(APP + 0x24, 4), '00010001');
+        assert.equal(word(APP + 0x2c), 0);
+        const args = [0, 0, 0, 1, child, 0, word(0x677954)];
+        assert.deepEqual(args, expected.args);
+        const start = calls.length;
+        const heapStart = heapCalls.length;
+        const entryStack = 0x381fe0;
+        [0, ...args].forEach((value, i) => view.setUint32(entryStack + 4 * i, value, true));
+        const { target, esp, returnVa, ecx } = expected.boundary;
+        if (linked(target)) {
+            assert(link.tracedEntries?.includes(target), 'For the intermediate boundary build with --trace 0x' + target.toString(16));
+            stopAt = target;
+        }
+        // The native fixture uses an independent stack for this call. Compare it before any initialization
+        // changes its owner, both render-state tables or the retained IDirect3D7 pointer.
+        assert.throws(() => machine.invoke(expected.entry, { esp: entryStack, eax: 0x76543210, edx: 0x23456789,
+            ebx: 0x13572468, ebp: 0x24681357, esi: 0x1234abcd, edi: 0xabcdef12 }), error => {
+            if (error.target !== target || error.esp !== esp) return false;
+            if (linked(target)) assert.equal(error.ecx, ecx);
+            else assert.equal(error.returnVa, returnVa);
+            return true;
+        });
+        assert.equal(word(esp), returnVa);
+        if (expected.boundary.args) {
+            assert.deepEqual(expected.boundary.args.map((_, i) => word(esp + 4 * (i + 1))), expected.boundary.args);
+        }
+        const observed = calls.slice(start);
+        compareCalls(observed, expected.calls);
+        assert.deepEqual(heapCalls.slice(heapStart), expected.heapCalls);
+        const address = observed[2].args[2] - 0x24;
+        assert.equal(address, expected.renderer);
+        assert.equal(hex(address, 0x2d8), expected.rendererHex);
+        if (native.result.windowSurfaces) {
+            const framebuffer = word(address + 0x40);
+            assert.equal(framebuffer, expected.framebuffer);
+            assert.equal(hex(framebuffer, 0xbc), expected.framebufferHex);
+            const state = word(address + 0x110);
+            assert.equal(state, expected.deviceState);
+            assert.equal(hex(state, 0x2c), expected.deviceStateHex);
+            assert.equal(hex(word(state + 0x18), 37 * 4), '00'.repeat(37 * 4));
+            assert.equal(word(address + 0x28), expected.device);
+            assert.equal(draw.device(expected.device).renderTarget, expected.back);
+            assert.equal(draw.surface(expected.back).depthBuffer, expected.depth);
+            assert.equal(word(framebuffer + 0x44), expected.clipper);
+            owner = compareOwner(expected.owner, word(framebuffer), observed.slice(0, 2));
+            const surfaces = {};
+            for (const [handle, caps] of Object.entries(expected.caps)) {
+                const surface = draw.surface(Number(handle));
+                assert.deepEqual([surface.width, surface.height, surface.caps, surface.window, surface.bits],
+                    [expected.width, expected.height, caps, expected.coopWindow, Number(handle) === expected.depth ? 16 : 32]);
+                surfaces[handle] = surface;
+            }
+            for (const [i, original] of expected.calls.entries()) {
+                const { callbackEsp, callbackReturnEsp, ...fields } = original;
+                if (callbackEsp !== undefined) assert.equal(callbackReturnEsp - callbackEsp, 4 + fields.callbackArgs.length * 4);
+                for (const [name, value] of Object.entries(fields)) {
+                    assert.deepEqual(observed[i][name], value, fields.name + ' ' + name);
+                }
+            }
+            renderer = { address, bytes: 0x2d8, framebuffer, surfaces, device: expected.device, calls: observed, stoppedAt: target };
+        } else {
+            assert.equal(address, ecx);
+            assert.equal(word(address + 0x24), expected.interface);
+            const tables = [0x38, 0x120].map(offset => ({
+                address: word(address + offset), slots: word(address + offset - 4),
+            }));
+            assert.deepEqual(tables, expected.stateTables);
+            for (const table of tables) assert.equal(hex(table.address, table.slots * 4), '00'.repeat(table.slots * 4));
+            owner = compareOwner(expected.owner, word(esp + 4), observed.slice(0, 2));
+            renderer = { address, bytes: 0x2d8, tables, interface: word(address + 0x24), calls: observed, stoppedAt: target };
+        }
     }
     return { postWindow, head, dimensions, display, ...(options ? { options } : {}), ...(owner ? { owner } : {}),
+        ...(renderer ? { renderer } : {}), ...(traces.length ? { traces } : {}),
         uninitializedModeWord: word(modeRecord + 40), calls: discoveryCalls, matchesNativeCalls: native.result.calls.length };
 }
 
-const report = await verifyLinkedGamePool(build, application, { fullApp: true, registration, afterRegistration: verifyDiscovery });
+const report = await verifyLinkedGamePool(build, application, { fullApp: true, registration, afterRegistration: verifyDiscovery, trace });
 console.log(JSON.stringify(report, null, 2));

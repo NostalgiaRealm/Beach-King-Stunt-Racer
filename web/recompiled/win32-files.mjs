@@ -1,4 +1,5 @@
 const INVALID_HANDLE = 0xffffffff;
+const INVALID_FILE_ATTRIBUTES = 0xffffffff;
 const OPEN_EXISTING = 3;
 const READ_ACCESS = 0x80120089; // GENERIC_READ, READ_CONTROL, SYNCHRONIZE and individual file read rights.
 const FILE_SHARE_READ = 1;
@@ -144,6 +145,14 @@ export function bindWin32ReadOnlyFiles(machine, imports, vfs, {
         return FILE_TYPE_DISK;
     }
 
+    function getFileAttributes(esp) {
+        if (disposed) return failure(ERROR_INVALID_HANDLE, INVALID_FILE_ATTRIBUTES);
+        const { path, error } = readPath(machine.view.getUint32(esp + 4, true));
+        if (error) return failure(error, INVALID_FILE_ATTRIBUTES);
+        const { attrs, error: resultError } = vfs.getFileAttributesEx(path);
+        return resultError ? failure(resultError, INVALID_FILE_ATTRIBUTES) : attrs >>> 0;
+    }
+
     function findFirstFile(esp) {
         if (disposed) return failure(ERROR_INVALID_HANDLE, INVALID_HANDLE);
         const view = machine.view;
@@ -189,6 +198,7 @@ export function bindWin32ReadOnlyFiles(machine, imports, vfs, {
         [prefix + 'SetFilePointer', [4, setFilePointer]],
         [prefix + 'GetFileSize', [2, getFileSize]],
         [prefix + 'GetFileType', [1, getFileType]],
+        [prefix + 'GetFileAttributesA', [1, getFileAttributes]],
         [prefix + 'FindFirstFileA', [2, findFirstFile]],
         [prefix + 'FindClose', [1, findClose]],
         [prefix + 'CloseHandle', [1, closeHandle]],

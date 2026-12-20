@@ -15,15 +15,23 @@ const [link, program, native] = await Promise.all([
 assert.equal(native.schema, 1);
 assert.equal(native.peSha256, link.imageSha256);
 assert.equal(link.wasmSha256, createHash('sha256').update(program).digest('hex'));
-const machine = await new GuestMachine(link).instantiate(program);
+const original = native.result;
+const boundary = original.fileAliasBoundary ?? original.arenaBoundary;
+const { target, returnVa, esp, args } = boundary;
+const checkedBoundary = Symbol('verified original application boundary');
+const tracedAlias = original.fileAliasBoundary && link.tracedEntries?.includes(target);
+const machine = await new GuestMachine(link).instantiate(program, { trace(entry) {
+    assert(tracedAlias, 'Unexpected trace during original app test');
+    if (entry.target !== target) return;
+    assert.deepEqual({ target: entry.target, esp: entry.esp, ecx: entry.ecx }, { target, esp, ecx: boundary.ecx });
+    throw checkedBoundary;
+} });
 const { view } = machine;
 const bytes = new Uint8Array(machine.memory.buffer);
 const word = address => view.getUint32(address, true);
 const short = address => view.getUint16(address, true);
 const hex = (address, count) => Buffer.from(bytes.subarray(address, address + count)).toString('hex');
 const calls = bindObservedHeapAndVersion(machine, link, word);
-const original = native.result;
-const { target, returnVa, esp, args } = original.arenaBoundary;
 const addressText = address => `0x${address.toString(16)}`;
 const saved = { ebx: 0x13572468, ebp: 0x24681357, esi: 0x1234abcd, edi: 0xabcdef12 };
 for (const entry of original.actualOriginalEntries) assert(link.procedures[entry], `Linked constructor entry ${addressText(entry)}`);
@@ -31,9 +39,13 @@ for (const entry of original.actualOriginalEntries) assert(link.procedures[entry
 assert.equal(machine.call(0x569f26, [1], saved).eax, 1);
 const heapStart = calls.length;
 assert.equal(word(0x674ee0), 0);
-assert.throws(() => machine.call(original.entry, [], saved), {
-    message: `Unlinked original call ${addressText(target)} from ${addressText(returnVa)}`,
-});
+if (tracedAlias) {
+    assert.throws(() => machine.call(original.entry, [], saved), error => error === checkedBoundary);
+} else {
+    assert.throws(() => machine.call(original.entry, [], saved), {
+        message: `Unlinked original call ${addressText(target)} from ${addressText(returnVa)}`,
+    });
+}
 assert.equal(word(esp), returnVa);
 assert.deepEqual(args.map((_, index) => word(esp + 4 + index * 4)), args);
 assert.deepEqual(calls.slice(heapStart), original.win32Calls);
@@ -69,9 +81,21 @@ if (arena) {
         assert.deepEqual(readString(word(address + 0x18)), ini);
         assert.equal(hex(metadata, metadataBytes.length / 2), metadataBytes);
     }
-    const boundary = original.arenaBoundary;
-    assert.equal(hex(boundary.ecx, boundary.objectBytes.length / 2), boundary.objectBytes);
+    if (boundary.objectBytes) assert.equal(hex(boundary.ecx, boundary.objectBytes.length / 2), boundary.objectBytes);
+}
+const input = original.inputSettings;
+if (input) {
+    assert.equal(hex(input.address, input.bytes.length / 2), input.bytes);
+    assert.equal(hex(input.vector, input.vectorBytes.length / 2), input.vectorBytes);
+    assert.deepEqual(input.codes, Array.from({ length: input.vectorCount }, (_, index) => word(input.vector + 4 * index)));
+}
+if (original.fileAliasBoundary) {
+    const { alias, directory } = original.fileAliasBoundary;
+    for (const [address, text] of [[args[0], alias], [args[1], directory]]) {
+        assert.equal(hex(address, text.length + 1), Buffer.from(`${text}\0`).toString('hex'));
+    }
+    assert.deepEqual([0, 4, 8].map(offset => word(0x6767d8 + offset)), [0, 0, 0]);
 }
 console.log(JSON.stringify({ wasmSha256: link.wasmSha256, app, descriptor, appBytes: original.appBytes.length / 2,
     nativeWin32Calls: original.win32Calls.length, exactAppMemory: true, arenaItems: original.arenaItems?.length,
-    boundary: original.arenaBoundary }, null, 2));
+    inputCodes: input?.vectorCount, boundary }, null, 2));

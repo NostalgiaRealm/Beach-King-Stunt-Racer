@@ -239,3 +239,29 @@ The fixture exercises the PE image loader, absolute references, an indirect stdc
 | Return | EAX `44`, ESP restored, identical results on re-run |
 
 The synthetic translation fixture covers the PE, x86 instruction and host-call paths listed above. The separate compatibility previews have reached original menus, shown moving Harbour graphics and original audio, executed a banked stunt and loaded a save after an independent reopen. The campaign clear and persistence of newly unlocked content remain open. [Compatibility and original gameplay evidence](functional-parity.md)
+
+### Original application settings, archives and graphics device
+
+The 421-procedure build runs the original Davilex factory through all 19 settings entries and 14 input codes. Its 1,328 application bytes and eight Win32 calls agree with the original at the first file alias. With the compiled CRT file routines initialized, the factory mounted the installed image and index, searched C through Z using the guest filesystem, found the second copy on D and reached the original root configuration loader. An independent check loaded the real 2,973-byte `Application.ini` through the game archive, matched 27 sections and 122 keys, and verified the typed sound, environment mapping and dialog settings. [Factory and archive scan](../work/translation/davilex-linked-textures-factory/verified-archives.json) · [INI comparison](../work/translation/davilex-linked-textures/ini-comparison.json)
+
+In the windowed renderer check, the original application registers its child window and enumerates its adapter. The test passes these to the compiled original renderer factory using the no-dialog arguments. It creates a 640×480 primary surface, render target and clipper, selects D16 through the original depth callback, attaches the depth buffer and creates the Direct3D 7 device. The native and compiled routines agreed on 23 calls, the renderer and framebuffer bytes and the retained device state before texture enumeration. The test exposed missing original channel masks and shifts at `0x662800–0x66283F` in both earlier fixtures. With these bytes included, the two initialized packed color fields are `0x820880` and `0x110`. The uninitialized final mode word remains separate. These checks cover guest device setup. Live pixels, gameplay and speed are still unverified. [Renderer comparison](../work/translation/davilex-linked-textures-traced/surface-compare.json)
+
+The optional `--trace` switch uses the compiler's procedure-entry hook only in a diagnostic build. Repeat it for each entry to be observed. Omit it for normal builds. To reproduce the graphics and app checks, use the same Python environment, original program and reference checkout as above, and a fresh output directory for each build.
+
+```bash
+ref='/home/rick/Documents/Rebuilds/RedCat Superkarts Recomp'
+build=work/translation/verify-display
+"$python_translation" -B tools/translation/link_davilex.py --reference "$ref" --executable "$original" \
+  --trace 0x5D2640 --trace 0x5D3190 --output "$build"
+"$python_translation" -B tools/translation/harbour_game_pool_reference.py --full-app > "$build/app.json"
+"$python_translation" -B tools/translation/harbour_window_registration_reference.py > "$build/window.json"
+"$python_translation" -B tools/translation/harbour_directdraw_discovery_reference.py --through-window-surfaces > "$build/device.json"
+node tools/translation/check-linked-directdraw-discovery.mjs "$build" "$build/app.json" "$build/window.json" "$build/device.json"
+
+build=work/translation/verify-factory
+"$python_translation" -B tools/translation/link_davilex.py --reference "$ref" --executable "$original" \
+  --trace 0x559790 --trace 0x559900 --trace 0x55A360 --output "$build"
+"$python_translation" -B tools/translation/harbour_app_construction_reference.py --alias-boundary > "$build/app.json"
+node tools/translation/check-linked-app-construction.mjs "$build" "$build/app.json"
+node tools/translation/check-linked-factory-archive.mjs "$build" work/web-release-independent-movies-r10
+```

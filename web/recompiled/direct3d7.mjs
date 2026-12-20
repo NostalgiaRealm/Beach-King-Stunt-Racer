@@ -40,12 +40,16 @@ export class Direct3D7Host {
         this.#clear = clear;
     }
 
-    registerDevice(receiver) {
+    registerDevice(receiver, renderTarget = 0) {
         const device = { stages: Array.from({ length: MAX_TEXTURE_STAGES }, () => new Map()),
             textures: new Uint32Array(MAX_TEXTURE_STAGES), transforms: new Map(), renderStates: new Map(),
-            viewport: null, inScene: false };
+            viewport: null, inScene: false, renderTarget };
         this.#devices.set(receiver, device);
         return device;
+    }
+
+    unregisterDevice(receiver) {
+        this.#devices.delete(receiver);
     }
 
     registerVertexBuffer(receiver, address, byteLength, fvf) {
@@ -178,6 +182,7 @@ export class Direct3D7Host {
         const vertices = new DataView(buffer, address + start * stride, vertexCount * stride);
 
         // The backend consumes these views synchronously. Deferred queues take a copy.
+        if (!this.#drawIndexed) return E_NOTIMPL;
         return this.#drawIndexed({ device, primitive, vertices, vertexCount, stride, fvf, indices, indexCount,
             flags, provenance }) ?? S_OK;
     }

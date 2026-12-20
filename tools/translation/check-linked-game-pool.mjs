@@ -165,6 +165,7 @@ function verifyWindowRegistration(machine, link, original, initializedApp) {
                 calls.push(row);
                 row.result = implementation(esp) >>> 0;
                 if (api === 'AdjustWindowRect') row.outerRect = readRect(args[0]);
+                if (api === 'GetClientRect' && row.result) row.rect = readRect(args[1]);
                 return row.result;
             });
         },
@@ -212,11 +213,13 @@ function verifyWindowRegistration(machine, link, original, initializedApp) {
     assert(pair.primary.visible && pair.render.effectivelyVisible);
     assert.deepEqual([pair.primary.title, pair.primary.clientWidth, pair.primary.clientHeight], [DISPLAY_TITLE, 640, 480]);
     assert.deepEqual([pair.render.width, pair.render.height], [640, 480]);
-    return { entry, continuation, exactGuestMemory: true, abiCalls: expectedCalls.length, creationMessages, ...pair };
+    return { windows, calls, result: {
+        entry, continuation, exactGuestMemory: true, abiCalls: expectedCalls.length, creationMessages, ...pair,
+    } };
 }
 
 export async function verifyLinkedGamePool(directory, nativeFixture, {
-    windowPair = false, appPrefix, fullApp, registration, afterRegistration,
+    windowPair = false, appPrefix, fullApp, registration, afterRegistration, trace,
 } = {}) {
     const [link, program, original] = await Promise.all([
         json(join(directory, 'link.json')), readFile(join(directory, 'program.wasm')), json(nativeFixture),
@@ -236,7 +239,7 @@ export async function verifyLinkedGamePool(directory, nativeFixture, {
     assert(!afterRegistration || registration, 'Post-window checks require window registration');
     assert.equal(link.layout.HEAP_BASE, original.result.heapBase);
     assert.equal(link.layout.STACK_TOP, 0x3e0000);
-    const machine = await new GuestMachine(link).instantiate(program);
+    const machine = await new GuestMachine(link).instantiate(program, { trace });
     const { bytes, word, put, hex } = accessMemory(machine);
     const calls = bindObservedHeapAndVersion(machine, link, word);
     const actions = [];
@@ -322,7 +325,7 @@ export async function verifyLinkedGamePool(directory, nativeFixture, {
     if (original.appPrefix) delete expected.actions[1].blocked.ecx;
     assert.deepEqual(linked, expected, 'Native and AOT pool, original descriptor and Win32 call sequence');
     const nativeRegistration = registration ? await json(registration) : null;
-    const windows = nativeRegistration && verifyWindowRegistration(machine, link, nativeRegistration, linked);
+    const registered = nativeRegistration && verifyWindowRegistration(machine, link, nativeRegistration, linked);
     return {
         wasmSha256: link.wasmSha256, appPrefix: original.appPrefix, originalEntries: original.actualOriginalEntries.length,
         backingBytes: heapEnd - heapBase, wholePoolSha256: linked.wholePoolSha256, descriptor: extra.descriptor,
@@ -330,8 +333,8 @@ export async function verifyLinkedGamePool(directory, nativeFixture, {
         ...(original.appPrefix ? { stoppedAt: hexVa(NEXT_RENDERER) } : {}),
         ...(original.fullApp ? { globalApp: extra.globalApp, registry: extra.registry, registryReady: extra.registryReady } : {}),
         ...(windowPair ? { windowPair: verifyWindowPair(machine, link, extra.descriptor, original.fullApp) } : {}),
-        ...(windows ? { registration: windows } : {}),
-        ...(afterRegistration ? { afterRegistration: afterRegistration(machine, link, nativeRegistration) } : {}),
+        ...(registered ? { registration: registered.result } : {}),
+        ...(afterRegistration ? { afterRegistration: afterRegistration(machine, link, nativeRegistration, registered, calls) } : {}),
     };
 }
 
