@@ -1,7 +1,7 @@
 """Pin and decode an explicitly reviewed function in the original Davilex PE."""
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 PE_SHA256 = "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573"
@@ -56,12 +56,14 @@ class CodeRange:
 def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=(), *, nonreturn=()):
     x87_entries = x87_entries or {}
     contents = {}
-    previous_end = 0
-    for scope in sorted(scopes, key=lambda scope: scope.start):
-        require(previous_end <= scope.start and any(
+    previous = None
+    for scope in sorted(scopes, key=lambda scope: (scope.start, scope.end)):
+        # Some CRT callers enter at different addresses in the same machine-code body.
+        same_body = previous is not None and replace(scope, entry=previous.entry) == previous
+        require((previous is None or previous.end <= scope.start or same_body) and any(
                 low <= scope.start <= scope.entry < scope.end <= high for low, high in image.text_ranges),
                 f"Invalid original code range at {scope.entry:#x}")
-        previous_end = scope.end
+        previous = scope
         original = bytes(image.mem[scope.start - image.base:scope.end - image.base])
         require(sha256(original) == scope.digest, f"Original function bytes changed at {scope.entry:#x}")
         contents[scope.entry] = original

@@ -1308,6 +1308,133 @@
       "opcodes": ["add", "call", "cmp", "fadd", "fcom", "fcomp", "fld", "fmul", "fnstsw", "fst", "fstp", "fsub", "inc", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
+      "name": "initializeOrdinaryFileSlots",
+      "entry": "0x00559770",
+      "end": "0x0055978F",
+      "sha256": "ef04327d0aefc2e9feeb3c211f17efbf5c86859c5122a91c5f51c56a32f3079c",
+      "opcodes": ["add", "dec", "jne", "mov", "ret", "xor"]
+    },
+    {
+      "name": "registerOrdinaryFileAlias",
+      "entry": "0x00559790",
+      "end": "0x00559900",
+      "sha256": "3da04c897b620b7a8f1135f2a87b71d73508035ebef0e515e2c8405ecd86e668",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jge", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sbb", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "mountOrdinaryNamedArchive",
+      "entry": "0x00559900",
+      "end": "0x00559B87",
+      "sha256": "17c0c461c45028924dec2b898667dc2769226537aeb43947073c395ec19514c3",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jge", "jl", "jle", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sbb", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "openOrdinaryQualifiedFile",
+      "entry": "0x00559B90",
+      "end": "0x00559EAC",
+      "sha256": "6e96d99b2476aff4e1b4b7fcc78d2682655bc2f6c1c844954c8c7a99f9f8edcd",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "ja", "je", "jge", "jl", "jle", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sbb", "sete", "setne", "shl", "sub", "test", "xor"],
+      "switchTables": [{"operandBase": "0x00559E84", "firstIndex": 0, "count": 5}, {"operandBase": "0x00559E98", "firstIndex": 0, "count": 5}]
+    },
+    {
+      "name": "readOrdinaryQualifiedFile",
+      "entry": "0x0055A0D0",
+      "end": "0x0055A1AD",
+      "sha256": "1820345b3710a8d549b03c4a9b2c117a4264465a73e6ef03e29f9500cdfe6979",
+      "opcodes": ["add", "call", "cmp", "dec", "je", "jg", "jge", "jl", "jmp", "mov", "or", "pop", "push", "ret", "shl", "sub", "test"]
+    },
+    {
+      "name": "closeOrdinaryQualifiedFile",
+      "entry": "0x0055A1B0",
+      "end": "0x0055A27D",
+      "sha256": "d460cf282ddef95233e2c76178799e6751c9026c89ebb84a16c3d93a891ac26a",
+      "opcodes": ["add", "call", "cmp", "dec", "je", "jg", "jge", "jl", "jmp", "jne", "mov", "or", "pop", "push", "ret", "shl", "sub", "test"]
+    },
+    {
+      "name": "setOrdinaryFileRoutingPreference",
+      "entry": "0x0055A360",
+      "end": "0x0055A36A",
+      "sha256": "a469706fe17a37fece018552bd0efc8be8052db1afc33ba3f14351f3c5f17dbb",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "growOrdinaryAliasTable",
+      "entry": "0x0055A540",
+      "end": "0x0055A591",
+      "sha256": "25b51e9b314f8b0927e36866d7d672a3d7a0d439a3e66567134c8d3b135126c1",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jge", "jl", "mov", "pop", "push", "ret", "shl"]
+    },
+    {
+      "name": "destroyOrdinaryAliasEntry",
+      "entry": "0x0055A5A0",
+      "end": "0x0055A5BE",
+      "sha256": "5373deb2fa69dd60dbe046b1eecfa511447fcd8b5dba23e287b099da5e155be0",
+      "opcodes": ["add", "call", "je", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "initializeOrdinaryAliasEntry",
+      "entry": "0x0055A5C0",
+      "end": "0x0055A5D0",
+      "sha256": "585eb39d0eb0963eb6c38bed4169fd672f7a11cb3c682b0f69e817c5bda8416b",
+      "opcodes": ["mov", "ret", "xor"]
+    },
+    {
+      "name": "releaseOrdinaryAliasEntry",
+      "entry": "0x0055A5D0",
+      "end": "0x0055A631",
+      "sha256": "7a2b46b08327fbf96742dbe2f46e599ca731697f4ba916c65b77e76f45baa197",
+      "opcodes": ["add", "call", "dec", "je", "jle", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "copyOrdinaryAliasName",
+      "entry": "0x0055A640",
+      "end": "0x0055A686",
+      "sha256": "6a26bd864e4b4b4ac8134ecdb6f86a2f129e172176148cda4de4ae8aef3f6686",
+      "opcodes": ["add", "and", "call", "mov", "not", "or", "pop", "push", "rep movsb", "rep movsd", "repne scasb", "ret", "shr", "sub", "xor"]
+    },
+    {
+      "name": "appendOrdinaryAliasSource",
+      "entry": "0x0055A690",
+      "end": "0x0055A78D",
+      "sha256": "9ef87a6bf80a1543bf1fd0c7bf0bfc487e5414ff45f341bffbe2d2e19b43f71e",
+      "opcodes": ["add", "and", "call", "cdq", "cmp", "inc", "je", "jge", "jl", "jle", "lea", "mov", "not", "or", "pop", "push", "rep movsb", "rep movsd", "repne scasb", "ret", "sar", "shl", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "findOrdinaryAliasSource",
+      "entry": "0x0055A790",
+      "end": "0x0055A7D3",
+      "sha256": "a10debdbcc122ddaa1f9bd7bd49fc165783d5d4d603ed9429953aa0b05839f31",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jl", "jle", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "initializeOrdinaryArchiveObject",
+      "entry": "0x0055A7E0",
+      "end": "0x0055A814",
+      "sha256": "812cbc5d4a1e8533d1b21d0fd33c8d25fe2d3c90c3a13cb347cd49f601067d6a",
+      "opcodes": ["lea", "mov", "pop", "push", "rep stosd", "ret", "xor"]
+    },
+    {
+      "name": "destroyOrdinaryArchiveObject",
+      "entry": "0x0055A820",
+      "end": "0x0055A825",
+      "sha256": "8c4052775caaa6c394bc2ae4e8be707443fd011cc59cc123c22bc66ed9b7904d",
+      "opcodes": ["jmp"]
+    },
+    {
+      "name": "openOrdinaryArchiveImageAndIndex",
+      "entry": "0x0055A830",
+      "end": "0x0055AB4D",
+      "sha256": "7e3a7beef4a9d7bf09559a665871ec29d6ac04a3ee27ee1fa47783233aa70e29",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "je", "jge", "jl", "jmp", "jne", "lea", "mov", "not", "or", "pop", "push", "rep movsb", "rep movsd", "rep stosd", "repne scasb", "ret", "shr", "sub", "test", "xor"]
+    },
+    {
+      "name": "closeOrdinaryArchiveImageAndIndex",
+      "entry": "0x0055AB50",
+      "end": "0x0055AC77",
+      "sha256": "7c08f3300b965b0d6f05b928762f7a6240a60a7d2f3b0060809e5f81405507d4",
+      "opcodes": ["add", "and", "call", "cmp", "je", "jge", "lea", "mov", "not", "or", "pop", "push", "rep movsb", "rep movsd", "rep stosd", "repne scasb", "ret", "shr", "sub", "test", "xor"]
+    },
+    {
       "name": "openArchiveMemberByName",
       "entry": "0x0055AC80",
       "end": "0x0055AD8B",
@@ -1334,6 +1461,13 @@
       "end": "0x0055B0D6",
       "sha256": "957545c7764dc8555da8ea0bb340aed16ffb33f1132d62c296a9374d87fdf134",
       "opcodes": ["add", "call", "cmp", "jne", "lea", "mov", "or", "push", "ret", "sub"]
+    },
+    {
+      "name": "splitOrdinaryQualifiedPath",
+      "entry": "0x0055B0E0",
+      "end": "0x0055B232",
+      "sha256": "b7c4614b4b40751cf71829af43b4ecc47d21cbd414f49c9813de87e227529b8a",
+      "opcodes": ["add", "call", "cmp", "inc", "jb", "je", "jl", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
     },
     {
       "name": "openArchiveBinaryStream",
@@ -1576,6 +1710,14 @@
       "end": "0x00565DD0",
       "sha256": "c58361ab864397bb919f57e2ed513b99fe047ff195280325fdd6195f08d9ffd5",
       "opcodes": ["add", "cmp", "inc", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "findAnsiCharacter",
+      "entry": "0x005662A0",
+      "codeStart": "0x00566290",
+      "end": "0x0056635C",
+      "sha256": "a4d43aa01f5b3db8839024433e2579f873e3cd2a234dbd89ac151292935a770c",
+      "opcodes": ["add", "and", "cmp", "inc", "je", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "shl", "shr", "test", "xor"]
     },
     {
       "name": "findAnsiCharacterPreservingAl",
@@ -1853,6 +1995,13 @@
       "end": "0x005747D7",
       "sha256": "4e635f557cc9af9645e0e064ef0987b3a23647e0249dd6c349b3ceeeb611ebab",
       "opcodes": ["and", "cmp", "jae", "je", "lea", "mov", "or", "ret", "sar", "test"]
+    },
+    {
+      "name": "openOrdinaryLooseCrtFile",
+      "entry": "0x0057492D",
+      "end": "0x00574944",
+      "sha256": "81a6f29a9d93c5bea70fdb7a2b1f8970da7d25ee872f61e95693d99d1e489688",
+      "opcodes": ["add", "call", "push", "ret"]
     },
     {
       "name": "openWin32CrtDescriptor",
@@ -2731,6 +2880,30 @@
       "address": "0x006647FC",
       "size": 55,
       "sha256": "9abc89140588e6c1ddd2f237a6fee468633c0ccc07c86a2cf8ecd0197a64f02c"
+    },
+    {
+      "name": "ordinaryDavilexArchiveAliasNames",
+      "address": "0x0064B394",
+      "size": 23,
+      "sha256": "36ca05d885cd5b73ebd9dcce2c828258578355efd1f157e59a311132766f1ea1"
+    },
+    {
+      "name": "ordinaryLooseFileNameFormat",
+      "address": "0x0065815C",
+      "size": 9,
+      "sha256": "442021f5f7de48098959ededcb58cd1452708ba93a19c7882f1c6634a2f64c7a"
+    },
+    {
+      "name": "ordinaryQualifiedFileMessagesAndFormat",
+      "address": "0x0065EDF4",
+      "size": 164,
+      "sha256": "18e481c05000324d14c44780323c539fa272b85de56fafbbcaa80cab85880b5e"
+    },
+    {
+      "name": "ordinaryDavilexArchiveFormats",
+      "address": "0x0065EE98",
+      "size": 44,
+      "sha256": "013a87b2725fa8dc7b8de03d4ca5aba9d40760ff6356aa44f38b6ffb6c5b9a3d"
     }
   ]
 }
