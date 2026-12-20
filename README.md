@@ -2,6 +2,8 @@
 
 **The [A2 Racer 4 bulk build](docs/translation.md#browser-gameplay) runs both original PC executables as compiled WebAssembly.** Davilex Games developed the game. The European release offers English, Dutch, German and French. The US English edition was published by Cosmi as *Bikini Beach Stunt Racer* and uses its [own program and save profile](docs/translation.md#cosmi-english-and-the-five-choice-player).
 
+The [original PC manual](https://oldgamesdownload.com/wp-content/uploads/Bikini_Beach_Stunt_Racer_Manual_Win_DE.pdf#page=12) credits William Deurwaarder as lead programmer, Ard Bonewald for product design and Lambert Wolterbeek Muller as senior producer. The [regional release records](https://www.mobygames.com/game/29129/bikini-beach-stunt-racer/releases/) distinguish the two Windows publishers.
+
 **Testing is in progress.** Chromium reached Harbour with controls and sound in all five choices. Firefox and WebKitGTK also drove the European English version. The [compiled browser checks](docs/functional-parity.md#compiled-browser-checks) include a scored Left Ski, full-width Pause, display settings and a clean-profile Save, Exit, reopen and Load. The first earned clear and its restored progress, failure and retry, Android, offline players, the quiet 8× performance measurement and release verification remain open.
 
 The following results refer to the earlier compatibility previews.
