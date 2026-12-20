@@ -130,3 +130,23 @@ The December 20 integrated `:8110` run used the regular Davilex app lifecycle an
 | Portrait Auto, 0.75× | 360×800 at DPR 2 | 720×1600 | 540×1200 | 4× |
 
 The gear displayed `Current MSAA 4×`. Keyboard input on the actual slider selected 0.75×, and selecting and clearing the resolution preset took effect during the session. All three sampled input positions round-tripped exactly. A trusted Chromium touch held and released Gas in the portrait arena. The run published 88 wide or portrait frames. The first 250 instrumented storage calls include 62 color and 62 depth reallocations for each of the ordinary 640×480 and auxiliary 128×128 MSAA sizes, plus the 1600×720 viewport pair. That allocation observation applies to r1 and carries no frame-rate result. [Full test data](../work/reference/render-scaling/integrated-viewport/integrated-results.json) · [Gear screenshot](../work/reference/render-scaling/integrated-viewport/wide-settings.png) · [Portrait touch screenshot](../work/reference/render-scaling/integrated-viewport/portrait-gas.png)
+
+## Cosmi private runtime check
+
+The December 20 Cosmi sandbox loaded the unmodified English executable with SHA-256 `a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f`. Its developer guard accepted only the Cosmi app ID and that executable hash. The sandbox used the exact local `:8114` graphics executor and bridge files. Its GPS schema, graphics backend and host imports already matched those files' companion runtime byte for byte. The independent camera and phase Wasm ran the original Cosmi menu and Harbour route.
+
+The automatic renderer waited more than 4.5 seconds in the menu without allocating a scene or composition target. In active Harbour it reached 960×540 Auto composition with a 720×405 world at 0.75× and effective scene MSAA of 4×. The 640×480 preset then produced a 640×360 composition and a 480×270 world. Returning to Auto passed the size assertion. The test stopped at an instrumentation assertion that included 15 allocation-time WebGL queries in its draw-time count. The routine draw-query, auxiliary-allocation and cancellation assertions remain to be rerun with the corrected counters. [Cosmi Auto screenshot](../work/reference/render-scaling/cosmi-automatic-preset/cosmi-auto.png) · [Cosmi preset screenshot](../work/reference/render-scaling/cosmi-automatic-preset/cosmi-preset.png) · [First test log](../work/reference/render-scaling/cosmi-automatic-preset/cosmi-run.log)
+
+## Reproduce the combined viewport candidate
+
+Create the viewport worktree from the pinned Berrry checkout and use the verified PC installations already set up for the browser preview. Subsequent builds verify the exact ordered patch stack before compiling. Use a fresh preview destination each time. [Base checkout and original inputs](web-preview.md)
+
+```bash
+git -C work/vendor/berrry worktree add --detach "$PWD/work/vendor/berrry-viewport" e03d9bee1cc24d4f66e1a823eb49d02607732f2d
+npm ci --prefix tools/browser --ignore-scripts --no-audit --no-fund
+WINE_BUILD_JOBS=1 tools/build-runtime.sh --viewport-probe
+python3 tools/build-preview.py work/web-viewport-check --cosmi --graphics-probe --movies-probe --viewport-probe
+node tools/serve-preview.mjs work/web-viewport-check 8114
+```
+
+The guarded viewport build produced the tail-call Wasm SHA-256 `e534aeece6a5f0c039c3790bd06aaa68b1710e2a949044107c82ad476f23092f` and the compatibility Wasm SHA-256 `19591922538972a9e77f8423a6ebdd3cd0b5a1b4104d19ee49d7a70328f4a345`. The stage records the source revision, exact patch hashes and both binaries in `runtime/provenance.json`. [Full guarded build log](../work/reference/render-scaling/combined-merge/guard-build.log)

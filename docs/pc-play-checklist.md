@@ -8,6 +8,8 @@ The original Davilex PC manuals are in the local archive `Beach King Stunt Racer
 
 Bind each run to the disc or package, executable SHA-256, runtime and installed language. Start the earned campaign with a disposable clean profile. Capture the build's own mode and arena text, default Controls panel, roster, required scores and diamond counts, time limit and any preexisting Highscore Run entries. The manual says installer language is fixed per installation. Compare the four languages using their actual installed text, voices and video playback. The European PS2 archive is a separate reference.
 
+The [packed PC objective table](arena-objectives.md) records the twelve original arena names, timers and score thresholds and identifies the byte-identical scene files across the two verified discs. Check those values and the actual diamond goal in the live Info screen for each case.
+
 ## Modes and progression
 
 | Area | Documented or reported behavior | Capture on the PC release |
