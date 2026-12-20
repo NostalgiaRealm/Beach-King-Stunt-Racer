@@ -1,0 +1,67 @@
+--- a/lib/browser-shell.js
++++ b/lib/browser-shell.js
+@@ -2940,6 +2940,7 @@
+         exitNotified = true;
+         try {
+           if (launchOpts && typeof launchOpts.onExit === 'function') launchOpts.onExit(child);
++          if (child && ctx.registered) app.onExit?.(child);
+         } catch (error) {
+           exitError = error;
+           throw error;
+--- a/lib/vfs-persistence.js
++++ b/lib/vfs-persistence.js
+@@ -328,6 +328,7 @@
+       reset,
+       restored,
+       flush,
++      settled: () => typeof storage.settled === 'function' ? storage.settled() : undefined,
+       persist,
+       get lastFlush() { return Object.assign({}, lastFlush); },
+       get pendingCount() { return pending.size; },
+@@ -398,13 +399,18 @@
+     const onError = typeof options.onError === 'function' ? options.onError : () => {};
+     const values = new Map(await adapter.getAll());
+     let queue = Promise.resolve();
+-    const enqueue = (what, op) => {
+-      queue = queue.then(op).catch(error => {
+-        // Reporting is advisory: a throwing UI callback must not reject the
+-        // shared tail and skip the next queued write or delete.
++    const failures = new Map();
++    const enqueue = (key, what, op) => {
++      queue = queue.then(async () => {
+         try {
+-          onError(`${what}: ${error && error.message ? error.message : error}`);
+-        } catch (_) {}
++          await op();
++          failures.delete(key);
++        } catch (error) {
++          const message = `${what}: ${error && error.message ? error.message : error}`;
++          failures.set(key, message);
++          // Keep the queue alive even when a reporting callback throws.
++          try { onError(message); } catch (_) {}
++        }
+       });
+     };
+     return {
+@@ -414,16 +420,16 @@
+       setItem(key, value) {
+         key = String(key); value = String(value);
+         values.set(key, value);
+-        enqueue(`IndexedDB write ${key}`, () => adapter.put(key, value));
++        enqueue(key, `IndexedDB write ${key}`, () => adapter.put(key, value));
+       },
+       removeItem(key) {
+         key = String(key);
+         values.delete(key);
+-        enqueue(`IndexedDB delete ${key}`, () => adapter.delete(key));
++        enqueue(key, `IndexedDB delete ${key}`, () => adapter.delete(key));
+       },
+-      // Resolves after all mutations queued so far have been attempted.
+-      // Failures notify onError; resolution does not promise durable storage.
+-      settled() { return queue; },
++      // Drain the writes queued so far. A successful later operation for the
++      // same path clears its earlier failure.
++      settled() { return queue.then(() => failures.values().next().value); },
+     };
+   }
+ 

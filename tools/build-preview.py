@@ -271,6 +271,7 @@ def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewpo
     if graphics_probe:
         javascript_patches += ("berrry-d3d-d16-retry-after-graphics-probe",
                                "berrry-d3d-depth-texture-after-graphics-probe")
+    javascript_patches += ("berrry-beach-exit",)
     for name in javascript_patches:
         patch = ROOT / "tools/browser" / (name + ".patch")
         subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", patch], cwd=out, check=True)
@@ -295,6 +296,19 @@ def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False, viewpo
     markup = markup.replace(anchor, anchor + '\n  <script src="media-cache.js"></script>'
                             '\n  <script src="controls.js"></script>'
                             '\n  <script src="register-game.js"></script>')
+    desktop_fallback = (
+        "          setTimeout(() => {\n"
+        "            if (runningApps.length || shell.launchInFlight) return;\n"
+        "            if (window.wineLaunchUi && window.wineLaunchUi.onScreen) return;\n"
+        "            ensureDesktop();"
+    )
+    if markup.count(desktop_fallback) != 1:
+        raise ValueError("Berrry exit desktop fallback changed")
+    markup = markup.replace(desktop_fallback, desktop_fallback.replace(
+        "setTimeout(() => {", "setTimeout(async () => {\n"
+        "            const returning = window.BeachKingExit?.pending;\n"
+        "            if (returning && await returning) return;",
+    ))
     if graphics_probe:
         markup = markup.replace('  <script src="register-game.js"></script>',
                                 '  <script src="graphics-options.js"></script>\n  <script src="register-game.js"></script>')

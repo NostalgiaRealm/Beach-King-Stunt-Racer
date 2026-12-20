@@ -1,5 +1,70 @@
 (() => {
     const { byteProvider, mediaImport, StorageImports, wineApps } = window;
+    const directApp = new URLSearchParams(location.search).get('app');
+    const chooser = new URL('../', location.href);
+    let returnToChooser;
+    window.BeachKingExit = { get pending() { return returnToChooser; } };
+
+    function showSaveError(error) {
+        const language = directApp.split('-').at(-1);
+        const [message, choose] = {
+            en: ['The game save could not be completed.', 'Choose an edition'],
+            nl: ['Het spel kon niet worden opgeslagen.', 'Kies een editie'],
+            fr: ['La partie n’a pas pu être sauvegardée.', 'Choisir une édition'],
+            de: ['Das Spiel konnte nicht gespeichert werden.', 'Ausgabe wählen'],
+        }[language];
+        const dialog = document.createElement('dialog');
+        dialog.setAttribute('aria-labelledby', 'beach-save-error-title');
+        const title = document.createElement('h2');
+        title.id = 'beach-save-error-title';
+        title.textContent = message;
+        const detail = document.createElement('p');
+        detail.textContent = error.message;
+        const link = document.createElement('a');
+        link.href = chooser.href;
+        link.textContent = choose;
+        dialog.append(title, detail, link);
+        dialog.addEventListener('cancel', event => event.preventDefault());
+        document.body.append(dialog);
+        dialog.showModal();
+        console.error(message, error);
+    }
+
+    async function exitToChooser(wine) {
+        let timeout;
+        try {
+            const saves = wine._vfsPersistence;
+            saves?.flush();
+            if (saves) {
+                // This covers the IndexedDB transaction, after the VFS flush
+                // has queued the original save's final tracked writes.
+                const failed = await Promise.race([
+                    saves.settled(),
+                    new Promise((_, reject) => {
+                        timeout = setTimeout(() => reject(new Error('Save storage timed out.')), 4000);
+                    }),
+                ]);
+                if (failed || saves.pendingCount) throw new Error(failed || 'A game save is still pending.');
+            }
+            const shell = window.wineShell;
+            if (shell.runningApps.length || shell.launchInFlight) return false;
+            location.replace(chooser.href);
+            return true;
+        } catch (error) {
+            showSaveError(error);
+            return true;
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+
+    function onExit(wine) {
+        // A halt, host cancellation, or fatal guest error also stops Wine.
+        // A reported exit code of zero is the ordinary Win32 success path.
+        if (wine._exitCode !== 0 || document.getElementById('wine-crash-report')?.style.display === 'flex') return;
+        returnToChooser ||= exitToChooser(wine);
+    }
+
     async function gameFetch(url, options) {
         const partial = options && new Headers(options.headers).has('Range');
         // The exact-range CacheStorage owns media reuse. Chromium can
@@ -94,7 +159,8 @@
     function register(id, title, installDir, lang, label, family) {
         const root = `C:\\Program Files (x86)\\${installDir}`;
         const exe = `${root}\\${title}.exe`;
-        wineApps.APPS[`beach-${id}`] = {
+        const app = `beach-${id}`;
+        wineApps.APPS[app] = {
             label: `${family ? title : 'Beach King Stunt Racer'} · ${label}`,
             exe,
             dynamic: true,
@@ -106,6 +172,7 @@
             exeBytes: vfs => vfs.materialize(exe),
             persistFiles: [`${root}\\Data\\Common\\savegame.usr`],
             persistStore: 'indexeddb',
+            onExit: app === directApp ? onExit : undefined,
         };
     }
 
@@ -114,8 +181,7 @@
         register(lang, 'Beach King', 'Davilex\\Beach King', lang, label);
     }
     register('cosmi-en', 'Bikini Beach Stunt Racer', 'Bikini Beach Stunt Racer', 'en', 'English', 'cosmi');
-    const id = new URLSearchParams(location.search).get('app');
-    if (id?.startsWith('beach-') && wineApps.APPS[id]) document.title = wineApps.APPS[id].label;
+    if (directApp?.startsWith('beach-') && wineApps.APPS[directApp]) document.title = wineApps.APPS[directApp].label;
     window.BeachKingControls.installController();
     document.addEventListener('DOMContentLoaded', () => {
         const banner = document.getElementById('browser-fullscreen-consent');
