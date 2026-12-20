@@ -33,6 +33,34 @@ const contexts = new Set();
 const version = url => new URL(url).pathname.match(/\/releases\/([^/]+)\//)?.[1];
 const savePath = String.raw`c:\program files (x86)\davilex\beach king\data\common\savegame.usr`;
 const driveOldTab = process.env.BEACH_TEST_OLD_TAB_DRIVE === '1';
+const mediaLogPath = process.env.BEACH_STAGE_MEDIA_LOG;
+const originMedia = {};
+let mediaLogPosition = 0;
+
+async function mediaLogEntries() {
+    const log = await readFile(mediaLogPath, 'utf8');
+    return log.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+}
+
+async function recordOriginMedia(phase) {
+    if (!mediaLogPath) return;
+    const entries = await mediaLogEntries();
+    assert(entries.length >= mediaLogPosition, 'the isolated origin media trace must remain append-only');
+    const requests = entries.slice(mediaLogPosition).filter(request => request.method === 'GET');
+    mediaLogPosition = entries.length;
+    originMedia[phase] = requests;
+    for (const request of requests) {
+        const bounds = /^bytes=(\d+)-(\d+)$/.exec(request.range || '');
+        assert(bounds && request.status === 206, 'media must use valid partial responses on the origin');
+        assert.equal(request.bytes, Number(bounds[2]) - Number(bounds[1]) + 1,
+            'the origin must finish sending the requested media extent');
+        assert.match(request.etag, /^"[0-9a-f]{64}"$/);
+    }
+    (observations.originMedia ||= {})[phase] = {
+        requests: requests.length,
+        bytes: requests.reduce((sum, request) => sum + request.bytes, 0),
+    };
+}
 
 function activate(release) {
     execFileSync('python3', ['tools/stage-web-release.py', staging, release, '--activate'], { stdio: 'ignore' });
@@ -166,6 +194,27 @@ function asset(event) {
     return /^\/media\/[^/]+\.(iso|game)$/.test(event.path);
 }
 
+async function cachedMediaRanges(page) {
+    return page.evaluate(async () => {
+        const cache = await caches.open('beach-king-media-ranges-v1');
+        let valid = 0;
+        for (const key of await cache.keys()) {
+            const url = new URL(key.url);
+            const digest = /^\/media\/[^/]+-([a-f0-9]{64})\.(?:iso|game)$/.exec(url.pathname)?.[1];
+            const bounds = /^(\d+)-(\d+)$/.exec(url.searchParams.get('_beachRange') || '');
+            if (url.origin !== location.origin || !digest || !bounds) continue;
+            const headers = (await cache.match(key))?.headers;
+            if (!headers) continue;
+            const extent = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(headers.get('Content-Range') || '');
+            const [, start, end] = bounds;
+            if (extent?.[1] === start && extent[2] === end && Number(extent[3]) > Number(end) &&
+                headers.get('ETag') === `"${digest}"` &&
+                Number(headers.get('Content-Length')) === Number(end) - Number(start) + 1) valid++;
+        }
+        return valid;
+    });
+}
+
 function verify(events, release, requirePayload = true) {
     if (requirePayload) assert(events.some(asset), `missing payload traffic for ${release}`);
     for (const event of events) {
@@ -181,6 +230,7 @@ function verify(events, release, requirePayload = true) {
 }
 
 try {
+    if (mediaLogPath) mediaLogPosition = (await mediaLogEntries()).length;
     activate(initialRelease);
     const returning = await open('returning-profile', 'returning-before', initialRelease);
     assert.doesNotMatch(await returning.page.locator('#log').textContent(), /Restored \d+ saved file\(s\)/);
@@ -193,6 +243,7 @@ try {
     assert(observations.saved?.bytes > 0, 'original Save must write its guest save');
     await returning.context.close();
     contexts.delete(returning.context);
+    await recordOriginMedia('returning-before');
 
     const old = await open('open-tab-profile', 'old-tab', initialRelease);
     await old.page.mouse.click(408, 400);
@@ -207,6 +258,7 @@ try {
     if (driveOldTab) await driveAndSaveFromOldTab(old.page);
     await old.context.close();
     contexts.delete(old.context);
+    await recordOriginMedia('old-tab');
 
     if (driveOldTab) {
         const oldReopened = await open('open-tab-profile', 'old-profile-after', nextRelease);
@@ -217,6 +269,7 @@ try {
         verify(oldReopened.events, nextRelease, false);
         await oldReopened.context.close();
         contexts.delete(oldReopened.context);
+        await recordOriginMedia('old-profile-after');
     }
 
     const reopened = await open('returning-profile', 'returning-after', nextRelease);
@@ -224,38 +277,53 @@ try {
     assert.match(restored, /Restored \d+ saved file\(s\)/);
     observations.restored = await saveIdentity(reopened.page);
     assert.deepEqual(observations.restored, observations.saved, 'new build must restore exactly the bytes from the old build');
+    observations.returningCachedRanges = await cachedMediaRanges(reopened.page);
     await reopened.context.close();
     contexts.delete(reopened.context);
+    await recordOriginMedia('returning-after');
 
     if (process.env.BEACH_TEST_WARM_CACHE === '1') {
         const warm = await open('returning-profile', 'cached-repeat', nextRelease);
         assert.match(await warm.page.locator('#log').textContent(), /Restored \d+ saved file\(s\)/);
-        observations.cachedRanges = await warm.page.evaluate(async () =>
-            (await (await caches.open('beach-king-media-ranges-v1')).keys()).length);
+        observations.cachedRanges = await cachedMediaRanges(warm.page);
         observations.returningNetworkRanges = reopened.events.filter(asset).length;
         observations.warmNetworkRanges = warm.events.filter(asset).length;
         assert(observations.cachedRanges > 0);
-        assert(observations.warmNetworkRanges < observations.returningNetworkRanges,
+        assert(observations.warmNetworkRanges === 0 ||
+            observations.warmNetworkRanges < observations.returningNetworkRanges,
             'warm start must reuse archived ranges');
         verify(warm.events, nextRelease, false);
         await warm.context.close();
         contexts.delete(warm.context);
+        await recordOriginMedia('cached-repeat');
     }
 
     const clean = await open('clean-profile', 'clean-after', nextRelease);
     assert.doesNotMatch(await clean.page.locator('#log').textContent(), /Restored \d+ saved file\(s\)/);
     await clean.context.close();
     contexts.delete(clean.context);
+    await recordOriginMedia('clean-after');
 
     verify(returning.events, initialRelease);
     verify(old.events, initialRelease);
-    verify(reopened.events, nextRelease);
+    verify(reopened.events, nextRelease, observations.returningCachedRanges === 0);
     verify(clean.events, nextRelease);
     const etags = new Set(Object.values(traces).flat().filter(event => event.path.endsWith('.iso')).map(event => event.etag));
     assert.equal(etags.size, 1, 'same original disc must keep its validator across the release');
+    if (mediaLogPath) {
+        for (const phase of ['returning-before', 'old-tab', 'clean-after']) {
+            assert(observations.originMedia[phase].bytes > 0, `missing original media transfer for ${phase}`);
+        }
+        if (process.env.BEACH_TEST_WARM_CACHE === '1') {
+            const first = observations.originMedia['returning-after'].bytes;
+            const warm = observations.originMedia['cached-repeat'].bytes;
+            assert(warm === 0 || warm < first, 'warm start must reuse media at the origin');
+        }
+    }
 } finally {
     await Promise.all([...contexts].map(context => context.close()));
     await writeFile(resolve(output, 'network.json'), JSON.stringify(traces, null, 2));
     await writeFile(resolve(output, 'observations.json'), JSON.stringify(observations, null, 2));
+    if (mediaLogPath) await writeFile(resolve(output, 'origin-media.json'), JSON.stringify(originMedia, null, 2));
     console.log(output);
 }

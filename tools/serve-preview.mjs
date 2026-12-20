@@ -1,4 +1,4 @@
-import { createReadStream, readFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
@@ -8,6 +8,8 @@ const root = resolve(process.argv[2] || 'work/web-preview');
 const port = Number(process.argv[3] || 8091);
 const cert = process.env.BEACH_PREVIEW_TLS_CERT;
 const key = process.env.BEACH_PREVIEW_TLS_KEY;
+const mediaLogPath = process.env.BEACH_PREVIEW_MEDIA_LOG;
+const mediaLog = mediaLogPath && createWriteStream(mediaLogPath, { flags: 'wx', mode: 0o600 });
 if (Boolean(cert) !== Boolean(key)) throw new Error('Provide both a TLS certificate and private key.');
 const types = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -35,6 +37,17 @@ async function serve(req, res) {
             return;
         }
         const digest = /-([0-9a-f]{64})\.[^/]+$/.exec(file)?.[1];
+        if (mediaLog && digest && /^\/media\/[^/]+\.(?:iso|game)$/.test(path)) {
+            let bodyStream;
+            const log = complete => mediaLog.write(JSON.stringify({
+                path, method: req.method, status: res.statusCode,
+                range: req.headers.range || null, etag: `"${digest}"`,
+                bytes: complete ? bodyStream?.bytesRead ?? 0 : null,
+            }) + '\n');
+            res.once('pipe', stream => { bodyStream = stream; });
+            res.once('finish', () => log(true));
+            res.once('close', () => { if (!res.writableFinished) log(false); });
+        }
         const immutable = digest || /^\/releases\/[^/]+\//.test(path);
         const headers = {
             'Content-Type': types[extname(file)] || 'application/octet-stream',
