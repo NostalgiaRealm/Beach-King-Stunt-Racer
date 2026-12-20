@@ -71,6 +71,9 @@
 .beach-king-controls #touch-controls.tc-screen-anchored :is(.tc-btn, .tc-cross .tc-arrow).tc-down {
     background: #e7f2ff; color: #0e223c;
 }
+.beach-king-pause #touch-controls.tc-screen-anchored :is(.tc-br, .tc-tl .tc-btn:not(:first-child)) {
+    display: none;
+}
 .beach-king-controls body.exclusive-fullscreen:not(.page-fullscreen):not(:has(#screen-wrap:fullscreen)) {
     --beach-fullscreen-bar: 34px;
 }
@@ -118,6 +121,22 @@
     const emptyKeyInfo = { code: '', location: 0, repeat: false };
     let controllerCleanup;
     let skipOriginalMovie;
+    let pauseMenuVisible = false;
+
+    function setPauseMenu(visible) {
+        if (visible === pauseMenuVisible) return;
+        pauseMenuVisible = visible;
+        const overlay = window.TouchControls;
+        if (overlay?.installed && overlay.layout?.keyInfo === keyInfo) {
+            // End the fingers from the old layout without releasing a key
+            // that a physical controller is also holding through the overlay.
+            for (const [id, entry] of overlay._touches) {
+                overlay._touches.delete(id);
+                overlay._releaseEntry(entry);
+            }
+        }
+        document.documentElement.classList.toggle('beach-king-pause', visible);
+    }
 
     function controllerKeys(pad, held, omitMovieButton) {
         const next = new Set();
@@ -356,5 +375,5 @@
         skipOriginalMovie = installMovieSkip();
     }
 
-    window.BeachKingControls = { layout, installController };
+    window.BeachKingControls = { layout, installController, setPauseMenu };
 })();

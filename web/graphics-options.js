@@ -59,8 +59,10 @@
         }
         @media (orientation: landscape) and (min-width: 540px) {
             body.touch-screen-anchored #beach-graphics-button {
-                inset-inline-start: max(178px, calc(var(--tc-top-left-reserve, 0px) + 3px));
+                inset-inline-start: var(--beach-graphics-touch-left, 178px);
                 top: calc(var(--beach-fullscreen-bar, 0px) + 8px);
+                max-inline-size: var(--beach-graphics-touch-width, none);
+                overflow-wrap: anywhere;
             }
         }
         #beach-graphics-dialog {
@@ -135,6 +137,33 @@
     form.append(label, samplesLabel, actual, actualSamples, note, close);
     dialog.append(heading, form);
     parent.append(toggle, dialog);
+
+    let leftTouchRow;
+    let rightTouchRow;
+    function positionTouchButton() {
+        if (!leftTouchRow || !rightTouchRow) return;
+        const leftEdge = leftTouchRow.getBoundingClientRect().right + 6;
+        const rightEdge = rightTouchRow.getBoundingClientRect().left - 6;
+        toggle.style.setProperty('--beach-graphics-touch-left', `${Math.ceil(leftEdge - parent.getBoundingClientRect().left)}px`);
+        toggle.style.setProperty('--beach-graphics-touch-width', `${Math.floor(rightEdge - leftEdge)}px`);
+    }
+    const touchRowSize = new ResizeObserver(positionTouchButton);
+    function observeTouchRows() {
+        const left = parent.querySelector('#touch-controls.tc-screen-anchored .tc-tl .tc-row');
+        const right = parent.querySelector('#touch-controls.tc-screen-anchored .tc-tr .tc-row');
+        if (left === leftTouchRow && right === rightTouchRow) return;
+        leftTouchRow = left;
+        rightTouchRow = right;
+        touchRowSize.disconnect();
+        if (!left || !right) return;
+        touchRowSize.observe(left);
+        touchRowSize.observe(right);
+        positionTouchButton();
+    }
+    const touchMount = new MutationObserver(observeTouchRows);
+    touchMount.observe(parent, { childList: true, subtree: true });
+    window.addEventListener('resize', positionTouchButton);
+    observeTouchRows();
 
     let hidden = read(hiddenKey) === '1';
     let viewportSession;

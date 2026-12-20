@@ -166,11 +166,17 @@
             host.style.display = 'none';
         }
 
+        function setPauseMenu(visible) {
+            window.BeachKingControls?.setPauseMenu(visible);
+        }
+
         function tick() {
             // A slow frame keeps its wide view until the original renderer
             // replaces it or leaves the active full-window presentation.
-            if (window.wine !== wine || !wine.running || !renderer._exclusiveFullscreen ||
-                wine.instance.exports.get_d3dim_cpu_present_seq() >>> 0 !== lastStamp) hide();
+            if (window.wine !== wine || !wine.running || !renderer._exclusiveFullscreen) {
+                hide();
+                setPauseMenu(false);
+            } else if (wine.instance.exports.get_d3dim_cpu_present_seq() >>> 0 !== lastStamp) hide();
             raf = requestAnimationFrame(tick);
         }
 
@@ -199,6 +205,7 @@
             displayedRect,
             hudRect,
             hide,
+            setPauseMenu,
             freezeOrdinaryLayer() {
                 const layer = bridge.presenter.layer;
                 const visible = layer?.canvas;
@@ -244,7 +251,10 @@
                 observer.disconnect();
                 cancelAnimationFrame(raf);
                 host.remove();
-                if (renderer._mapExclusiveInputPoint === map) renderer._mapExclusiveInputPoint = originalMap;
+                if (renderer._mapExclusiveInputPoint === map) {
+                    renderer._mapExclusiveInputPoint = originalMap;
+                    setPauseMenu(false);
+                }
                 if (renderer._unmapExclusiveInputPoint === unmap) renderer._unmapExclusiveInputPoint = originalUnmap;
                 if (renderer.getPresentedRectClient === rect) renderer.getPresentedRectClient = originalRect;
                 shown = false;

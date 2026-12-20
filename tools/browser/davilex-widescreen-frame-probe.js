@@ -667,6 +667,10 @@
                     finish(null);
                     return value;
                 }
+                if (live) {
+                    if (eligible && current.menuDraws) live.setPauseMenu(true);
+                    else if (current.hudDraws || !current.worldDraws) live.setPauseMenu(false);
+                }
                 if (split && !live) {
                     try {
                         const output = {

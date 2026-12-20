@@ -9,6 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, 'davilex-widescreen-live-vie
 function setup() {
     let presentStamp = 7;
     let frameCallback;
+    const pauseStates = [];
     const stack = { clientWidth: 800, clientHeight: 222, append() {} };
     const renderer = {
         _exclusiveFullscreen: true,
@@ -18,7 +19,7 @@ function setup() {
     };
     const wine = { renderer, running: true,
         instance: { exports: { get_d3dim_cpu_present_seq: () => presentStamp } } };
-    const window = { wine };
+    const window = { wine, BeachKingControls: { setPauseMenu: visible => pauseStates.push(visible) } };
     const document = {
         getElementById: () => stack,
         createElement: () => ({
@@ -40,7 +41,7 @@ function setup() {
     const view = window.createDavilexWideViewForProbe(wine, { options: { acceptFrame: () => true } });
     assert(view.publish({}, { width: 1600, height: 444, stamp: presentStamp }));
     return {
-        renderer, view, wine,
+        renderer, view, wine, pauseStates,
         tick: time => frameCallback(time),
         replacePresent: () => presentStamp++,
     };
@@ -65,4 +66,15 @@ test('the wide presentation releases when the game leaves fullscreen or stops', 
     stopped.wine.running = false;
     stopped.tick(100);
     assert.equal(stopped.view.displayedRect(), null);
+});
+
+test('pause controls stay in menu mode during a display fallback and clear on exit', () => {
+    const game = setup();
+    game.view.setPauseMenu(true);
+    game.replacePresent();
+    game.tick(200);
+    assert.deepEqual(game.pauseStates, [true]);
+    game.renderer._exclusiveFullscreen = false;
+    game.tick(300);
+    assert.deepEqual(game.pauseStates, [true, false]);
 });
