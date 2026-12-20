@@ -62,10 +62,12 @@ def validate_method(function, method):
             all(ins.ops[0].imm == method.argument_bytes for ins in returns),
             "Original renderer method stack cleanup changed")
 
-def add_com_adapter(context, registers, types, host, stack_pop, name):
-    # The host supplies a status. The thunk handles the original stdcall stack pop.
+def add_com_adapter(context, registers, types, host, stack_pop, name, thiscall=False):
+    # The host supplies a status. The thunk handles the original stack pop.
     thunk = types.Code()
     thunk.get(0)
+    if thiscall:
+        thunk.get(2)
     thunk.call(host)
     thunk.set(1)
     thunk.get(3)

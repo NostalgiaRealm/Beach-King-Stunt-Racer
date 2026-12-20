@@ -40,10 +40,17 @@ DRAW_DIRECT_CALLS = {
 DRAW_FIXTURE_CALLEES = {0x005D4AE0: 1, 0x005D8720: 5, 0x005CE5A0: 3}
 DRAW_RETURNS = {0x005D3B3B: 32, 0x005D3B46: 31, 0x005D3BF1: 32, 0x005D3BFC: 31}
 DRAW_TARGET_OFFSET = 0x20
+STAGE_ZERO = CodeRange(
+    0x005D9670, 0x005D97B1, "405b1df59f1b08ad1b959dccdbff72bb8b5efeebddafdfddd3a7fa8e3465774e",
+    frozenset({"mov", "test", "push", "je", "jne", "lea", "cmp", "call", "pop", "ret", "dec"}),
+)
+STAGE_ZERO_TSS_RETURNS = (0x005D96B5, 0x005D96DD, 0x005D970A, 0x005D972C, 0x005D9756, 0x005D9774)
+SET_TEXTURE_RETURN, DESTROY_RETURN = 0x005D9789, 0x005D97A2
+SET_TEXTURE_TARGET_OFFSET, DESTROY_TARGET_OFFSET = 0x40, 0x80
 
 
-def validate_calls(function, expected_direct, expected_indirect, return_end, argument_bytes):
-    from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_REG_ECX
+def validate_calls(function, expected_direct, expected_indirect, return_end, argument_bytes, return_count=1):
+    from capstone.x86 import X86_OP_IMM, X86_OP_MEM, X86_REG_ECX, X86_REG_EDX
 
     instructions = [instruction for block in function.blocks.values() for instruction in block.insns]
     calls = [instruction for instruction in instructions if instruction.mn == "call"]
@@ -53,13 +60,14 @@ def validate_calls(function, expected_direct, expected_indirect, return_end, arg
     require({call.next for call in indirect} == expected_indirect.keys(), "Unexpected renderer vtable call sites")
     for call in indirect:
         operand = call.ops[0]
-        require(operand.type == X86_OP_MEM and operand.size == 4 and operand.base == X86_REG_ECX and
+        require(operand.type == X86_OP_MEM and operand.size == 4 and operand.base in (X86_REG_ECX, X86_REG_EDX) and
                 not operand.index and not operand.seg and operand.disp == 4 * expected_indirect[call.next],
                 f"Unexpected original IDirect3DDevice7 vtable slot at {call.addr:#x}")
     returns = [instruction for instruction in instructions if instruction.mn == "ret"]
-    require(len(returns) == 1 and returns[0].next == return_end, "Unexpected original renderer return")
-    operations = returns[0].ops
-    require((operations[0].imm if operations else 0) == argument_bytes, "Unexpected original renderer stack pop")
+    require(len(returns) == return_count and max(ins.next for ins in returns) == return_end,
+            "Unexpected original renderer return")
+    require(all((ins.ops[0].imm if ins.ops else 0) == argument_bytes for ins in returns),
+            "Unexpected original renderer stack pop")
 
 
 def add_fixture_callee(context, registers, types, host, target, arg_count):
@@ -78,7 +86,7 @@ def add_fixture_callee(context, registers, types, host, target, arg_count):
     context.func_idx[target] = context.mod.add_func(context.type0, [], thunk.b, f"fixture_{target:08x}")
 
 
-def build_module(reference, executable, draw=False):
+def build_module(reference, executable, draw=False, stage_zero=False):
     tools = reference / "tools/recomp"
     sys.path.insert(0, str(tools))
     from build import ModuleContext
@@ -90,10 +98,16 @@ def build_module(reference, executable, draw=False):
     scopes = [PASS, *(method.scope() for method in METHODS.values())]
     if draw:
         scopes.append(DRAW)
+    if stage_zero:
+        scopes.append(STAGE_ZERO)
     compiler, _ = build_functions(registers, image, scopes)
     validate_calls(compiler.funcs[PASS.entry], DIRECT_CALLS, {0x005D919E: 35}, PASS.end, 0)
     if draw:
         validate_calls(compiler.funcs[DRAW.entry], DRAW_DIRECT_CALLS, DRAW_RETURNS, 0x005D3B9E, 36)
+    if stage_zero:
+        state_calls = dict.fromkeys(STAGE_ZERO_TSS_RETURNS, 37)
+        state_calls.update({SET_TEXTURE_RETURN: 35, DESTROY_RETURN: 0})
+        validate_calls(compiler.funcs[STAGE_ZERO.entry], {}, state_calls, STAGE_ZERO.end, 12, 3)
     for method in METHODS.values():
         validate_method(compiler.funcs[method.entry], method)
 
@@ -103,6 +117,9 @@ def build_module(reference, executable, draw=False):
     fixture = module.add_import("env", "renderBoundary", [types.I32] * 3, [types.I32])
     if draw:
         draw_indexed = module.add_import("env", "drawIndexedPrimitiveVB", [types.I32], [types.I32])
+    if stage_zero:
+        set_texture = module.add_import("env", "setTexture", [types.I32], [types.I32])
+        destroy = module.add_import("env", "destroyTextureWrapper", [types.I32] * 2, [types.I32])
     add_guest_globals(module, registers, types)
 
     trap = types.Code()
@@ -120,6 +137,13 @@ def build_module(reference, executable, draw=False):
         code_map[DRAW_TARGET_OFFSET] = 2
         fixture_callees = {**FIXTURE_CALLEES, **DRAW_FIXTURE_CALLEES}
         direct_calls.update(DRAW_DIRECT_CALLS.values())
+    if stage_zero:
+        table.append(add_com_adapter(context, registers, types, set_texture, 16, "d3d7_SetTexture"))
+        table.append(add_com_adapter(context, registers, types, destroy, 8, "texture_wrapper_destructor", thiscall=True))
+        code_map.extend([0] * (1 + DESTROY_TARGET_OFFSET - len(code_map)))
+        code_map[SET_TEXTURE_TARGET_OFFSET] = len(table) - 2
+        code_map[DESTROY_TARGET_OFFSET] = len(table) - 1
+        fixture_callees = {target: count for target, count in fixture_callees.items() if target != STAGE_ZERO.entry}
     for target, arg_count in fixture_callees.items():
         add_fixture_callee(context, registers, types, fixture, target, arg_count)
 
@@ -160,6 +184,12 @@ def build_module(reference, executable, draw=False):
     if draw:
         abi["draw"] = {"methodTarget": registers.MAP_LO + DRAW_TARGET_OFFSET, "methodSlot": 32,
                        "callReturns": [address for address, slot in DRAW_RETURNS.items() if slot == 32]}
+    if stage_zero:
+        abi["callReturns"].update(dict.fromkeys(STAGE_ZERO_TSS_RETURNS, 0))
+        abi["stageZero"] = {"setTextureTarget": registers.MAP_LO + SET_TEXTURE_TARGET_OFFSET,
+                            "setTextureSlot": 35, "setTextureReturn": SET_TEXTURE_RETURN,
+                            "destroyTarget": registers.MAP_LO + DESTROY_TARGET_OFFSET,
+                            "destroyReturn": DESTROY_RETURN}
     return module.encode(), abi, tool_hashes(tools)
 
 
@@ -169,15 +199,18 @@ def main():
     parser.add_argument("--executable", required=True, type=Path, help="Verified original Davilex disc executable")
     parser.add_argument("--output", required=True, type=Path, help="New directory for Wasm and verification receipt")
     parser.add_argument("--draw", action="store_true", help="Include the original indexed-draw caller")
+    parser.add_argument("--stage-zero", action="store_true", help="Include the original stage-zero texture method")
     args = parser.parse_args()
     sys.dont_write_bytecode = True
     executable = args.executable.resolve(strict=True)
     destination = args.output.resolve()
     require(not destination.exists(), "Use a new output directory")
+    require(not args.stage_zero or args.draw, "The stage-zero integration is verified with the indexed draw")
     root = DRAW if args.draw else PASS
     reference_file = "harbour_draw_reference.py" if args.draw else "harbour_pass_reference.py"
-    wasm, abi, hashes = build_module(args.reference.resolve(strict=True), executable, args.draw)
-    fixtures = subprocess.run([sys.executable, HERE / reference_file, "--executable", executable],
+    wasm, abi, hashes = build_module(args.reference.resolve(strict=True), executable, args.draw, args.stage_zero)
+    reference_args = ["--stage-zero"] if args.stage_zero else []
+    fixtures = subprocess.run([sys.executable, HERE / reference_file, "--executable", executable, *reference_args],
                               stdout=subprocess.PIPE, text=True, check=True, timeout=30)
 
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -196,6 +229,9 @@ def main():
                    "codeSha256": root.digest, "wasmSha256": sha256(wasm), "wasmBytes": len(wasm),
                    "abi": abi, "lifterFiles": hashes, "verification": json.loads(result.stdout)}
         (staged / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        if args.draw:
+            # Keep the verified synthetic start state alongside the draw module for hardware replay.
+            (staged / "cases.json").write_text(fixtures.stdout)
         staged.rename(destination)
     print(json.dumps(receipt, indent=2))
 

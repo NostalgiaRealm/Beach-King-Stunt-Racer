@@ -60,6 +60,8 @@ With `--draw`, the build also compiles the original indexed-draw wrapper at `0x0
 
 The indexed-draw check uses test endpoints for five other renderer helpers and the device calls. It checks the original code through the draw submission and uses a synthetic vertex-buffer object. Rendering the original vertex data from a translated live race is open. Re-run the linked-pass command above with `--draw` and a new output directory to reproduce the comparison.
 
+Add `--draw --stage-zero` to compile the original `0x005D9670` texture method into the same renderer. That removes one of the five synthetic renderer helpers from these cases. The changed-cache path made seven texture-state calls, including two new stage-zero calls. The stable-cache path made one original `SetTexture(0, NULL)` call. Both paths still submit one indexed draw and match the original PC code byte for byte in scratch memory. The standalone original-x86 reference also covers disabling the stage and releasing the last reference to the texture wrapper. [Linked receipt](../work/translation/davilex-harbour-draw-stage-zero/receipt.json)
+
 Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces. The runtime must preserve the original guest return address and stack provenance that the widescreen classifier uses. A live translated race is required to measure performance. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
 
 ## Earlier compatibility preview
