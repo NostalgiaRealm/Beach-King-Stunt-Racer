@@ -11,11 +11,9 @@ import shutil
 import subprocess
 import tempfile
 
+from runtime_stack import MEDIA_PATCH, PATCHES, RUNTIME_REV, verify_stack
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME_REV = "e03d9bee1cc24d4f66e1a823eb49d02607732f2d"
-RUNTIME_PATCHES = ("berrry-d3d7-lighting-without-normals", "berrry-directdraw-exclusive-origin",
-                   "berrry-d3d-depth-clip-batches", "berrry-d3d-rgb565-sampled-target")
 ISO_SHA = "5c515ff9a05a9a8f32921f091516c5485ea05bc169d4b61877b4a57a1f043cda"
 EXE_SHA = "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573"
 COSMI_ISO_SHA = "6def1ebdfdff39c5b9245e66ca3d7dfc5d4ef98bd3cbca612e040efc0dbbf8b8"
@@ -206,26 +204,29 @@ def stage_media(out, iso, include_cosmi):
     print(f"{len(disc_files)} installed paths share the original disc, {len(extra_files)} use the extras pack")
 
 
-def stage_runtime(out, runtime):
-    revision = subprocess.check_output(["git", "-C", runtime, "rev-parse", "HEAD"], text=True).strip()
-    if revision != RUNTIME_REV:
-        raise ValueError(f"expected Berrry Wine {RUNTIME_REV}, found {revision}")
-    patches = {}
-    for name in RUNTIME_PATCHES:
-        patch = ROOT / f"tools/browser/{name}.patch"
-        applied = subprocess.run(["git", "-C", runtime, "apply", "--reverse", "--check", patch], capture_output=True)
-        if applied.returncode:
-            raise ValueError(f"{name} is missing from the runtime. Run tools/build-runtime.sh first.")
-        patches[patch.name] = sha(patch)
+def stage_runtime(out, runtime, graphics_probe=False, movies_probe=False):
+    verify_stack(runtime, movies=movies_probe)
+    patches = {patch.name: sha(patch) for patch in PATCHES}
+    if movies_probe:
+        patches[MEDIA_PATCH.name] = sha(MEDIA_PATCH)
     for name in ("lib", "fonts", "icons"):
         shutil.copytree(runtime / name, out / name)
     for name in ("host.js", "sw-coi.js", "LICENSE", "manifest.webmanifest"):
         shutil.copyfile(runtime / name, out / name)
+    javascript_patches = (
+        ("berrry-d3d-physical-scale-probe", "berrry-d3d-d16msaa-after-scale-probe",
+         "berrry-d3dim-texture-lod-after-graphics-probe")
+        if graphics_probe else ("berrry-d3dim-texture-lod-context",)
+    )
+    for name in javascript_patches:
+        patch = ROOT / "tools/browser" / (name + ".patch")
+        subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", patch], cwd=out, check=True)
+        patches[patch.name] = sha(patch)
     for name in ("build/wine-assembly.wasm", "build/wine-assembly.compat.wasm", "src/api_table.json"):
         (out / name).parent.mkdir(exist_ok=True)
         shutil.copyfile(runtime / name, out / name)
     wasm = {path.name: {"bytes": path.stat().st_size, "sha256": sha(path)} for path in sorted((out / "build").glob("*.wasm"))}
-    (out / "provenance.json").write_text(json.dumps({"revision": revision, "patches": patches, "wasm": wasm}, indent=2) + "\n")
+    (out / "provenance.json").write_text(json.dumps({"revision": RUNTIME_REV, "patches": patches, "wasm": wasm}, indent=2) + "\n")
     markup = (runtime / "index.html").read_text()
     runtime_scripts = re.search(r"const WINE_RUNTIME_SCRIPTS = Object\.freeze\(\[([\s\S]*?)\]\);", markup)
     if not runtime_scripts:
@@ -241,16 +242,32 @@ def stage_runtime(out, runtime):
     markup = markup.replace(anchor, anchor + '\n  <script src="media-cache.js"></script>'
                             '\n  <script src="controls.js"></script>'
                             '\n  <script src="register-game.js"></script>')
+    if graphics_probe:
+        markup = markup.replace('  <script src="register-game.js"></script>',
+                                '  <script src="graphics-options.js"></script>\n  <script src="register-game.js"></script>')
+        shutil.copyfile(ROOT / "web/graphics-options.js", out / "graphics-options.js")
+    if movies_probe:
+        markup = markup.replace('  <script src="register-game.js"></script>',
+                                '  <script>window.BeachKingOriginalMovies = true;</script>\n'
+                                '  <script src="register-game.js"></script>')
+        redist = out / "media-redist"
+        shutil.copytree(ROOT / "web/media-redist", redist)
+        cabinet = ROOT / "tools/browser/node_modules/7z-wasm"
+        for source, target in (("7zz.es6.js", "7zz.js"), ("7zz.wasm", "7zz.wasm"),
+                               ("License.txt", "License.txt"), ("unRarLicense.txt", "unRarLicense.txt")):
+            shutil.copyfile(cabinet / source, redist / target)
     fetch_anchor = '  <script src="build-info.js"></script>'
+    fetch_gate = (ROOT / "web/fetch-retry.js").read_text()
     if markup.count(fetch_anchor) != 1:
         raise ValueError("Berrry build identity changed")
-    markup = markup.replace(fetch_anchor, '  <script src="fetch-retry.js"></script>\n' + fetch_anchor)
+    if "</script" in fetch_gate.casefold():
+        raise ValueError("Inline fetch gate contains an HTML script terminator")
+    markup = markup.replace(fetch_anchor, f"  <script>\n{fetch_gate}  </script>\n" + fetch_anchor)
     (out / "game.html").write_text(markup)
     shutil.copyfile(ROOT / "web/game-bootstrap.html", out / "index.html")
-    for name in ("controls.js", "fetch-retry.js", "media-cache.js", "register-game.js"):
+    for name in ("controls.js", "media-cache.js", "register-game.js"):
         shutil.copyfile(ROOT / "web" / name, out / name)
-    (out / "fetch-worker.js").write_text(
-        (ROOT / "web/fetch-retry.js").read_text() + "\n" + (ROOT / "web/fetch-worker.js").read_text())
+    (out / "fetch-worker.js").write_text(fetch_gate + "\n" + (ROOT / "web/fetch-worker.js").read_text())
     touch = out / "lib/touch-controls.js"
     source = touch.read_text()
     default_info = "{ code: '', location: 0, repeat: false }"
@@ -273,6 +290,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--cosmi", action="store_true", help="Include the verified Bikini Beach CD and English install.")
+    parser.add_argument("--graphics-probe", action="store_true", help="Include optional render-scale and MSAA controls.")
+    parser.add_argument("--movies-probe", action="store_true", help="Enable original disc movies through the private media runtime.")
     args = parser.parse_args()
     destination = args.destination.resolve()
     if destination.exists():
@@ -282,7 +301,8 @@ def main():
         stage = Path(temp) / "site"
         for directory in ("media", "runtime"):
             (stage / directory).mkdir(parents=True, exist_ok=True)
-        stage_runtime(stage / "runtime", ROOT / "work/vendor/berrry")
+        runtime = ROOT / "work/vendor" / ("berrry-media" if args.movies_probe else "berrry")
+        stage_runtime(stage / "runtime", runtime, args.graphics_probe, args.movies_probe)
         stage_media(stage / "media", ROOT / "work/media/iso/Beach King Stunt Racer Davilex.iso", args.cosmi)
         for name in ("index.html", "launcher.css"):
             shutil.copyfile(ROOT / "web" / name, stage / name)

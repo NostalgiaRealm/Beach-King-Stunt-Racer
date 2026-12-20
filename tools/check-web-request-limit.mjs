@@ -8,6 +8,7 @@ import { Readable } from 'node:stream';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const upstream = process.argv[2] || 'http://127.0.0.1:8098/';
+const terminal = process.argv[3] === '--terminal';
 const evidence = resolve('work/evidence');
 await mkdir(evidence, { recursive: true });
 const output = await mkdtemp(resolve(evidence, 'web-request-limit-'));
@@ -15,7 +16,9 @@ const requests = [];
 const reactions = [];
 const result = { requests, reactions, browserErrors: [] };
 const recent = [];
-const refusal = [
+const refusal = terminal ? [
+    { path: /\/media\/catalog\.json$/, phase: 'cold', status: 503, after: '31' },
+] : [
     { path: /\/runtime-scripts\.json$/, phase: 'cold', status: 429, after: '1' },
     { path: /\/build-info\.js$/, phase: 'cold', status: 503, after: 'date' },
     { path: /\/src\/api_table\.json$/, phase: 'cold', status: 503 },
@@ -36,7 +39,7 @@ const server = createServer(async (req, res) => {
         while (recent.length && recent[0] <= record.started - 550) recent.shift();
         const eligible = /\/(?:runtime\/.*|media\/.*)$/.test(record.path) &&
             !/\/runtime\/(?:fetch-worker\.js)?$/.test(record.path);
-        const overLimit = eligible && recent.length >= 24;
+        const overLimit = !terminal && eligible && recent.length >= 24;
         const rejected = scripted || (overLimit && { status: 429 });
         if (rejected) {
             const retryAfter = rejected.after === 'date'
@@ -90,42 +93,62 @@ try {
     }));
     await page.goto(proxy);
     await page.getByRole('link', { name: 'English' }).click();
-    await page.waitForFunction(() => window.wineShell?.runningApps.length === 1, null, { timeout: 50000 });
-    result.controller = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
-    assert(result.controller?.endsWith('/fetch-worker.js'));
-    await page.waitForTimeout(8000);
-    await page.mouse.click(408, 400);
-    const key = async (name, delay = 1200, hold = 175) => {
-        await page.keyboard.down(name);
-        await page.waitForTimeout(hold);
-        await page.keyboard.up(name);
-        await page.waitForTimeout(delay);
-    };
-    for (let i = 0; i < 4; i++) await key('Enter');
-    await page.screenshot({ path: resolve(output, '01-harbour-card.png') });
-    phase = 'harbour';
-    await key('Enter', 15500);
-    await page.screenshot({ path: resolve(output, '02-harbour-flythrough.png') });
-    await key('Escape', 4500);
-    await key('ArrowUp', 700, 3800);
-    await page.screenshot({ path: resolve(output, '03-harbour-throttle.png') });
-    result.notices = await page.evaluate(() => window.beachWaitEvents || []);
-    assert(result.notices.some(event => event.state === 'waiting'));
-    assert.equal(result.proxyError, undefined);
-    assert(refusal.every(rule => rule.sent), 'every configured failure must be reached');
-    for (const [index, first] of requests.entries()) {
-        if (![429, 503].includes(first.status)) continue;
-        const next = requests.slice(index + 1).find(request => request.path !== '/runtime/fetch-worker.js');
-        assert(next && next.path === first.path && next.range === first.range,
-            `another asset started while ${first.path} was refused`);
-        const elapsed = next.started - first.started;
-        const dateWait = Date.parse(first.retryAfter) - first.started;
-        const numeric = /^\d+$/.test(first.retryAfter || '');
-        const expected = numeric ? 1000 * Number(first.retryAfter) : Math.max(1000, dateWait || 0);
-        assert(elapsed >= expected - 30, `short wait after ${first.path}: ${elapsed} < ${expected}`);
-        reactions.push({ path: first.path, range: first.range, phase: first.phase, refused: first.status,
-            retryAfter: first.retryAfter, scripted: first.scripted, elapsed, next: next.status });
+    if (terminal) {
+        const notice = page.locator('#beach-server-wait');
+        const retry = notice.getByRole('button', { name: 'Retry' });
+        await retry.waitFor({ timeout: 25000 });
+        assert.match(await notice.textContent(), /catalog\.json \(HTTP 503\)/);
+        assert(await retry.isDisabled());
+        await page.screenshot({ path: resolve(output, '01-terminal-refusal.png') });
+        await retry.click({ timeout: 35000 });
+        await page.waitForFunction(() => window.wineShell?.runningApps.length === 1, null, { timeout: 40000 });
+        await page.waitForTimeout(8000);
+        await page.screenshot({ path: resolve(output, '02-retried-startup.png') });
+        const attempts = requests.filter(request => request.path === '/media/catalog.json');
+        assert.equal(attempts.length, 2);
+        assert.equal(attempts[0].status, 503);
+        assert.equal(attempts[1].status, 200);
+        const elapsed = attempts[1].started - attempts[0].started;
+        assert(elapsed >= 30970);
+        reactions.push({ path: attempts[0].path, refused: 503, retryAfter: '31', elapsed, next: 200 });
+    } else {
+        await page.waitForFunction(() => window.wineShell?.runningApps.length === 1, null, { timeout: 50000 });
+        result.controller = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
+        assert(result.controller?.endsWith('/fetch-worker.js'));
+        await page.waitForTimeout(8000);
+        await page.mouse.click(408, 400);
+        const key = async (name, delay = 1200, hold = 175) => {
+            await page.keyboard.down(name);
+            await page.waitForTimeout(hold);
+            await page.keyboard.up(name);
+            await page.waitForTimeout(delay);
+        };
+        for (let i = 0; i < 4; i++) await key('Enter');
+        await page.screenshot({ path: resolve(output, '01-harbour-card.png') });
+        phase = 'harbour';
+        await key('Enter', 15500);
+        await page.screenshot({ path: resolve(output, '02-harbour-flythrough.png') });
+        await key('Escape', 4500);
+        await key('ArrowUp', 700, 3800);
+        await page.screenshot({ path: resolve(output, '03-harbour-throttle.png') });
+        result.notices = await page.evaluate(() => window.beachWaitEvents || []);
+        assert(result.notices.some(event => event.state === 'waiting'));
+        assert(refusal.every(rule => rule.sent), 'every configured failure must be reached');
+        for (const [index, first] of requests.entries()) {
+            if (![429, 503].includes(first.status)) continue;
+            const next = requests.slice(index + 1).find(request => request.path !== '/runtime/fetch-worker.js');
+            assert(next && next.path === first.path && next.range === first.range,
+                `another asset started while ${first.path} was refused`);
+            const elapsed = next.started - first.started;
+            const dateWait = Date.parse(first.retryAfter) - first.started;
+            const numeric = /^\d+$/.test(first.retryAfter || '');
+            const expected = numeric ? 1000 * Number(first.retryAfter) : Math.max(1000, dateWait || 0);
+            assert(elapsed >= expected - 30, `short wait after ${first.path}: ${elapsed} < ${expected}`);
+            reactions.push({ path: first.path, range: first.range, phase: first.phase, refused: first.status,
+                retryAfter: first.retryAfter, scripted: first.scripted, elapsed, next: next.status });
+        }
     }
+    assert.equal(result.proxyError, undefined);
 } catch (error) {
     result.failure = String(error);
     result.url = page?.url();

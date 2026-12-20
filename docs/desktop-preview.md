@@ -18,6 +18,8 @@ python3 desktop/package-preview.py --preview work/web-preview-retest --output wo
   linux-x64 win32-x64 darwin-arm64 darwin-x64
 ```
 
+To package accepted builds for distribution, use `python3 desktop/archive-release.py VERSION PREPARED_PACKAGES NEW_OUTPUT`. It rechecks the exact launcher and game files across targets, creates the Windows and macOS ZIPs and Linux tarball, and writes `SHA256SUMS.txt`. A local fixture verified the four output checksums and retained the macOS framework link and license file.
+
 The 2026-12-20 two-edition retest assembled `work/web-two-editions-retry` into `work/desktop-two-editions-retry` for Linux x64, Windows x64, macOS Apple silicon and macOS Intel. The assembler verified the four cached Electron archives before extraction. A second check rehashed all 624 preview files and three desktop launcher files inside each assembled package against its `build.json`. All four have the same catalog SHA-256 `d774ffd680ae22090cb973cd6fa5eac9e69f0b8f98606ebec5b0466201312099`. [Per-target verification records](../work/desktop-two-editions-retry/package-verification.json)
 
 | Target | Directory suffix under `work/desktop-preview/` | Start program |
@@ -39,7 +41,15 @@ Using the original English guest menus, **Options → Savegames → Save** issue
 
 After selecting English, the Wine portable showed the original Davilex title and received keyboard input through character, location and Harbour selection. The last capture showed the Harbour loading bar near completion. The 100-second timeout ended the run before confirming vehicle movement, sound or a Wine save/reopen. [Original title](../work/desktop-two-editions-retry/wine-smoke/04-guest-after-language.png) · [Harbour card](../work/desktop-two-editions-retry/wine-smoke/10-harbour-settled.png) · [Last Harbour loading frame](../work/desktop-two-editions-retry/wine-smoke/12-harbour-pre-throttle.png)
 
-Both macOS bundles were assembled and their contents verified. Native macOS and native Windows startup are pending. The current packages are portable directories. Desktop Cosmi play, continuous sound, completed campaign saves and full parity are pending.
+Both macOS bundles were assembled and their contents verified. Native macOS startup, desktop Cosmi play, completed campaign saves and full parity are pending. The current packages are portable directories.
+
+## Windows 10 guest retest
+
+The Windows x64 `two-editions-gate-r3` portable build was tested in the Windows 10 Enterprise LTSC 2021 guest with the network adapter absent. The clean baseline was read-only, with a scratch overlay for the guest run. The native Windows application launched from a copy of the complete portable directory on the guest's `C:` drive with no application arguments. The full five-option chooser appeared at 3.003 seconds and remained visible at 9.003 and 16.003 seconds. These were passive captures before input to the application. Executable SHA-256 `7ae7a76540172dba12a731974dac752be374ca1c35b3d0833ce7db60a07c8a3d`, package `build.json` SHA-256 `f2e1f1454bff2452af913efeb501aac5fa467a70b8a43da77e6126837ef49979`. [3-second capture](../work/reference/win10-offline/07-c-passive-3.png) · [16-second capture](../work/reference/win10-offline/07-c-passive-16.png) · [Timestamps](../work/reference/win10-offline/c-capture-times.tsv)
+
+Selecting English reached the original Davilex title. Enter opened the original menu, and the next inputs advanced into arena loading. ACPI shutdown ended the run while the arena was loading. The last ten seconds of guest sound had a mean level of −31.8 dB and a peak of −12.7 dB. The capture includes the end of startup, menu and transition, so the exact soundtrack cues need separate verification. Actual driving and save/reopen on native Windows remain pending. [Original title](../work/reference/win10-offline/09-guest-startup.png) · [Original menu](../work/reference/win10-offline/10-native-menu.png) · [Guest audio](../work/reference/win10-offline/windows10-audio.wav)
+
+The first launch attempted to run the package directly from the read-only virtual optical disc used to transfer it to this VM. Electron reported `ERR_FAILED` opening its local chooser. The ordinary local-folder run above used an unchanged copy of those files and resolved the startup failure. [Optical launch error](../work/reference/win10-offline/03-passive-16.png)
 
 ## Earlier preview evidence
 

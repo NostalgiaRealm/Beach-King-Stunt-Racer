@@ -44,3 +44,55 @@ The December 20 Chromium run compared each original guest matrix to the device c
 Chromium screenshots showed the same centered 968×726 game rectangle within the 1280×760 browser. The flythrough instruction overlay, driving HUD and pause interface remained in their original proportions. The paused screenshots show shifted world geometry with the pause labels in the same positions. The D3D7 color target measured 640×480. [Contact sheet](../work/reference/scene-hud/aspect/contact-sheet.png) · [16:9 camera in pause](../work/reference/scene-hud/aspect/04-pause-wide.png) · [4:3 camera in pause](../work/reference/scene-hud/aspect/05-pause-native.png) · [Run log](../work/reference/scene-hud/aspect/run.log)
 
 The experiment changes horizontal camera framing inside the original 4:3 raster, so objects look horizontally compressed at a 16:9 camera setting. A genuine wider view needs the scene viewport and color target at the selected aspect, a separate composition step for the centered original HUD, and verification of NetImmerse's own frustum culling. See the [render scaling design](render-scaling-design.md) for the corresponding target and MSAA work.
+
+## Carry camera roles through the GPU stream
+
+The independent [phase trace patch](../tools/browser/berrry-davilex-phase-trace.patch) records the verified caller role when a projection is applied, before the producer converts draws to `POSITIONT`. It associates the role with the original D3D device state. The original screen projection bracket saves and restores that role along with the matrix. At the first matching draw per frame and whenever the role changes, the producer emits an existing `GpsMark` with the frame number and tag `0x424B0000 | role`.
+
+| Role | Camera pass |
+| ---: | --- |
+| 0 | Unknown projection or another device |
+| 1 | World |
+| 2 | Sky |
+| 3 | Perspective HUD |
+| 4 | Screen, including the temporary projection bracket |
+| 5 | Original title, menu or pause camera |
+| 6 | Known auxiliary camera |
+
+The renderer ignores these markers during ordinary rendering. `setDavilexDrawPhaseTraceForProbe(true)` enables them only after the developer helper checks the Davilex app ID and the original executable hash. The default emits no new commands. The trace leaves matrices, draw commands and framebuffer writes on their original paths.
+
+A fresh Chromium run first confirmed that the default title was presenting without extra phase markers. After enabling the trace, all complete frames in each sampled window used the following draw order. Each arrow indicates a change of role or depth usage in the GPU stream.
+
+| Original phase | Complete frames inspected | Draw order |
+| --- | ---: | --- |
+| Title | 8 | Menu with depth |
+| Main menu | 8 | Menu with depth |
+| Harbour flythrough | 10 | Sky → world → screen draws alternating between depth on and off |
+| Active Harbour driving | 6 | Auxiliary → sky → world → perspective HUD with depth |
+| Paused in Harbour | 9 | Sky → world → pause menu with depth |
+
+During driving, the auxiliary pass uses a 128×128 viewport and runs before the main 640×480 target. RGB565 feedback COPY occurred during the world pass, before the HUD. The original D3D7 API trace showed depth-only clears (`flags = 0x2`) before the perspective HUD and during its subpasses, including draws in viewport `(42, 0, 426, 319)`. Pause also issued a depth-only clear before its menu pass. The sampled flythrough had depth-enabled screen draws after the world with no intervening depth clear. The driving and pause clears make them the first candidates for independent HUD composition once their exact clear rectangles and depth dependencies are verified. Preserve the combined path for the observed flythrough. [Phase-run log](../work/reference/scene-hud/tags/trace.log) · [Driving records](../work/reference/scene-hud/tags/03-drive.json) · [Pause records](../work/reference/scene-hud/tags/04-pause.json) · [Original D3D7 camera and clear trace](../work/reference/scene-hud/camera/04-drive.json)
+
+For the first independent HUD test, retain the logical DIB and each DirectDraw color/depth association across flips. Bind a matched physical color/depth pair for the validated world and sky pass. Keep the scene viewport in logical coordinates and map it to that pair. At the verified overlay transition, reconstruct scene color into a single-sample, native-sized composition target. Draw the original HUD into that target using the centered 4:3 rectangle and its input mapping. Keep a separate HUD depth attachment when the original HUD clears its own depth. Use the existing combined render path for frames with unresolved depth dependencies, draws under an unknown projection, or world passes that resume after a destination-dependent overlay. That fallback must be selected before any boundary that would discard high-resolution scene state. A complete-frame transition or replay from the last known state allows a safe decision when ordering varies.
+
+For composition dimensions `W × H`, use `s = min(W / 640, H / 480)` for the HUD. Map each logical HUD edge `(x, y)` to `((W − 640s) / 2 + sx, (H − 480s) / 2 + sy)` and round it once at scissor or viewport setup. Use the same rectangle and inverse scale for hit testing. For example, a 1600×900 composition has a 1200×900 HUD area starting at `(200, 0)`. Keep the logical GPU texture dimensions and row pitch for CPU and guest operations. The presentation path can consume the native composition directly with separate logical game bounds.
+
+Trace D3D draws, clears, DirectDraw copies, CPU readbacks and the eventual `PRESENT` together. Some `POSITIONT` vertices are supplied in screen coordinates and can enter under a world projection. Projection roles alone cannot classify those draws or assign a CPU-originated blit to a camera pass. Validate pause, map, scoreboard, score effects and arena transitions in the combined path before moving any of them to the new target. For widescreen, set the physical world dimensions and projection together, preserve the centered HUD rectangle and verify that the original engine includes edge geometry in its culling frustum.
+
+## Verified one-frame widescreen capture
+
+The December 20 private Chromium probe captured an original Harbour driving frame at **960×540**. The guest used the verified world and sky projection correction at 16:9. The original geometry filled the entire 960×540 scene viewport and color/depth pair. The capture copied that color to a second complete 960×540 framebuffer, gave it a separate depth attachment and drew the original HUD into viewport **`(120, 0, 720, 540)`**. The two original HUD depth clears both covered the full logical rectangle `(0, 0, 640, 480)` at depth 1.0. The game window and input continued using the original 640×480 coordinates, with the live viewport taking a centered crop during the capture.
+
+The result contains 417 world draws, four sky draws and 38 HUD draws. The original 128×128 auxiliary camera and its RGB565 texture conversion stayed in the ordinary executor. Comparing the physical scene to the composed frame found 27,739 changed HUD pixels, all inside the centered HUD viewport. The entire left and right 120-pixel margins matched the scene byte for byte and contained visible world geometry. [Comparison](../work/reference/render-scaling/widescreen/widescreen-contact-sheet.png) · [Full capture](../work/reference/render-scaling/widescreen/widescreen-composed.png) · [Frame and depth log](../work/reference/render-scaling/widescreen/widescreen-frame.json) · [Pixel comparison](../work/reference/render-scaling/widescreen/widescreen-pixels.json)
+
+Apply the [widescreen executor patch](../tools/browser/berrry-d3d-davilex-widescreen-probe.patch) after the [uniform-scale patch](../tools/browser/berrry-d3d-physical-scale-probe.patch). The sandbox build uses the Davilex projection and phase patches in the same Wasm closure. Regenerate `runtime/runtime-scripts.json` for the private preview. Serve that preview with `node tools/serve-preview.mjs work/reference/render-scaling/widescreen/site 8277`, then run `node work/reference/render-scaling/widescreen/probe.cjs`. The harness enters Harbour from a fresh title screen and uses the [one-frame developer helper](../tools/browser/davilex-widescreen-frame-probe.js) on the cooperative 1× WebGL path.
+
+The helper only arms for a frame following the recorded regular Harbour sequence. It declines wide output on an unclassified pass, target change, unexpected feedback operation or depth test outside the original clear rectangles. Flythrough and unknown frame patterns use the ordinary path. The default 4:3 renderer takes its existing draw path without a viewport override. This single-frame helper saves the scene, composition and ordinary view separately.
+
+## Playable continuous widescreen preview
+
+The private continuous build reuses the same guarded Harbour passes. The [live presentation patch](../tools/browser/berrry-d3d-davilex-live-present-probe.patch) uses the normal WebGL gamma shader for the composed image. The [display adapter](../tools/browser/davilex-widescreen-live-view.js) copies that image through native browser canvas drawing, fits it within the actual game display and maps the centered HUD rectangle back to the original 640×480 input coordinates. The original 4:3 display resumes when the frame shape is unsupported, the CPU replaces the presented surface, or the renderer closes.
+
+The initial Chromium run accelerated and steered through Harbour while the browser changed from 960×600 to 1280×760. The complete color/depth targets changed from 960×540 to 1152×648, and the game drew into a live 1280×720 CSS rectangle after the resize. Escape showed the original 4:3 pause menu and Enter resumed the wide scene. The tested guest-input round trips stayed within two pixels. The run published 23 wide frames, made zero explicit WebGL pixel reads during the test interval and removed its display on stop. [Driving, resize and pause screenshots](../work/reference/render-scaling/live-widescreen/live-contact-sheet.png) · [Device, input and fallback results](../work/reference/render-scaling/live-widescreen/live-results.json)
+
+Apply the live presentation patch after the widescreen executor patch. In the cooperative Davilex preview load the verified executable helper, the live display adapter and the widescreen frame helper. Call `startDavilexWidescreenForProbe()` and await its `ready` promise. The local harness at `work/reference/render-scaling/live-widescreen/probe.cjs` uses port 8278 and the combined phase/lens Wasm. Other arenas, mobile input and packaged desktop delivery of this continuous preview remain outside the verified scope.

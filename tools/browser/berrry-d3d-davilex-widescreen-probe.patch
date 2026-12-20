@@ -1,0 +1,100 @@
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -1438,6 +1438,13 @@
+       b.setScissor(left, height - bottom, right - left, bottom - top);
+     }
+ 
++    _widescreenScissor(rt, side, left, top, right, bottom) {
++      const horizontal = side.width / rt.w;
++      const vertical = side.surface.h / rt.h;
++      this._scissor(side.x + Math.round(left * horizontal), Math.round(top * vertical),
++        side.x + Math.round(right * horizontal), Math.round(bottom * vertical), side.surface.h);
++    }
++
+     _draw(rec) {
+       const f = rec.fields, gl = this.gl, b = this.backend;
+       if (rec.op === OP.DRAW_UP && (f.vbuf !== 0 || f.ibuf !== 0)) this._fail(rec, 'DRAW_UP names a vertex or index buffer');
+@@ -1488,8 +1495,12 @@
+       const linearCoverage = !!r.linear && prim.kind === 3;
+       const { program } = this._program(rec, shader, layout, r, { cubeMask, logic: logic.out, vs: vsh, triangles: prim.kind === 3 });
+       const occ = this.occlusion;
+-      const rasterTarget = rt.physical || rt;
++      const wide = this._davilexWideRaster;
++      const side = wide?.surface ? wide : null;
++      const rasterTarget = side?.surface || rt.physical || rt;
+       const scale = rasterTarget.scale || 1;
++      if (side && (occ || logic.out === 'dst' || r.stencil_enable || vsh))
++        this._unsupported(rec, 'widescreen probe draw needs an unshared raster pass');
+       if (rt.physical && (occ || logic.out === 'dst')) this._unsupported(rec, 'physical target with occlusion or destination logic op');
+       const count = occ ? this._program(rec, shader, layout, r, { cubeMask, logic: logic.out, count: true, vs: vsh, triangles: prim.kind === 3 }).program : null;
+ 
+@@ -1501,7 +1512,7 @@
+       }
+       this._stats.draws++;
+       if (right <= left || bottom <= top) return;
+-      this._seedPhysical(rt);
++      if (!side) this._seedPhysical(rt);
+ 
+       const offset = r.depth_mode === CONST.DEPTH_Z && (r.z_bias || r.slope_bias);
+       // The real pass, and the occlusion count pass: the same tests into the
+@@ -1509,11 +1520,12 @@
+       // left unwritten so the real pass that follows sees what it saw.
+       const apply = (counting) => {
+         this._bindFbo(counting ? this._countTarget(rec, rt, ds).fbo : rasterTarget.fbo);
+-        b.setViewport(0, 0, rasterTarget.w, rasterTarget.h);
++        b.setViewport(wide?.x ?? 0, 0, wide?.width ?? rasterTarget.w, rasterTarget.h);
+         // Programmed z is clip z/w in 0..1, mapped into the viewport's range.
+         const vz = vsh && this.viewport ? this.viewport : null;
+         b.setDepthRange(vz ? vz.zmin : 0, vz ? vz.zmax : 1);
+-        this._scissor(left, top, right, bottom, rasterTarget.h, scale);
++        if (side) this._widescreenScissor(rt, side, left, top, right, bottom);
++        else this._scissor(left, top, right, bottom, rasterTarget.h, scale);
+         b.setCapability(gl.DEPTH_TEST, r.depth_mode !== CONST.DEPTH_OFF);
+         b.setDepthFunc(gl.NEVER + r.zfunc - 1);
+         b.setDepthMask(!counting && !!r.zwrite);
+@@ -1670,7 +1682,7 @@
+         const direct = f.index_size === 0 && f.prim !== CONST.PRIM_LINESTRIP && f.prim !== CONST.PRIM_TRIANGLESTRIP;
+         if (!direct) indices(prim.idx);
+         b.draw(cmd);
+-        if (!logic.noop) this._markTargetWrite(rt);
++        if (!side && !logic.noop) this._markTargetWrite(rt);
+         return;
+       }
+       // Destination-reading logic ops and occlusion counting draw runs of
+@@ -1700,7 +1712,7 @@
+         b.draw(cmd);
+       }
+       if (snap) this._stats.logicDraws++;
+-      else if (!logic.noop) this._markTargetWrite(rt);
++      else if (!side && !logic.noop) this._markTargetWrite(rt);
+     }
+ 
+     // The backend draw's attribute list for a layout (and vertex shader): a
+@@ -1973,9 +1985,10 @@
+       const { rt, ds } = this.target;
+       const left = f.left | 0, top = f.top | 0, right = f.right | 0, bottom = f.bottom | 0;
+       if (right < left || bottom < top) this._fail(rec, 'inverted clear rect');
+-      const rasterTarget = rt.physical || rt;
++      const side = this._davilexWideRaster?.surface ? this._davilexWideRaster : null;
++      const rasterTarget = side?.surface || rt.physical || rt;
+       const scale = rasterTarget.scale || 1;
+-      if (f.mask & CONST.CLEAR_COLOR) this._seedPhysical(rt);
++      if (!side && (f.mask & CONST.CLEAR_COLOR)) this._seedPhysical(rt);
+       let bits = 0;
+       if (f.mask & CONST.CLEAR_COLOR) {
+         bits |= gl.COLOR_BUFFER_BIT;
+@@ -1996,11 +2009,12 @@
+       if (!bits) return;
+       if (!Number.isFinite(f.z)) this._fail(rec, `clear z ${f.z}`);
+       this._bindFbo(rasterTarget.fbo);
+-      this._scissor(left, top, right, bottom, rasterTarget.h, scale);
++      if (side) this._widescreenScissor(rt, side, left, top, right, bottom);
++      else this._scissor(left, top, right, bottom, rasterTarget.h, scale);
+       const c = f.rgba >>> 0;
+       b.clear([(c & 255) / 255, ((c >>> 8) & 255) / 255, ((c >>> 16) & 255) / 255, (c >>> 24) / 255], bits, f.z,
+         (f.mask & CONST.CLEAR_STENCIL) ? f.stencil >>> 0 : undefined);
+-      if (bits & gl.COLOR_BUFFER_BIT) this._markTargetWrite(rt);
++      if (!side && (bits & gl.COLOR_BUFFER_BIT)) this._markTargetWrite(rt);
+     }
+ 
+     // COPY (CAP_COPY): an RT rect into an RT (stretched: each dst pixel

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { createHash, X509Certificate } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
@@ -9,6 +10,17 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const [origin, staging, initialRelease, nextRelease] = process.argv.slice(2);
 if (!origin?.startsWith('https://') || !staging || !initialRelease || !nextRelease) {
     throw new Error('Usage: node tools/check-web-upgrade.mjs https://127.0.0.1:PORT STAGING OLD NEW');
+}
+const args = [];
+if (process.env.BEACH_STAGE_TLS_CERT) {
+    const host = new URL(origin).hostname;
+    assert(['localhost', '127.0.0.1', '[::1]'].includes(host), 'test certificate is only for loopback staging');
+    const certificate = new X509Certificate(await readFile(process.env.BEACH_STAGE_TLS_CERT));
+    const address = host === '[::1]' ? '::1' : host;
+    const verifiedName = host === 'localhost' ? certificate.checkHost(host) : certificate.checkIP(address);
+    assert(verifiedName, 'the test certificate must identify the loopback origin');
+    const publicKey = certificate.publicKey.export({ type: 'spki', format: 'der' });
+    args.push(`--ignore-certificate-errors-spki-list=${createHash('sha256').update(publicKey).digest('base64')}`);
 }
 const evidence = resolve('work/evidence');
 await mkdir(evidence, { recursive: true });
@@ -25,7 +37,7 @@ function activate(release) {
 async function open(profile, phase, release) {
     const context = await chromium.launchPersistentContext(resolve(output, profile), {
         viewport: { width: 1024, height: 768 },
-        ignoreHTTPSErrors: true,
+        args,
     });
     contexts.add(context);
     const page = context.pages()[0];
@@ -51,6 +63,12 @@ async function open(profile, phase, release) {
     await page.getByRole('link', { name: 'English' }).click();
     assert.equal(version(page.url()), release);
     await page.waitForFunction(() => window.wineShell?.runningApps.length === 1, null, { timeout: 24000 });
+    const controller = await page.evaluate(() => navigator.serviceWorker?.controller?.scriptURL || null);
+    (observations.controllers ||= {})[phase] = controller;
+    if (release === nextRelease && process.env.BEACH_EXPECT_RELEASE_WORKER === '1') {
+        assert(controller?.endsWith(`/releases/${release}/runtime/fetch-worker.js`),
+            `expected the version-specific release worker, found ${controller}`);
+    }
     await page.waitForTimeout(6500);
     await page.screenshot({ path: resolve(output, `${phase}-startup.png`) });
     return { context, page, events };

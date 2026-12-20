@@ -37,7 +37,7 @@
         return byteProvider.cached(image);
     }
 
-    async function mountGame(vfs, root, lang, family) {
+    async function mountGame(vfs, wine, root, lang, family) {
         const response = await gameFetch(catalogUrl);
         if (!response.ok) throw new Error(`Game data is unavailable (${response.status}).`);
         const catalog = await response.json();
@@ -49,6 +49,14 @@
         const { iso, provider: discProvider } = await window.Iso9660.parseIsoAsync(image);
         window.Iso9660.mountIso(vfs, image, { parsed: iso, provider: discProvider });
         const entries = new Map(iso.files.map(file => [file.path.toLowerCase(), file]));
+        if (window.BeachKingOriginalMovies) {
+            const { provisionDirectShow } = await import('./media-redist/provision.js');
+            await provisionDirectShow({
+                vfs, image: discProvider, entries, fetchMedia: gameFetch,
+                sha256: window.watxLauncher.sha256Hex, registry: StorageImports,
+            });
+            wine.preferRegisteredMediaStream = true;
+        }
         const edition = family ? catalog[family] : catalog;
         for (const [installed, source] of edition.discFiles) {
             const entry = entries.get(source.toLowerCase());
@@ -79,7 +87,7 @@
             mirrorWorkingDirectoryToC: true,
             keepAspect: 4 / 3,
             touchControls: window.BeachKingControls.layout(lang),
-            mounts: [vfs => mountGame(vfs, root, lang, family)],
+            mounts: [(vfs, wine) => mountGame(vfs, wine, root, lang, family)],
             exeBytes: vfs => vfs.materialize(exe),
             persistFiles: [`${root}\\Data\\Common\\savegame.usr`],
             persistStore: 'indexeddb',
@@ -91,6 +99,8 @@
         register(lang, 'Beach King', 'Davilex\\Beach King', lang, label);
     }
     register('cosmi-en', 'Bikini Beach Stunt Racer', 'Bikini Beach Stunt Racer', 'en', 'English', 'cosmi');
+    const id = new URLSearchParams(location.search).get('app');
+    if (id?.startsWith('beach-') && wineApps.APPS[id]) document.title = wineApps.APPS[id].label;
     window.BeachKingControls.installController();
     document.addEventListener('DOMContentLoaded', () => {
         const banner = document.getElementById('browser-fullscreen-consent');

@@ -40,7 +40,7 @@ try {
         const bytes = await page.screenshot({ path: resolve(output, `${name}.png`) });
         result.captures[name] = createHash('sha256').update(bytes).digest('hex');
     };
-    const key = async (name, delay = 1200, hold = 175) => {
+    const key = async (name, delay = engine === 'chromium' ? 1200 : 3300, hold = engine === 'chromium' ? 175 : 320) => {
         await page.keyboard.down(name);
         await page.waitForTimeout(hold);
         await page.keyboard.up(name);
@@ -60,14 +60,14 @@ try {
         };
     }, guestPath);
     assert.equal(result.executable.sha256, sha256);
-    await page.waitForTimeout(8000);
+    await page.waitForTimeout(engine === 'chromium' ? 8000 : 15000);
     await capture('01-title');
     await page.mouse.click(408, 400);
-    await key('Enter', 2200);
+    await key('Enter', engine === 'chromium' ? 2200 : 3600);
     await capture('02-menu');
     for (let i = 0; i < 3; i++) await key('Enter');
     await capture('03-arena-card');
-    await key('Enter', 12500);
+    await key('Enter', engine === 'chromium' ? 12500 : 16000);
     await capture('04-into-arena');
     await key('Escape', 4500);
     await capture('05-ready-or-playing');
@@ -82,8 +82,12 @@ try {
         await key('ArrowDown', 25, 460);
         await key('d', 650, 155);
         await capture('08-left-ski-end');
+        await page.waitForTimeout(3000);
+        await capture('09-settled-score');
     }
     result.log = await page.locator('#log').textContent();
+    result.appStillRunning = await page.evaluate(() => window.wineShell?.runningApps.length === 1);
+    assert(result.appStillRunning, 'the original program stopped before the end of the driving probe');
     assert(media.length > 0);
     assert(media.every(entry => entry.status === 206 && entry.contentRange && Number(entry.length) > 0));
     assert.deepEqual(result.pageErrors, []);

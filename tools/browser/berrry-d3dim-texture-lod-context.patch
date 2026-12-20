@@ -1,0 +1,35 @@
+--- a/lib/gpu-stream-host.js
++++ b/lib/gpu-stream-host.js
+@@ -309,16 +309,30 @@
+       const onPresent = frame => this.presenter.present(frame);
+       if (name !== 'software') {
+         const WebGLExec = executorModule('webgl');
+-        const canvas = this._canvas();
++        let canvas = this._canvas();
++        let backend;
+         try {
+           if (!canvas) throw new Error('no canvas for the GPU stream WebGL executor');
+-          const backend = this.options.createBackend ? this.options.createBackend(canvas)
++          backend = this.options.createBackend ? this.options.createBackend(canvas)
+             : new GpuBackend.WebGLBackend(canvas);
++          // A D3DIM draw can require both derivatives and explicit LOD well
++          // after the guest's first present. Choose before creating resources.
++          if (!this.options.createBackend && this.api === 'd3dim-gps' &&
++              typeof window !== 'undefined' && backend.version === 1 &&
++              (!backend.gl.getExtension('OES_standard_derivatives') ||
++               !backend.gl.getExtension('EXT_shader_texture_lod'))) {
++            backend.destroy();
++            backend = null;
++            // A canvas that has accepted WebGL1 cannot accept WebGL2.
++            canvas = this._canvas();
++            backend = new GpuBackend.WebGLBackend(canvas, { apiVersion: 2 });
++          }
+           const executor = new WebGLExec.Executor({ canvas, backend, onPresent });
+           this._localCore = executor;
+           return { executor, role: 'webgl', gpu: this.options.createBackend ? null : backend,
+             glRenderer: backend.gl ? rendererName(backend.gl) : null };
+         } catch (error) {
++          if (!this.options.createBackend) backend?.destroy();
+           if (!fallback) throw error;
+           const message = new Error(error.message + ' — falling back to the software executor');
+           if (this.options.onError) this.options.onError(message);

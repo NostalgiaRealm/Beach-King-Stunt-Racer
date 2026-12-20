@@ -1,0 +1,324 @@
+--- a/lib/d3dim-host.js
++++ b/lib/d3dim-host.js
+@@ -13,8 +13,16 @@
+   'use strict';
+   class Bridge extends GpuStreamHost.Bridge {
+     constructor(options = {}) {
+-      const probe = typeof window !== 'undefined' ? window.__beachKingPhysicalProbe : undefined;
+-      super({ ...options, api: 'd3dim-gps', physicalTargetScale: probe });
++      const probe = typeof window !== 'undefined' ? window.__beachKingD3dimSamples : 0;
++      const scale = typeof window !== 'undefined' ? window.__beachKingPhysicalProbe : undefined;
++      const choice = options.d3dimSamples ?? probe;
++      const d3dimSamples = [2, 4, 8].includes(choice) ? choice : 0;
++      super({ ...options, api: 'd3dim-gps', d3dimSamples, physicalTargetScale: options.physicalTargetScale ?? scale });
++    }
++    get multisampling() {
++      const requested = this.options.d3dimSamples;
++      return this._localCore?.multisampling ?? { requested, effective: 0,
++        reason: requested ? this._d3dimMsaaFallback || 'no-local-webgl2-executor' : 'off' };
+     }
+   }
+   return { Bridge, rendererName: GpuStreamHost.rendererName };
+--- a/lib/gpu-stream-host.js
++++ b/lib/gpu-stream-host.js
+@@ -312,10 +312,31 @@
+         const canvas = this._canvas();
+         try {
+           if (!canvas) throw new Error('no canvas for the GPU stream WebGL executor');
+-          const backend = this.options.createBackend ? this.options.createBackend(canvas)
+-            : new GpuBackend.WebGLBackend(canvas);
+-          const executor = new WebGLExec.Executor({ canvas, backend, onPresent,
+-            physicalTargetScale: this.options.physicalTargetScale });
++          let targetCanvas = canvas;
++          const d3dimSamples = this.api === 'd3dim-gps' && this.options.d3dimSamples;
++          if (d3dimSamples && !this.options.createBackend) {
++            let backend, executor;
++            try {
++              backend = new GpuBackend.WebGLBackend(canvas, { apiVersion: 2 });
++              executor = new WebGLExec.Executor({ canvas, createBackend: () => backend, onPresent, d3dimSamples,
++                physicalTargetScale: this.options.physicalTargetScale });
++              if (executor.multisampling.reason === 'awaiting-full-clear') {
++                this._localCore = executor;
++                return { executor, role: 'webgl', gpu: null, glRenderer: rendererName(backend.gl) };
++              }
++              this._d3dimMsaaFallback = executor.multisampling.reason;
++            } catch (_) {
++              this._d3dimMsaaFallback = 'webgl2-unavailable';
++            }
++            if (executor) executor.close();
++            else backend?.destroy();
++            // The context type is fixed once a canvas has acquired WebGL2.
++            targetCanvas = this._canvas();
++          }
++          const backend = this.options.createBackend ? this.options.createBackend(targetCanvas)
++            : new GpuBackend.WebGLBackend(targetCanvas);
++          const executor = new WebGLExec.Executor({ canvas: targetCanvas, backend, onPresent,
++            d3dimSamples, d3dimMsaaFallback: this._d3dimMsaaFallback, physicalTargetScale: this.options.physicalTargetScale });
+           this._localCore = executor;
+           return { executor, role: 'webgl', gpu: this.options.createBackend ? null : backend,
+             glRenderer: backend.gl ? rendererName(backend.gl) : null };
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -272,6 +272,15 @@
+       this.vconsts = new Float32Array(256 * 4);
+       this.clip = { mask: 0, planes: new Float32Array(24) };  // CLIP, D3D clip space
+       this.boundFbo = undefined;
++      const requested = options.d3dimSamples;
++      if ([2, 4, 8].includes(requested)) {
++        const usable = b.version === 2 && this.isES && typeof gl.getInternalformatParameter === 'function'
++          && [gl.RGBA8, gl.DEPTH_COMPONENT16].every(format =>
++            gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)?.includes(requested));
++        this.multisampling = { requested, effective: 0,
++          reason: usable ? 'awaiting-full-clear' : options.d3dimMsaaFallback || 'exact-count-unsupported' };
++        this._allowD3dimMsaa = usable;
++      }
+       this.blendKey = -1;          // _setBlend's packed factors/ops; -1 = none set
+       this._blendTables = null;
+       this.sized = false;
+@@ -281,7 +290,11 @@
+       this.onReusePresent = options.onReusePresent;
+       this.canReusePresent = options.canReusePresent;
+       this._lastPicture = null;
+-      this._onContextLost = () => { this.contextLost = true; this._lastPicture = null; };
++      this._onContextLost = () => {
++        this.contextLost = true;
++        this._lastPicture = null;
++        if (this.multisampling) Object.assign(this.multisampling, { effective: 0, reason: 'context-lost' });
++      };
+       this.canvas?.addEventListener?.('webglcontextlost', this._onContextLost);
+       this.copyProgram = null;    // { program, buffer }: RT -> RT COPY draws
+       this.occlusion = null;     // open occlusion query: { total, batches, rt, tex, fbo, ds }
+@@ -375,6 +388,90 @@
+       this.boundFbo = fbo;
+     }
+ 
++    // One opt-in transient RGBA8/D16 pair. Enter only at a full clear;
++    // WebGL2 cannot copy single-sample depth into a multisample attachment.
++    _beginD3dimMsaa(rec, rt, ds) {
++      if (this._d3dimMsaaActive) return;
++      const gl = this.gl;
++      const requested = this.multisampling.requested;
++      const rasterTarget = rt.physical || rt;
++      let pair = this._d3dimMsaaPair;
++      if (!pair || pair.w !== rasterTarget.w || pair.h !== rasterTarget.h) {
++        this._freeD3dimMsaa();
++        this._staleErrors(rec);
++        pair = this._d3dimMsaaPair = { w: rasterTarget.w, h: rasterTarget.h, fbo: gl.createFramebuffer() };
++        try {
++          if (!pair.fbo) throw new Error('framebuffer allocation');
++          this._bindFbo(pair.fbo);
++          const attach = (key, format, attachment) => {
++            const rb = pair[key] = gl.createRenderbuffer();
++            if (!rb) throw new Error('renderbuffer allocation');
++            gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
++            gl.renderbufferStorageMultisample(gl.RENDERBUFFER, requested, format, pair.w, pair.h);
++            if (this._glError() !== gl.NO_ERROR ||
++                gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_SAMPLES) !== requested)
++              throw new Error('renderbuffer sample count');
++            gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, rb);
++          };
++          attach('color', gl.RGBA8, gl.COLOR_ATTACHMENT0);
++          attach('depth', gl.DEPTH_COMPONENT16, gl.DEPTH_ATTACHMENT);
++          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE ||
++              gl.getParameter(gl.SAMPLES) !== requested) throw new Error('framebuffer sample count');
++          // Both logical attachments are about to be fully cleared. Check
++          // the reverse handoff once, before the pair can contain guest draws.
++          this._blitD3dimMsaa(pair, rasterTarget, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
++          if (this._glError() !== gl.NO_ERROR) throw new Error('resolve');
++        } catch (_) {
++          this._freeD3dimMsaa();
++          this._allowD3dimMsaa = false;
++          this.multisampling.reason = 'allocation-or-resolve-failed';
++          return;
++        }
++      }
++      this._d3dimMsaaActive = { rt, ds, rasterTarget, colorDirty: true };
++      this.multisampling.effective = requested;
++      this.multisampling.reason = 'active';
++    }
++
++    _blitD3dimMsaa(pair, destination, mask) {
++      const gl = this.gl;
++      this.backend.setCapability(gl.SCISSOR_TEST, false);
++      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pair.fbo);
++      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, destination.fbo);
++      gl.blitFramebuffer(0, 0, pair.w, pair.h, 0, 0, pair.w, pair.h, mask, gl.NEAREST);
++      gl.bindFramebuffer(gl.FRAMEBUFFER, destination.fbo);
++      this.boundFbo = destination.fbo;
++    }
++
++    _resolveD3dimColor(rt) {
++      const active = this._d3dimMsaaActive;
++      if (active?.rt !== rt || !active.colorDirty) return;
++      this._blitD3dimMsaa(this._d3dimMsaaPair, active.rasterTarget, this.gl.COLOR_BUFFER_BIT);
++      active.colorDirty = false;
++    }
++
++    _endD3dimMsaa(reason) {
++      const active = this._d3dimMsaaActive;
++      if (!active) return;
++      const gl = this.gl;
++      this._blitD3dimMsaa(this._d3dimMsaaPair, active.rasterTarget,
++        gl.DEPTH_BUFFER_BIT | (active.colorDirty ? gl.COLOR_BUFFER_BIT : 0));
++      this._d3dimMsaaActive = null;
++      this.multisampling.effective = 0;
++      this.multisampling.reason = reason;
++    }
++
++    _freeD3dimMsaa() {
++      const pair = this._d3dimMsaaPair;
++      if (!pair) return;
++      const gl = this.gl;
++      if (this.boundFbo === pair.fbo) this._bindFbo(null);
++      gl.deleteFramebuffer(pair.fbo);
++      gl.deleteRenderbuffer(pair.color ?? null);
++      gl.deleteRenderbuffer(pair.depth ?? null);
++      this._d3dimMsaaPair = null;
++    }
++
+     // getError is sticky: drain (and warn about) earlier errors so only an
+     // error the next call raises is blamed on it.
+     _staleErrors(rec) {
+@@ -390,8 +487,7 @@
+       // A lost context accepts GL calls silently. Let the stream's existing
+       // fault/retirement path refuse the record before any blank PRESENT.
+       if (this.gl.isContextLost && this.gl.isContextLost()) {
+-        this.contextLost = true;
+-        this._lastPicture = null;
++        this._onContextLost();
+         throw new Error('gpu-stream-webgl: context lost');
+       }
+       try {
+@@ -421,8 +517,7 @@
+         // Loss can first surface during linking or getError at PRESENT.
+         // Restoration cannot revive this executor's old resource handles.
+         if (this.contextLost || (this.gl.isContextLost && this.gl.isContextLost())) {
+-          this.contextLost = true;
+-          this._lastPicture = null;
++          this._onContextLost();
+         }
+         throw error;
+       }
+@@ -476,6 +571,9 @@
+     }
+ 
+     _resolvePhysical(rt) {
++      // WebGL2 only resolves multisample storage at identical dimensions.
++      // Let the existing single-sample pass do any scaling after that resolve.
++      this._resolveD3dimColor(rt);
+       const scaled = rt.physical;
+       if (!scaled?.dirty) return;
+       this._copyDraw(scaled, rt, 0, 0, scaled.w, scaled.h, 0, 0, rt.w, rt.h, true, false);
+@@ -610,6 +708,7 @@
+       const src = rec.arena(f.src, f.bytes);
+       const out = new Uint8Array(w * h * 4);
+       const flip = r.kind === KIND.RT;
++      if (this._d3dimMsaaActive?.rt === r) this._endD3dimMsaa('logical-upload');
+       if (flip) this._resolvePhysical(r);
+       for (let row = 0; row < h; row++) {
+         const s = row * pitch, d = (flip ? h - 1 - row : row) * w * 4;
+@@ -643,6 +742,8 @@
+     _release(rec) {
+       const id = rec.fields.id, gl = this.gl, b = this.backend;
+       const r = this._get(rec, id, 'release of id');
++      const active = this._d3dimMsaaActive;
++      if (active && (active.rt === r || active.ds === r)) this._endD3dimMsaa('target-released');
+       if (r.kind === KIND.RT) {
+         if (this.target && this.target.rt === r) this.target = null;
+         if (this.occlusion && this.occlusion.rt === r) this._fail(rec, `RT ${id} released inside an occlusion query`);
+@@ -821,6 +922,8 @@
+       const rt = this._get(rec, f.color, 'color target', [KIND.RT]);
+       const ds = f.depth ? this._get(rec, f.depth, 'depth target', [KIND.DS]) : null;
+       if (ds && (ds.w !== rt.w || ds.h !== rt.h)) this._fail(rec, `depth ${ds.w}x${ds.h} differs from color ${rt.w}x${rt.h}`);
++      const active = this._d3dimMsaaActive;
++      if (active && (active.rt !== rt || active.ds !== ds)) this._endD3dimMsaa('target-changed');
+       this._bindFbo((rt.physical || rt).fbo);
+       if (rt.depth !== ds) {
+         if (rt.depth) this._detachDepth(rt);
+@@ -1503,12 +1606,16 @@
+       if (right <= left || bottom <= top) return;
+       this._seedPhysical(rt);
+ 
++      if (logic.out === 'dst' || occ) this._endD3dimMsaa(occ ? 'occlusion' : 'destination-logic');
++      const msaa = this._d3dimMsaaActive;
++      if (msaa) msaa.colorDirty = true;
++      const fbo = msaa ? this._d3dimMsaaPair.fbo : rasterTarget.fbo;
+       const offset = r.depth_mode === CONST.DEPTH_Z && (r.z_bias || r.slope_bias);
+       // The real pass, and the occlusion count pass: the same tests into the
+       // count target, adding 1/255 per covered pixel, with depth and stencil
+       // left unwritten so the real pass that follows sees what it saw.
+       const apply = (counting) => {
+-        this._bindFbo(counting ? this._countTarget(rec, rt, ds).fbo : rasterTarget.fbo);
++        this._bindFbo(counting ? this._countTarget(rec, rt, ds).fbo : fbo);
+         b.setViewport(0, 0, rasterTarget.w, rasterTarget.h);
+         // Programmed z is clip z/w in 0..1, mapped into the viewport's range.
+         const vz = vsh && this.viewport ? this.viewport : null;
+@@ -1954,6 +2061,7 @@
+       if (f.kind === CONST.FENCEK_FENCE) { this.gl.flush(); return; }
+       if (f.kind === CONST.FENCEK_OCCLUSION_BEGIN) {
+         if (this.occlusion) this._fail(rec, 'occlusion BEGIN while one is open');
++        this._endD3dimMsaa('occlusion');
+         this.occlusion = { total: 0, batches: 0, targets: new Map(), rt: null, ds: null };
+         this._stats.occlusionQueries++;
+       } else if (f.kind === CONST.FENCEK_OCCLUSION_END) {
+@@ -1995,7 +2103,13 @@
+       this._stats.clears++;
+       if (!bits) return;
+       if (!Number.isFinite(f.z)) this._fail(rec, `clear z ${f.z}`);
+-      this._bindFbo(rasterTarget.fbo);
++      if (this._allowD3dimMsaa && !this.occlusion && ds && !ds.stencil &&
++          f.mask === (CONST.CLEAR_COLOR | CONST.CLEAR_DEPTH) && f.colormask === 15 &&
++          left <= 0 && top <= 0 && right >= rt.w && bottom >= rt.h)
++        this._beginD3dimMsaa(rec, rt, ds);
++      const msaa = this._d3dimMsaaActive;
++      if (msaa && (bits & gl.COLOR_BUFFER_BIT)) msaa.colorDirty = true;
++      this._bindFbo(msaa ? this._d3dimMsaaPair.fbo : rasterTarget.fbo);
+       this._scissor(left, top, right, bottom, rasterTarget.h, scale);
+       const c = f.rgba >>> 0;
+       b.clear([(c & 255) / 255, ((c >>> 8) & 255) / 255, ((c >>> 16) & 255) / 255, (c >>> 24) / 255], bits, f.z,
+@@ -2030,6 +2144,7 @@
+       // twice a frame with D3DTEXF_LINEAR; reading those back cost ~16% CPU.
+       const same = dw === sw && dh === sh;
+       if (!isRT && !same) this._unsupported(rec, 'a texture COPY is same-size');
++      if (this._d3dimMsaaActive?.rt === dst) this._endD3dimMsaa('logical-copy');
+       this._resolvePhysical(src);
+       if (dst.physical) {
+         this._resolvePhysical(dst);
+@@ -2068,6 +2183,7 @@
+       const check = this.syncErrors || !(blit || gpuCopy || isRT);
+       if (check) this._staleErrors(rec);
+       if (blit) {
++        b.setCapability(gl.SCISSOR_TEST, false);
+         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src.fbo);
+         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dst.fbo);
+         gl.blitFramebuffer(sx, src.h - sy - sh, sx + sw, src.h - sy,
+@@ -2193,10 +2309,10 @@
+       const { x, y, w, h, pitch } = f;
+       if (!(w >= 1 && h >= 1) || x + w > rt.w || y + h > rt.h) this._fail(rec, `rect ${x},${y} ${w}x${h} outside ${rt.w}x${rt.h}`);
+       if (pitch < w * 4) this._fail(rec, `pitch ${pitch} < ${w * 4}`);
++      const px = new Uint8Array(w * h * 4);
++      this._staleErrors(rec);
+       this._resolvePhysical(rt);
+-      const px = new Uint8Array(w * h * 4);
+       this._bindFbo(rt.fbo);
+-      this._staleErrors(rec);
+       gl.readPixels(x, rt.h - y - h, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+       const err = this._glError();
+       if (err !== gl.NO_ERROR) this._fail(rec, `readPixels GL error 0x${err.toString(16)}`);
+@@ -2387,6 +2503,7 @@
+           b.destroy({ contextLost: true });
+           return;
+         }
++        this._freeD3dimMsaa();
+         this._bindFbo(null);
+         for (const r of this.res.values()) {
+           if (r.kind === KIND.RT) {
+@@ -2417,6 +2534,8 @@
+         this.occReduce = null;
+         this.occlusion = null;
+         this.boundFbo = null;
++        this._d3dimMsaaActive = this._d3dimMsaaPair = null;
++        if (this.multisampling) Object.assign(this.multisampling, { effective: 0, reason: 'closed' });
+         this.res.clear();
+         this._linked.clear();
+         this._linkedBy.clear();

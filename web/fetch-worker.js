@@ -28,9 +28,9 @@ self.addEventListener('fetch', event => {
     const { request } = event;
     const { fetchGame, sameOriginRead } = self.BeachKingFetchGate;
     if (!sameOriginRead(request)) return;
-    const report = (status, state) => {
+    const report = (status, state, file, retryAt) => {
         event.waitUntil(self.clients.get(event.clientId).then(client => {
-            client?.postMessage({ type: 'beach-server-wait', status, state });
+            client?.postMessage({ type: 'beach-server-wait', status, state, file, retryAt });
         }).catch(() => {}));
     };
     event.respondWith(scriptResponse(request, fetchGame, report));

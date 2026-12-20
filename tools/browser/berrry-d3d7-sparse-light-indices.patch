@@ -1,0 +1,619 @@
+--- a/src/09ab-handlers-d3dim-core.wat
++++ b/src/09ab-handlers-d3dim-core.wat
+@@ -194,8 +194,8 @@
+   ;;   +3296  execute-buffer clipped TL scratch         (64)
+   ;;   +3360  v1 STATETRANSFORM matrix handles W,V,P    (12)
+   ;;   +3376  current D3DMATERIAL7 copy                 (68)
+-  ;;   +3448  D3DLIGHT7 table guest ptr                 (i32, 4)
+-  ;;   +3452  D3DLIGHT7 enable bitmask                  (i32, 4)
++  ;;   +3448  sparse D3DLIGHT7 table guest ptr                 (i32, 4)
++  ;;   +3452  D3DLIGHT7 active render count                  (i32, 4)
+   ;;   +3456  D3D7 user clip planes[6]                  (96)
+   ;;   +3552  extended texture-stage state[8 × 6]       (192)         → ends 3744
+   ;;          types 11,13,14,16,17,18 (TCI/address/filter/mip filter)
+@@ -206,8 +206,6 @@
+   ;;   +3936  active legacy TEXTUREMAPBLEND mode (1/2/3/4/7/8, or 0 for TSS) (4)
+   ;;   +3940  stage-zero MIPFILTER explicitly set (i32, including NONE)
+   ;;   +3944  owned SetTexture reference (guest interface ptr; never captured)
+-  ;;   +3948  initialized light-parameter membership mask (never captured)
+-  ;;   +3952  defined light-enable membership mask (never captured)
+   ;;   +3956  scene bracket (new Device2/3 immediate draws require it)
+   ;;   +3960  stage-1 SetTexture DX slot (i32, 4)
+   ;;   +3964  owned stage-1 SetTexture reference (guest interface ptr; never captured)
+@@ -240,7 +238,12 @@
+   (global $D3DIM_OFF_XFORM_HANDLES i32 (i32.const 3360))
+   (global $D3DIM_OFF_D3D7_MAT  i32 (i32.const 3376))
+   (global $D3DIM_OFF_D3D7_LIGHTS i32 (i32.const 3448))
+-  (global $D3DIM_OFF_D3D7_LIGHT_ENABLE i32 (i32.const 3452))
++  (global $D3DIM_OFF_D3D7_LIGHT_ACTIVE i32 (i32.const 3452))
++  ;; Table header: count, capacity, then eight offsets of active records.
++  ;; Each record is DWORD light ID, BOOL enabled, then D3DLIGHT7.
++  (global $D3DIM_D3D7_LIGHT_MAX_ACTIVE i32 (i32.const 8))
++  (global $D3DIM_D3D7_LIGHT_HEADER i32 (i32.const 40))
++  (global $D3DIM_D3D7_LIGHT_STRIDE i32 (i32.const 112))
+   (global $D3DIM_OFF_D3D7_CLIP_PLANES i32 (i32.const 3456))
+   (global $D3DIM_OFF_TSS_EXT i32 (i32.const 3552))
+   (global $D3DIM_OFF_CLIP_STATUS i32 (i32.const 4000))
+@@ -1790,9 +1793,11 @@
+   (func $d3dim_sb_prepare (param $this i32) (param $block_entry i32) (param $apply i32) (result i32)
+     (local $data i32) (local $i i32) (local $count i32) (local $r i32)
+     (local $kind i32) (local $index i32) (local $state i32)
++    (local $table i32) (local $new_lights i32)
+     (local.set $state (call $d3ddev_state (local.get $this)))
+     (local.set $data (i32.load (local.get $block_entry)))
+     (local.set $count (call $gl32 (local.get $data)))
++    (local.set $table (call $d3dim_device7_lights (local.get $state)))
+     (block $done (loop $scan
+       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+       (local.set $r (i32.add (local.get $data) (i32.add (i32.const 4) (i32.mul (local.get $i) (i32.const 112)))))
+@@ -1801,9 +1806,16 @@
+       (if (i32.or (i32.and (i32.eq (local.get $kind) (i32.const 2)) (i32.ge_u (local.get $index) (i32.const 16)))
+             (i32.and (i32.eq (local.get $kind) (i32.const 1)) (i32.eq (i32.and (local.get $index) (i32.const 31)) (i32.const 24))))
+         (then (if (i32.eqz (call $d3dim_tex_block (local.get $state))) (then (return (i32.const 0x8007000e))))))
+-      (if (i32.and (i32.ne (local.get $apply) (i32.const 0)) (i32.eq (local.get $kind) (i32.const 4)))
+-        (then (if (i32.eqz (call $d3dim_device7_light_table (local.get $state))) (then (return (i32.const 0x8007000e))))))
++      (if (i32.and (local.get $apply)
++            (i32.and (i32.le_u (i32.sub (local.get $kind) (i32.const 4)) (i32.const 1))
++              (i32.eqz (call $d3dim_device7_find_light (local.get $table) (local.get $index)))))
++        (then (local.set $new_lights (i32.add (local.get $new_lights) (i32.const 1)))))
+       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
++    (if (local.get $new_lights) (then
++      (if (local.get $table) (then (local.set $new_lights
++        (i32.add (local.get $new_lights) (i32.load (local.get $table))))))
++      (if (i32.eqz (call $d3dim_device7_reserve_lights (local.get $state) (local.get $new_lights)))
++        (then (return (i32.const 0x8007000e))))))
+     (i32.const 0))
+ 
+   (func $d3dim_sb_operation (param $this i32) (param $token i32) (param $op i32) (result i32)
+@@ -1843,6 +1855,7 @@
+   (func $d3dim_sb_create (param $this i32) (param $type i32) (param $out i32) (result i32)
+     (local $hr i32) (local $block_entry i32) (local $kind i32) (local $index i32)
+     (local $limit i32) (local $stage i32)
++    (local $table i32) (local $light_members i32) (local $key i32)
+     (if (call $d3dim_sb_find (local.get $this) (i32.const 0))
+       (then (return (i32.const 0x88760835))))
+     (if (i32.or (i32.eqz (local.get $out))
+@@ -1855,28 +1868,28 @@
+     ;; the address resolver can turn allocation failure into missing membership.
+     (if (i32.eqz (call $d3dim_tex_block (call $d3ddev_state (local.get $this)))) (then
+       (call $d3dim_sb_retire (local.get $block_entry)) (return (i32.const 0x8007000e))))
++    (local.set $table (call $d3dim_device7_lights (call $d3ddev_state (local.get $this))))
+     (block $done (loop $kinds
+       (br_if $done (i32.ge_u (local.get $kind) (i32.const 9)))
+       (local.set $limit (i32.const 1))
+       (if (i32.eqz (local.get $kind)) (then (local.set $limit (i32.const 512))))
+       (if (i32.eq (local.get $kind) (i32.const 1)) (then (local.set $limit (i32.const 32))))
+       (if (i32.eq (local.get $kind) (i32.const 2)) (then (local.set $limit (i32.const 24))))
+-      (if (i32.eq (local.get $kind) (i32.const 4)) (then (local.set $limit (i32.const 8))))
+-      (if (i32.eq (local.get $kind) (i32.const 5)) (then (local.set $limit (i32.const 32))))
++      (local.set $light_members (i32.le_u (i32.sub (local.get $kind) (i32.const 4)) (i32.const 1)))
++      (if (local.get $light_members) (then
++        (local.set $limit (i32.const 0))
++        (if (local.get $table) (then (local.set $limit (i32.load (local.get $table)))))))
+       (if (i32.eq (local.get $kind) (i32.const 6)) (then (local.set $limit (i32.const 6))))
+       (local.set $index (i32.const 0))
+       (block $next (loop $indices
+         (br_if $next (i32.ge_u (local.get $index) (local.get $limit)))
+-        (if (i32.and (i32.or (i32.ne (local.get $kind) (i32.const 5))
+-              (i32.ne (i32.and (call $gl32 (i32.add (call $d3ddev_state (local.get $this)) (i32.const 3952)))
+-                (i32.shl (i32.const 1) (local.get $index))) (i32.const 0)))
+-            (i32.and (i32.or (i32.ne (local.get $kind) (i32.const 4))
+-              (i32.ne (i32.and (call $gl32 (i32.add (call $d3ddev_state (local.get $this)) (i32.const 3948)))
+-                (i32.shl (i32.const 1) (local.get $index))) (i32.const 0)))
+-            (i32.and (call $d3dim_sb_predefined_member (local.get $type) (local.get $kind) (local.get $index))
++        (local.set $key (local.get $index))
++        (if (local.get $light_members) (then
++          (local.set $key (i32.load (call $d3dim_device7_light_at (local.get $table) (local.get $index))))))
++        (if (i32.and (call $d3dim_sb_predefined_member (local.get $type) (local.get $kind) (local.get $key))
+               (i32.or (i32.ne (local.get $kind) (i32.const 2))
+                 (i32.or (i32.and (i32.ge_u (local.get $index) (i32.const 1)) (i32.le_u (local.get $index) (i32.const 3)))
+-                  (i32.ge_u (local.get $index) (i32.const 16))))))) (then
++                  (i32.ge_u (local.get $index) (i32.const 16))))) (then
+           (if (i32.eq (local.get $kind) (i32.const 1))
+             (then
+               (local.set $stage (i32.const 0))
+@@ -1886,7 +1899,7 @@
+                   (then (drop (call $d3dim_sb_member (local.get $block_entry) (local.get $kind)
+                     (i32.or (i32.shl (local.get $stage) (i32.const 5)) (local.get $index))))))
+                 (local.set $stage (i32.add (local.get $stage) (i32.const 1))) (br $stages))))
+-            (else (drop (call $d3dim_sb_member (local.get $block_entry) (local.get $kind) (local.get $index)))))))
++            (else (drop (call $d3dim_sb_member (local.get $block_entry) (local.get $kind) (local.get $key)))))))
+         (local.set $index (i32.add (local.get $index) (i32.const 1))) (br $indices)))
+       (local.set $kind (i32.add (local.get $kind) (i32.const 1))) (br $kinds)))
+     (if (i32.ne (local.get $type) (i32.const 3)) (then
+@@ -4671,94 +4684,132 @@
+       (else (call $guest_memset (local.get $lpMat) (i32.const 0) (i32.const 68))))
+     (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
+ 
+-  (func $d3dim_device7_light_table (param $state i32) (result i32)
+-    (local $sw i32) (local $table i32)
++  (func $d3dim_device7_lights (param $state i32) (result i32)
++    (local $guest i32)
+     (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
+-    (local.set $sw (call $g2w (local.get $state)))
+-    (local.set $table (i32.load (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_LIGHTS))))
+-    (if (i32.eqz (local.get $table)) (then
+-      (local.set $table (call $heap_alloc (i32.const 832)))
+-      (if (local.get $table) (then
+-        (call $zero_memory (call $g2w (local.get $table)) (i32.const 832))
+-        (i32.store (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_LIGHTS))
+-          (local.get $table))))))
++    (local.set $guest (call $gl32 (i32.add (local.get $state) (global.get $D3DIM_OFF_D3D7_LIGHTS))))
++    (if (result i32) (local.get $guest) (then (call $g2w (local.get $guest))) (else (i32.const 0))))
++
++  (func $d3dim_device7_light_at (param $table i32) (param $slot i32) (result i32)
++    (i32.add (i32.add (local.get $table) (global.get $D3DIM_D3D7_LIGHT_HEADER))
++      (i32.mul (local.get $slot) (global.get $D3DIM_D3D7_LIGHT_STRIDE))))
++
++  (func $d3dim_device7_find_light (param $table i32) (param $index i32) (result i32)
++    (local $i i32) (local $light_entry i32)
++    (if (i32.eqz (local.get $table)) (then (return (i32.const 0))))
++    (block $missing (loop $scan
++      (br_if $missing (i32.ge_u (local.get $i) (i32.load (local.get $table))))
++      (local.set $light_entry (call $d3dim_device7_light_at (local.get $table) (local.get $i)))
++      (if (i32.eq (i32.load (local.get $light_entry)) (local.get $index))
++        (then (return (local.get $light_entry))))
++      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
++    (i32.const 0))
++
++  ;; Grow the device-owned sparse array without remapping a light's DWORD ID.
++  ;; Active records are stored as relative offsets and survive reallocation.
++  (func $d3dim_device7_reserve_lights (param $state i32) (param $required i32) (result i32)
++    (local $old i32) (local $table i32) (local $capacity i32) (local $guest i32)
++    (if (i32.or (i32.eqz (local.get $state)) (i32.gt_u (local.get $required) (i32.const 0x800000)))
++      (then (return (i32.const 0))))
++    (local.set $old (call $d3dim_device7_lights (local.get $state)))
++    (local.set $capacity (global.get $D3DIM_D3D7_LIGHT_MAX_ACTIVE))
++    (if (local.get $old) (then
++      (local.set $capacity (i32.load offset=4 (local.get $old)))
++      (if (i32.le_u (local.get $required) (local.get $capacity))
++        (then (return (local.get $old))))))
++    (block $sized (loop $grow
++      (br_if $sized (i32.ge_u (local.get $capacity) (local.get $required)))
++      (local.set $capacity (i32.shl (local.get $capacity) (i32.const 1))) (br $grow)))
++    (local.set $guest (call $heap_alloc (call $d3dim_device7_light_at (i32.const 0) (local.get $capacity))))
++    (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
++    (local.set $table (call $g2w (local.get $guest)))
++    (if (local.get $old)
++      (then
++        (memory.copy (local.get $table) (local.get $old)
++          (call $d3dim_device7_light_at (i32.const 0) (i32.load (local.get $old))))
++        (call $heap_free (call $gl32 (i32.add (local.get $state) (global.get $D3DIM_OFF_D3D7_LIGHTS)))))
++      (else (memory.fill (local.get $table) (i32.const 0) (global.get $D3DIM_D3D7_LIGHT_HEADER))))
++    (i32.store offset=4 (local.get $table) (local.get $capacity))
++    (call $gs32 (i32.add (local.get $state) (global.get $D3DIM_OFF_D3D7_LIGHTS)) (local.get $guest))
+     (local.get $table))
+ 
++  (func $d3dim_device7_light_entry (param $state i32) (param $index i32) (result i32)
++    (local $table i32) (local $light_entry i32) (local $count i32)
++    (local.set $table (call $d3dim_device7_lights (local.get $state)))
++    (local.set $light_entry (call $d3dim_device7_find_light (local.get $table) (local.get $index)))
++    (if (local.get $light_entry) (then (return (local.get $light_entry))))
++    (if (local.get $table) (then (local.set $count (i32.load (local.get $table)))))
++    (local.set $table (call $d3dim_device7_reserve_lights (local.get $state) (i32.add (local.get $count) (i32.const 1))))
++    (if (i32.eqz (local.get $table)) (then (return (i32.const 0))))
++    (local.set $light_entry (call $d3dim_device7_light_at (local.get $table) (local.get $count)))
++    (memory.fill (local.get $light_entry) (i32.const 0) (global.get $D3DIM_D3D7_LIGHT_STRIDE))
++    (i32.store (local.get $light_entry) (local.get $index))
++    ;; LightEnable can define a light without SetLight. Native D3D7 creates a
++    ;; white directional light shining along +Z for that case.
++    (i32.store offset=8 (local.get $light_entry) (i32.const 3))
++    (f32.store offset=12 (local.get $light_entry) (f32.const 1))
++    (f32.store offset=16 (local.get $light_entry) (f32.const 1))
++    (f32.store offset=20 (local.get $light_entry) (f32.const 1))
++    (f32.store offset=80 (local.get $light_entry) (f32.const 1))
++    (i32.store (local.get $table) (i32.add (local.get $count) (i32.const 1)))
++    (local.get $light_entry))
++
++  (func $d3dim_device7_refresh_active_lights (param $state i32)
++    (local $table i32) (local $i i32) (local $active i32) (local $light_entry i32)
++    (local.set $table (call $d3dim_device7_lights (local.get $state)))
++    (block $done (loop $scan
++      (br_if $done (i32.or (i32.ge_u (local.get $i) (i32.load (local.get $table)))
++        (i32.ge_u (local.get $active) (global.get $D3DIM_D3D7_LIGHT_MAX_ACTIVE))))
++      (local.set $light_entry (call $d3dim_device7_light_at (local.get $table) (local.get $i)))
++      (if (i32.load offset=4 (local.get $light_entry)) (then
++        (i32.store offset=8 (i32.add (local.get $table) (i32.shl (local.get $active) (i32.const 2)))
++          (i32.sub (i32.add (local.get $light_entry) (i32.const 8)) (local.get $table)))
++        (local.set $active (i32.add (local.get $active) (i32.const 1)))))
++      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
++    (call $gs32 (i32.add (local.get $state) (global.get $D3DIM_OFF_D3D7_LIGHT_ACTIVE)) (local.get $active)))
++
+   (func $d3dim_device7_set_light (param $this i32) (param $idx i32) (param $lpLight i32)
+-    (local $state i32) (local $table i32)
+-    (if (i32.eqz (local.get $lpLight)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+-    (if (i32.ge_u (local.get $idx) (i32.const 8)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
++    (local $state i32) (local $light_entry i32)
++    (if (i32.eqz (local.get $lpLight)) (then
++      (i32.store (global.get $reg_base) (i32.const 0x80070057)) (return)))
+     (if (call $d3dim_sb_record (local.get $this) (i32.const 4) (local.get $idx) (local.get $lpLight) (i32.const 104)) (then (return)))
+     (local.set $state (call $d3ddev_state (local.get $this)))
+-    (local.set $table (call $d3dim_device7_light_table (local.get $state)))
+-    (if (local.get $table)
+-      (then
+-        (call $gs32 (i32.add (local.get $state) (i32.const 3952))
+-          (i32.or (call $gl32 (i32.add (local.get $state) (i32.const 3952)))
+-            (i32.shl (i32.const 1) (local.get $idx))))
+-        (call $gs32 (i32.add (local.get $state) (i32.const 3948))
+-          (i32.or (call $gl32 (i32.add (local.get $state) (i32.const 3948)))
+-            (i32.shl (i32.const 1) (local.get $idx))))
+-        (call $memcpy
+-              (call $g2w (i32.add (local.get $table) (i32.mul (local.get $idx) (i32.const 104))))
+-              (call $g2w (local.get $lpLight))
+-              (i32.const 104))))
+-    (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
++    (local.set $light_entry (call $d3dim_device7_light_entry (local.get $state) (local.get $idx)))
++    (if (i32.eqz (local.get $light_entry)) (then
++      (i32.store (global.get $reg_base) (i32.const 0x8007000e)) (return)))
++    (call $memcpy (i32.add (local.get $light_entry) (i32.const 8)) (call $g2w (local.get $lpLight)) (i32.const 104))
++    (i32.store (global.get $reg_base) (i32.const 0)))
+ 
+   (func $d3dim_device7_get_light (param $this i32) (param $idx i32) (param $lpLight i32)
+-    (local $state i32) (local $table i32)
+-    (if (i32.eqz (local.get $lpLight)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+-    (if (i32.ge_u (local.get $idx) (i32.const 8))
+-      (then
+-        (call $zero_memory (call $g2w (local.get $lpLight)) (i32.const 104))
+-        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+-        (return)))
+-    (local.set $state (call $d3ddev_state (local.get $this)))
+-    (if (local.get $state)
+-      (then
+-        (local.set $table
+-          (i32.load
+-            (i32.add (call $g2w (local.get $state)) (global.get $D3DIM_OFF_D3D7_LIGHTS))))))
+-    (if (local.get $table)
+-      (then (call $memcpy
+-              (call $g2w (local.get $lpLight))
+-              (call $g2w (i32.add (local.get $table) (i32.mul (local.get $idx) (i32.const 104))))
+-              (i32.const 104)))
+-      (else (call $zero_memory (call $g2w (local.get $lpLight)) (i32.const 104))))
+-    (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
++    (local $light_entry i32)
++    (local.set $light_entry (call $d3dim_device7_find_light (call $d3dim_device7_lights (call $d3ddev_state (local.get $this)))
++      (local.get $idx)))
++    (if (i32.or (i32.eqz (local.get $lpLight)) (i32.eqz (local.get $light_entry))) (then
++      (i32.store (global.get $reg_base) (i32.const 0x80070057)) (return)))
++    (call $memcpy (call $g2w (local.get $lpLight)) (i32.add (local.get $light_entry) (i32.const 8)) (i32.const 104))
++    (i32.store (global.get $reg_base) (i32.const 0)))
+ 
+   (func $d3dim_device7_light_enable (param $this i32) (param $idx i32) (param $enable i32)
+-    (local $state i32) (local $sw i32) (local $mask i32) (local $bit i32)
+-    (if (i32.lt_u (local.get $idx) (i32.const 32)) (then (if (call $d3dim_sb_record (local.get $this) (i32.const 5) (local.get $idx) (local.get $enable) (i32.const 0)) (then (return)))))
++    (local $state i32) (local $light_entry i32) (local $on i32)
++    (if (call $d3dim_sb_record (local.get $this) (i32.const 5) (local.get $idx) (local.get $enable) (i32.const 0)) (then (return)))
+     (local.set $state (call $d3ddev_state (local.get $this)))
+-    (if (i32.and
+-          (i32.ne (local.get $state) (i32.const 0))
+-          (i32.lt_u (local.get $idx) (i32.const 32))) (then
+-      (call $gs32 (i32.add (local.get $state) (i32.const 3952)) (i32.or (call $gl32 (i32.add (local.get $state) (i32.const 3952))) (i32.shl (i32.const 1) (local.get $idx))))
+-      (local.set $sw (call $g2w (local.get $state)))
+-      (local.set $mask (i32.load (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_LIGHT_ENABLE))))
+-      (local.set $bit (i32.shl (i32.const 1) (local.get $idx)))
+-      (if (local.get $enable)
+-        (then (local.set $mask (i32.or (local.get $mask) (local.get $bit))))
+-        (else (local.set $mask (i32.and (local.get $mask) (i32.xor (local.get $bit) (i32.const -1))))))
+-      (i32.store (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_LIGHT_ENABLE))
+-        (local.get $mask))))
+-    (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
++    (local.set $light_entry (call $d3dim_device7_light_entry (local.get $state) (local.get $idx)))
++    (if (i32.eqz (local.get $light_entry)) (then
++      (i32.store (global.get $reg_base) (i32.const 0x8007000e)) (return)))
++    (local.set $on (i32.ne (local.get $enable) (i32.const 0)))
++    (if (i32.ne (i32.load offset=4 (local.get $light_entry)) (local.get $on)) (then
++      (i32.store offset=4 (local.get $light_entry) (local.get $on))
++      (call $d3dim_device7_refresh_active_lights (local.get $state))))
++    (i32.store (global.get $reg_base) (i32.const 0)))
+ 
+   (func $d3dim_device7_get_light_enable (param $this i32) (param $idx i32) (param $out i32)
+-    (local $state i32) (local $mask i32) (local $val i32)
+-    (if (i32.eqz (local.get $out)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+-    (local.set $state (call $d3ddev_state (local.get $this)))
+-    (if (i32.and
+-          (i32.ne (local.get $state) (i32.const 0))
+-          (i32.lt_u (local.get $idx) (i32.const 32))) (then
+-      (local.set $mask
+-        (i32.load
+-          (i32.add (call $g2w (local.get $state)) (global.get $D3DIM_OFF_D3D7_LIGHT_ENABLE))))
+-      (if (i32.and (local.get $mask) (i32.shl (i32.const 1) (local.get $idx)))
+-        (then (local.set $val (i32.const 1))))))
+-    (call $gs32 (local.get $out) (local.get $val))
+-    (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
++    (local $light_entry i32)
++    (local.set $light_entry (call $d3dim_device7_find_light (call $d3dim_device7_lights (call $d3ddev_state (local.get $this)))
++      (local.get $idx)))
++    (if (i32.or (i32.eqz (local.get $out)) (i32.eqz (local.get $light_entry))) (then
++      (i32.store (global.get $reg_base) (i32.const 0x80070057)) (return)))
++    (call $gs32 (local.get $out) (i32.load offset=4 (local.get $light_entry)))
++    (i32.store (global.get $reg_base) (i32.const 0)))
+ 
+   ;; ── D3D7 fixed-function vertex lighting ───────────────────────
+   ;; Device7 keeps its own D3DLIGHT7 table, enable mask and D3DMATERIAL7 (the
+@@ -4842,7 +4893,7 @@
+   (func $d3dim_d7_light_vertices
+       (param $this i32) (param $fvf i32) (param $src_g i32) (param $packed_g i32)
+       (param $count i32) (param $vtxType i32) (result i32)
+-    (local $state i32) (local $sw i32) (local $table i32) (local $tw i32) (local $mask i32)
++    (local $state i32) (local $sw i32) (local $table i32) (local $tw i32) (local $active i32)
+     (local $stride i32) (local $i i32) (local $v i32) (local $dst i32) (local $k i32) (local $lw i32)
+     (local $has_normal i32) (local $has_diff i32) (local $has_spec i32)
+     (local $vdiff i32) (local $vspec i32) (local $off i32)
+@@ -4880,7 +4931,7 @@
+                        (v128.load offset=48 (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_MAT))))))))
+       (then (return (local.get $vtxType))))
+     (if (local.get $table) (then (local.set $tw (call $g2w (local.get $table)))))
+-    (local.set $mask (i32.load (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_LIGHT_ENABLE))))
++    (local.set $active (i32.load (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_LIGHT_ACTIVE))))
+     (local.set $amb (call $d3dim_d7_rs (local.get $sw) (i32.const 139)))         ;; AMBIENT
+     (local.set $power (f32.load offset=64 (i32.add (local.get $sw) (global.get $D3DIM_OFF_D3D7_MAT))))
+     ;; D3DMATERIAL7::dvPower explicitly disables highlights at zero, rather
+@@ -4999,103 +5050,103 @@
+       (local.set $k (i32.const 0))
+       (if (local.get $tw) (then
+         (block $ldone (loop $llp
+-          (br_if $ldone (i32.ge_u (local.get $k) (i32.const 8)))
+-          (if (i32.and (local.get $mask) (i32.shl (i32.const 1) (local.get $k))) (then
+-            (local.set $lw (i32.add (local.get $tw) (i32.mul (local.get $k) (i32.const 104))))
+-            (local.set $ltype (i32.load (local.get $lw)))
+-            (local.set $att (f32.const 1.0))
+-            (local.set $spot (f32.const 1.0))
+-            (if (i32.eq (local.get $ltype) (i32.const 3))
+-              (then  ;; directional: light travels along dvDirection
+-                (local.set $lx (f32.neg (f32.load offset=64 (local.get $lw))))
+-                (local.set $ly (f32.neg (f32.load offset=68 (local.get $lw))))
+-                (local.set $lz (f32.neg (f32.load offset=72 (local.get $lw))))
+-                (local.set $d (f32.sqrt (f32.add (f32.add (f32.mul (local.get $lx) (local.get $lx))
+-                  (f32.mul (local.get $ly) (local.get $ly))) (f32.mul (local.get $lz) (local.get $lz)))))
+-                (if (f32.gt (local.get $d) (f32.const 0.0)) (then
+-                  (local.set $lx (f32.div (local.get $lx) (local.get $d)))
+-                  (local.set $ly (f32.div (local.get $ly) (local.get $d)))
+-                  (local.set $lz (f32.div (local.get $lz) (local.get $d))))))
+-              (else  ;; point (1) or spot (2)
+-                (local.set $lx (f32.sub (f32.load offset=52 (local.get $lw)) (local.get $px)))
+-                (local.set $ly (f32.sub (f32.load offset=56 (local.get $lw)) (local.get $py)))
+-                (local.set $lz (f32.sub (f32.load offset=60 (local.get $lw)) (local.get $pz)))
+-                (local.set $d (f32.sqrt (f32.add (f32.add (f32.mul (local.get $lx) (local.get $lx))
+-                  (f32.mul (local.get $ly) (local.get $ly))) (f32.mul (local.get $lz) (local.get $lz)))))
+-                (if (f32.gt (local.get $d) (f32.load offset=76 (local.get $lw)))  ;; dvRange
+-                  (then (local.set $att (f32.const 0.0)))
+-                  (else
+-                    (if (f32.gt (local.get $d) (f32.const 0.0)) (then
+-                      (local.set $lx (f32.div (local.get $lx) (local.get $d)))
+-                      (local.set $ly (f32.div (local.get $ly) (local.get $d)))
+-                      (local.set $lz (f32.div (local.get $lz) (local.get $d)))))
+-                    (local.set $len (f32.add (f32.add (f32.load offset=84 (local.get $lw))
+-                      (f32.mul (f32.load offset=88 (local.get $lw)) (local.get $d)))
+-                      (f32.mul (f32.load offset=92 (local.get $lw)) (f32.mul (local.get $d) (local.get $d)))))
+-                    (if (f32.gt (local.get $len) (f32.const 0.0))
+-                      (then (local.set $att (f32.div (f32.const 1.0) (local.get $len)))))))
+-                (if (i32.and (i32.eq (local.get $ltype) (i32.const 2)) (f32.gt (local.get $att) (f32.const 0.0))) (then
+-                  ;; rho = cos(angle between the spot axis and the light-to-vertex ray)
+-                  (local.set $qx (f32.load offset=64 (local.get $lw)))
+-                  (local.set $qy (f32.load offset=68 (local.get $lw)))
+-                  (local.set $qz (f32.load offset=72 (local.get $lw)))
+-                  (local.set $len (f32.sqrt (f32.add (f32.add (f32.mul (local.get $qx) (local.get $qx))
+-                    (f32.mul (local.get $qy) (local.get $qy))) (f32.mul (local.get $qz) (local.get $qz)))))
+-                  (if (f32.gt (local.get $len) (f32.const 0.0)) (then
+-                    (local.set $rho (f32.neg (f32.div (f32.add (f32.add
+-                      (f32.mul (local.get $lx) (local.get $qx)) (f32.mul (local.get $ly) (local.get $qy)))
+-                      (f32.mul (local.get $lz) (local.get $qz))) (local.get $len))))
+-                    (local.set $ct (f32.demote_f64 (call $host_math_cos
+-                      (f64.promote_f32 (f32.mul (f32.load offset=96 (local.get $lw)) (f32.const 0.5))))))
+-                    (local.set $cp (f32.demote_f64 (call $host_math_cos
+-                      (f64.promote_f32 (f32.mul (f32.load offset=100 (local.get $lw)) (f32.const 0.5))))))
+-                    (if (f32.le (local.get $rho) (local.get $cp))
+-                      (then (local.set $spot (f32.const 0.0)))
+-                      (else (if (f32.lt (local.get $rho) (local.get $ct)) (then
+-                        (local.set $spot (f32.div (f32.sub (local.get $rho) (local.get $cp))
+-                                                  (f32.sub (local.get $ct) (local.get $cp))))
+-                        (if (f32.ne (f32.load offset=80 (local.get $lw)) (f32.const 1.0)) (then
+-                          (local.set $spot (f32.demote_f64 (call $host_math_pow
+-                            (f64.promote_f32 (local.get $spot))
+-                            (f64.promote_f32 (f32.load offset=80 (local.get $lw))))))))))))))))))
+-            (local.set $att (f32.mul (local.get $att) (local.get $spot)))
+-            (if (local.get $spec_on) (then
+-              ;; H = normalize(V + L), L pointing from vertex to light.
+-              (local.set $hx (f32.add (local.get $ex) (f32.add (f32.add
+-                (f32.mul (local.get $lx) (f32.load offset=64 (local.get $sw)))
+-                (f32.mul (local.get $ly) (f32.load offset=80 (local.get $sw))))
+-                (f32.mul (local.get $lz) (f32.load offset=96 (local.get $sw))))))
+-              (local.set $hy (f32.add (local.get $ey) (f32.add (f32.add
+-                (f32.mul (local.get $lx) (f32.load offset=68 (local.get $sw)))
+-                (f32.mul (local.get $ly) (f32.load offset=84 (local.get $sw))))
+-                (f32.mul (local.get $lz) (f32.load offset=100 (local.get $sw))))))
+-              (local.set $hz (f32.add (local.get $ez) (f32.add (f32.add
+-                (f32.mul (local.get $lx) (f32.load offset=72 (local.get $sw)))
+-                (f32.mul (local.get $ly) (f32.load offset=88 (local.get $sw))))
+-                (f32.mul (local.get $lz) (f32.load offset=104 (local.get $sw))))))
+-              (local.set $len (f32.sqrt (f32.add (f32.add
+-                (f32.mul (local.get $hx) (local.get $hx)) (f32.mul (local.get $hy) (local.get $hy)))
+-                (f32.mul (local.get $hz) (local.get $hz)))))
+-              (if (f32.gt (local.get $len) (f32.const 0)) (then
+-                (local.set $rs (f32.min (f32.const 1) (f32.max (f32.const 0) (f32.div
+-                  (f32.add (f32.add (f32.mul (local.get $snx) (local.get $hx))
+-                    (f32.mul (local.get $sny) (local.get $hy)))
+-                    (f32.mul (local.get $snz) (local.get $hz))) (local.get $len)))))
+-                (local.set $rs (f32.mul (local.get $att) (f32.demote_f64 (call $host_math_pow
+-                  (f64.promote_f32 (local.get $rs)) (f64.promote_f32 (local.get $power))))))
+-                (local.set $sr (f32.add (local.get $sr) (f32.mul (local.get $rs) (f32.load offset=20 (local.get $lw)))))
+-                (local.set $sg (f32.add (local.get $sg) (f32.mul (local.get $rs) (f32.load offset=24 (local.get $lw)))))
+-                (local.set $sb (f32.add (local.get $sb) (f32.mul (local.get $rs) (f32.load offset=28 (local.get $lw)))))))))
+-            (local.set $ar (f32.add (local.get $ar) (f32.mul (local.get $att) (f32.load offset=36 (local.get $lw)))))
+-            (local.set $ag (f32.add (local.get $ag) (f32.mul (local.get $att) (f32.load offset=40 (local.get $lw)))))
+-            (local.set $ab (f32.add (local.get $ab) (f32.mul (local.get $att) (f32.load offset=44 (local.get $lw)))))
+-            (local.set $ndl (f32.add (f32.add (f32.mul (local.get $nx) (local.get $lx))
+-              (f32.mul (local.get $ny) (local.get $ly))) (f32.mul (local.get $nz) (local.get $lz))))
+-            (if (f32.gt (local.get $ndl) (f32.const 0.0)) (then
+-              (local.set $ndl (f32.mul (local.get $ndl) (local.get $att)))
+-              (local.set $dr (f32.add (local.get $dr) (f32.mul (local.get $ndl) (f32.load offset=4 (local.get $lw)))))
+-              (local.set $dg (f32.add (local.get $dg) (f32.mul (local.get $ndl) (f32.load offset=8 (local.get $lw)))))
+-              (local.set $db (f32.add (local.get $db) (f32.mul (local.get $ndl) (f32.load offset=12 (local.get $lw)))))))))
++          (br_if $ldone (i32.ge_u (local.get $k) (local.get $active)))
++          (local.set $lw (i32.add (local.get $tw) (i32.load offset=8
++            (i32.add (local.get $tw) (i32.shl (local.get $k) (i32.const 2))))))
++          (local.set $ltype (i32.load (local.get $lw)))
++          (local.set $att (f32.const 1.0))
++          (local.set $spot (f32.const 1.0))
++          (if (i32.eq (local.get $ltype) (i32.const 3))
++            (then  ;; directional: light travels along dvDirection
++              (local.set $lx (f32.neg (f32.load offset=64 (local.get $lw))))
++              (local.set $ly (f32.neg (f32.load offset=68 (local.get $lw))))
++              (local.set $lz (f32.neg (f32.load offset=72 (local.get $lw))))
++              (local.set $d (f32.sqrt (f32.add (f32.add (f32.mul (local.get $lx) (local.get $lx))
++                (f32.mul (local.get $ly) (local.get $ly))) (f32.mul (local.get $lz) (local.get $lz)))))
++              (if (f32.gt (local.get $d) (f32.const 0.0)) (then
++                (local.set $lx (f32.div (local.get $lx) (local.get $d)))
++                (local.set $ly (f32.div (local.get $ly) (local.get $d)))
++                (local.set $lz (f32.div (local.get $lz) (local.get $d))))))
++            (else  ;; point (1) or spot (2)
++              (local.set $lx (f32.sub (f32.load offset=52 (local.get $lw)) (local.get $px)))
++              (local.set $ly (f32.sub (f32.load offset=56 (local.get $lw)) (local.get $py)))
++              (local.set $lz (f32.sub (f32.load offset=60 (local.get $lw)) (local.get $pz)))
++              (local.set $d (f32.sqrt (f32.add (f32.add (f32.mul (local.get $lx) (local.get $lx))
++                (f32.mul (local.get $ly) (local.get $ly))) (f32.mul (local.get $lz) (local.get $lz)))))
++              (if (f32.gt (local.get $d) (f32.load offset=76 (local.get $lw)))  ;; dvRange
++                (then (local.set $att (f32.const 0.0)))
++                (else
++                  (if (f32.gt (local.get $d) (f32.const 0.0)) (then
++                    (local.set $lx (f32.div (local.get $lx) (local.get $d)))
++                    (local.set $ly (f32.div (local.get $ly) (local.get $d)))
++                    (local.set $lz (f32.div (local.get $lz) (local.get $d)))))
++                  (local.set $len (f32.add (f32.add (f32.load offset=84 (local.get $lw))
++                    (f32.mul (f32.load offset=88 (local.get $lw)) (local.get $d)))
++                    (f32.mul (f32.load offset=92 (local.get $lw)) (f32.mul (local.get $d) (local.get $d)))))
++                  (if (f32.gt (local.get $len) (f32.const 0.0))
++                    (then (local.set $att (f32.div (f32.const 1.0) (local.get $len)))))))
++              (if (i32.and (i32.eq (local.get $ltype) (i32.const 2)) (f32.gt (local.get $att) (f32.const 0.0))) (then
++                ;; rho = cos(angle between the spot axis and the light-to-vertex ray)
++                (local.set $qx (f32.load offset=64 (local.get $lw)))
++                (local.set $qy (f32.load offset=68 (local.get $lw)))
++                (local.set $qz (f32.load offset=72 (local.get $lw)))
++                (local.set $len (f32.sqrt (f32.add (f32.add (f32.mul (local.get $qx) (local.get $qx))
++                  (f32.mul (local.get $qy) (local.get $qy))) (f32.mul (local.get $qz) (local.get $qz)))))
++                (if (f32.gt (local.get $len) (f32.const 0.0)) (then
++                  (local.set $rho (f32.neg (f32.div (f32.add (f32.add
++                    (f32.mul (local.get $lx) (local.get $qx)) (f32.mul (local.get $ly) (local.get $qy)))
++                    (f32.mul (local.get $lz) (local.get $qz))) (local.get $len))))
++                  (local.set $ct (f32.demote_f64 (call $host_math_cos
++                    (f64.promote_f32 (f32.mul (f32.load offset=96 (local.get $lw)) (f32.const 0.5))))))
++                  (local.set $cp (f32.demote_f64 (call $host_math_cos
++                    (f64.promote_f32 (f32.mul (f32.load offset=100 (local.get $lw)) (f32.const 0.5))))))
++                  (if (f32.le (local.get $rho) (local.get $cp))
++                    (then (local.set $spot (f32.const 0.0)))
++                    (else (if (f32.lt (local.get $rho) (local.get $ct)) (then
++                      (local.set $spot (f32.div (f32.sub (local.get $rho) (local.get $cp))
++                                                (f32.sub (local.get $ct) (local.get $cp))))
++                      (if (f32.ne (f32.load offset=80 (local.get $lw)) (f32.const 1.0)) (then
++                        (local.set $spot (f32.demote_f64 (call $host_math_pow
++                          (f64.promote_f32 (local.get $spot))
++                          (f64.promote_f32 (f32.load offset=80 (local.get $lw))))))))))))))))))
++          (local.set $att (f32.mul (local.get $att) (local.get $spot)))
++          (if (local.get $spec_on) (then
++            ;; H = normalize(V + L), L pointing from vertex to light.
++            (local.set $hx (f32.add (local.get $ex) (f32.add (f32.add
++              (f32.mul (local.get $lx) (f32.load offset=64 (local.get $sw)))
++              (f32.mul (local.get $ly) (f32.load offset=80 (local.get $sw))))
++              (f32.mul (local.get $lz) (f32.load offset=96 (local.get $sw))))))
++            (local.set $hy (f32.add (local.get $ey) (f32.add (f32.add
++              (f32.mul (local.get $lx) (f32.load offset=68 (local.get $sw)))
++              (f32.mul (local.get $ly) (f32.load offset=84 (local.get $sw))))
++              (f32.mul (local.get $lz) (f32.load offset=100 (local.get $sw))))))
++            (local.set $hz (f32.add (local.get $ez) (f32.add (f32.add
++              (f32.mul (local.get $lx) (f32.load offset=72 (local.get $sw)))
++              (f32.mul (local.get $ly) (f32.load offset=88 (local.get $sw))))
++              (f32.mul (local.get $lz) (f32.load offset=104 (local.get $sw))))))
++            (local.set $len (f32.sqrt (f32.add (f32.add
++              (f32.mul (local.get $hx) (local.get $hx)) (f32.mul (local.get $hy) (local.get $hy)))
++              (f32.mul (local.get $hz) (local.get $hz)))))
++            (if (f32.gt (local.get $len) (f32.const 0)) (then
++              (local.set $rs (f32.min (f32.const 1) (f32.max (f32.const 0) (f32.div
++                (f32.add (f32.add (f32.mul (local.get $snx) (local.get $hx))
++                  (f32.mul (local.get $sny) (local.get $hy)))
++                  (f32.mul (local.get $snz) (local.get $hz))) (local.get $len)))))
++              (local.set $rs (f32.mul (local.get $att) (f32.demote_f64 (call $host_math_pow
++                (f64.promote_f32 (local.get $rs)) (f64.promote_f32 (local.get $power))))))
++              (local.set $sr (f32.add (local.get $sr) (f32.mul (local.get $rs) (f32.load offset=20 (local.get $lw)))))
++              (local.set $sg (f32.add (local.get $sg) (f32.mul (local.get $rs) (f32.load offset=24 (local.get $lw)))))
++              (local.set $sb (f32.add (local.get $sb) (f32.mul (local.get $rs) (f32.load offset=28 (local.get $lw)))))))))
++          (local.set $ar (f32.add (local.get $ar) (f32.mul (local.get $att) (f32.load offset=36 (local.get $lw)))))
++          (local.set $ag (f32.add (local.get $ag) (f32.mul (local.get $att) (f32.load offset=40 (local.get $lw)))))
++          (local.set $ab (f32.add (local.get $ab) (f32.mul (local.get $att) (f32.load offset=44 (local.get $lw)))))
++          (local.set $ndl (f32.add (f32.add (f32.mul (local.get $nx) (local.get $lx))
++            (f32.mul (local.get $ny) (local.get $ly))) (f32.mul (local.get $nz) (local.get $lz))))
++          (if (f32.gt (local.get $ndl) (f32.const 0.0)) (then
++            (local.set $ndl (f32.mul (local.get $ndl) (local.get $att)))
++            (local.set $dr (f32.add (local.get $dr) (f32.mul (local.get $ndl) (f32.load offset=4 (local.get $lw)))))
++            (local.set $dg (f32.add (local.get $dg) (f32.mul (local.get $ndl) (f32.load offset=8 (local.get $lw)))))
++            (local.set $db (f32.add (local.get $db) (f32.mul (local.get $ndl) (f32.load offset=12 (local.get $lw)))))))
+           (local.set $k (i32.add (local.get $k) (i32.const 1)))
+           (br $llp)))))
+       (local.set $cd (call $d3dim_d7_mat_color (local.get $sw) (i32.const 0) (i32.const 145)
+--- a/test/test-d3d7-fvf-lighting.js
++++ b/test/test-d3d7-fvf-lighting.js
+@@ -23,6 +23,16 @@
+     (call $d3dim_device7_light_enable (i32.const 0) (local.get $i) (local.get $on)))
+   (func (export "test_d7lit_material") (param $m i32)
+     (call $d3dim_device7_set_material (i32.const 0) (local.get $m)))
++  (func (export "test_d7lit_get_light") (param $i i32) (param $p i32) (result i32)
++    (call $d3dim_device7_get_light (i32.const 0) (local.get $i) (local.get $p))
++    (i32.load (global.get $reg_base)))
++  (func (export "test_d7lit_get_enable") (param $i i32) (param $p i32) (result i32)
++    (call $d3dim_device7_get_light_enable (i32.const 0) (local.get $i) (local.get $p))
++    (i32.load (global.get $reg_base)))
++  (func (export "test_d7lit_make_block") (param $kind i32) (param $out i32) (result i32)
++    (call $d3dim_sb_create (i32.const 0) (local.get $kind) (local.get $out)))
++  (func (export "test_d7lit_block") (param $token i32) (param $op i32) (result i32)
++    (call $d3dim_sb_operation (i32.const 0) (local.get $token) (local.get $op)))
+   (func (export "test_d7lit_pack") (param $fvf i32) (param $src i32) (param $n i32) (result i32)
+     (call $d3dim_pack_fvf_vertices (local.get $fvf) (local.get $src) (local.get $n) (i32.const 0)))
+   (func (export "test_d7lit_light") (param $fvf i32) (param $src i32) (param $packed i32)
+@@ -158,5 +168,49 @@
+   r = { type: e.test_d7lit_light(0x144, vertex(XYZ), 0, 1, 3) };
+   assert.strictEqual(r.type, 3, 'XYZRHW passes through');
+ 
++  // The actual Davilex case creates and toggles index 250. A distinct
++  // low light must keep its own identity and a table grow must retain both.
++  freshDevice();
++  setMaterial([1,1,1,1], [1,1,1,1]);
++  e.test_d7lit_rs(LIGHTING,1);
++  e.test_d7lit_rs(AMBIENT,0xff000000);
++  setLight(250,{type:3,diffuse:[1,0,0,1]});
++  setLight(2,{type:3,diffuse:[0,1,0,1]});
++  e.test_d7lit_enable(250,1); e.test_d7lit_enable(2,1);
++  assert.strictEqual(hex(lit(FVF).color),'0xffffff00','DWORD light 250 shades independently of light 2');
++  for(let id=1000; id<1020; id++) setLight(id,{type:3,diffuse:[0,0,1,1]});
++  assert.strictEqual(hex(lit(FVF).color),'0xffffff00','growing sparse table preserves enabled lights');
++  const lightState=e.guest_alloc(104)>>>0;
++  assert.strictEqual(e.test_d7lit_get_light(250,lightState),0);
++  assert.strictEqual(e.guest_read32(lightState+4)>>>0,0x3f800000,'light 250 still owns red diffuse');
++  e.test_d7lit_enable(250,0);
++  assert.strictEqual(hex(lit(FVF).color),'0xff00ff00','disable 250 leaves light 2 active');
++  e.test_d7lit_enable(2,0);
++  e.test_d7lit_enable(0xf0000080,1);
++  assert.strictEqual(e.test_d7lit_get_light(0xf0000080,lightState),0);
++  assert.strictEqual(e.guest_read32(lightState)>>>0,3,'unknown DWORD receives a directional default');
++  assert.strictEqual(e.guest_read32(lightState+72)>>>0,0x3f800000,'default direction +Z');
++  assert.strictEqual(hex(lit(FVF).color),'0xffffffff','default white light shades -Z');
++  e.test_d7lit_enable(0xf0000080,0);
++
++  const handle=e.guest_alloc(4)>>>0;
++  e.test_d7lit_enable(250,1);
++  assert.strictEqual(e.test_d7lit_make_block(1,handle),0);
++  const all=e.guest_read32(handle)>>>0;
++  e.test_d7lit_enable(250,0);
++  setLight(250,{type:3,diffuse:[0,0,1,1]});
++  assert.strictEqual(e.test_d7lit_block(all,1),0);
++  assert.strictEqual(e.test_d7lit_get_enable(250,lightState),0);
++  assert.strictEqual(e.guest_read32(lightState)>>>0,1);
++  assert.strictEqual(hex(lit(FVF).color),'0xffff0000','ALL restores the high-ID light and enable state');
++  assert.strictEqual(e.test_d7lit_block(all,2),0);
++  assert.strictEqual(e.test_d7lit_make_block(3,handle),0);
++  const vertexBlock=e.guest_read32(handle)>>>0;
++  e.test_d7lit_enable(250,0);
++  setLight(250,{type:3,diffuse:[0,0,1,1]});
++  assert.strictEqual(e.test_d7lit_block(vertexBlock,1),0);
++  assert.strictEqual(hex(lit(FVF).color),'0xff0000ff','VERTEX restores only high-ID enable state');
++  assert.strictEqual(e.test_d7lit_block(vertexBlock,2),0);
++
+   console.log('PASS  D3D7 FVF lighting: material/vertex sources, ambient, directional/point lights, enable mask, range');
+ })().catch(err => { console.error(err && err.stack || err); process.exit(1); });

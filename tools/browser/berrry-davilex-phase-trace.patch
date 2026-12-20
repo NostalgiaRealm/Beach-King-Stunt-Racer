@@ -1,0 +1,125 @@
+--- a/src/09ab-handlers-d3dim-core.wat
++++ b/src/09ab-handlers-d3dim-core.wat
+@@ -2491,6 +2491,73 @@
+   ;; Mirror IDirect3DDevice3_SetTransform / SetRenderState / SetLightState
+   ;; bodies inline (we can't easily call the existing handlers because they
+   ;; manage ESP themselves).
++  ;; Developer trace for the verified Davilex PE in cooperative mode.
++  ;; Phase data is diagnostic. It never changes matrices, draw state or pixels.
++  (global $beach_king_phase_trace_enabled (mut i32) (i32.const 0))
++  (global $beach_king_phase_device (mut i32) (i32.const 0))
++  (global $beach_king_phase_current (mut i32) (i32.const 0))
++  (global $beach_king_phase_saved (mut i32) (i32.const 0))
++  (global $beach_king_phase_brackets (mut i32) (i32.const 0))
++  (global $beach_king_phase_emitted (mut i32) (i32.const -1))
++  (global $beach_king_phase_frame (mut i32) (i32.const -1))
++
++  (func (export "d3dim_beach_king_phase_trace") (param $enabled i32)
++    (global.set $beach_king_phase_trace_enabled (i32.ne (local.get $enabled) (i32.const 0)))
++    (global.set $beach_king_phase_device (i32.const 0))
++    (global.set $beach_king_phase_current (i32.const 0))
++    (global.set $beach_king_phase_saved (i32.const 0))
++    (global.set $beach_king_phase_brackets (i32.const 0))
++    (global.set $beach_king_phase_emitted (i32.const -1))
++    (global.set $beach_king_phase_frame (i32.const -1)))
++
++  ;; 0 unknown, 1 world, 2 sky, 3 perspective HUD, 4 screen, 5 menu,
++  ;; 6 auxiliary. A screen draw can temporarily replace a projection and
++  ;; restore it without another call to the original NetImmerse camera.
++  (func $beach_king_camera_role (param $caller i32) (result i32)
++    (if (i32.or (i32.eq (local.get $caller) (i32.const 0x00612F5F))
++                (i32.eq (local.get $caller) (i32.const 0x00560184)))
++      (then (return (i32.const 1))))
++    (if (i32.or (i32.eq (local.get $caller) (i32.const 0x004E8655))
++                (i32.eq (local.get $caller) (i32.const 0x004E85C3)))
++      (then (return (i32.const 2))))
++    (if (i32.eq (local.get $caller) (i32.const 0x00558C94)) (then (return (i32.const 3))))
++    (if (i32.eq (local.get $caller) (i32.const 0x0054E49B)) (then (return (i32.const 4))))
++    (if (i32.eq (local.get $caller) (i32.const 0x004B5789)) (then (return (i32.const 5))))
++    (if (i32.or (i32.eq (local.get $caller) (i32.const 0x004C4456))
++                (i32.eq (local.get $caller) (i32.const 0x00617F4C)))
++      (then (return (i32.const 6))))
++    (i32.const 0))
++
++  (func $beach_king_note_projection (param $state i32)
++    (local $esp i32) (local $ret i32) (local $n i32)
++    (if (i32.ne (local.get $state) (global.get $beach_king_phase_device)) (then
++      (global.set $beach_king_phase_device (local.get $state))
++      (global.set $beach_king_phase_current (i32.const 0))
++      (global.set $beach_king_phase_saved (i32.const 0))
++      (global.set $beach_king_phase_brackets (i32.const 0))))
++    (local.set $esp (i32.load offset=16 (global.get $reg_base)))
++    (local.set $ret (call $gl32 (local.get $esp)))
++    (local.set $n (global.get $beach_king_phase_brackets))
++    (if (i32.eq (local.get $ret) (i32.const 0x005D15FA)) (then
++      (if (i32.eqz (local.get $n)) (then
++        (global.set $beach_king_phase_saved (global.get $beach_king_phase_current))))
++      (global.set $beach_king_phase_brackets (i32.add (local.get $n) (i32.const 1)))
++      (global.set $beach_king_phase_current (i32.const 4))
++      (return)))
++    (if (i32.eq (local.get $ret) (i32.const 0x005D166E)) (then
++      (if (i32.eqz (local.get $n)) (then
++        (global.set $beach_king_phase_current (i32.const 0))
++        (return)))
++      (local.set $n (i32.sub (local.get $n) (i32.const 1)))
++      (global.set $beach_king_phase_brackets (local.get $n))
++      (global.set $beach_king_phase_current
++        (select (i32.const 4) (global.get $beach_king_phase_saved) (local.get $n)))
++      (return)))
++    (global.set $beach_king_phase_current
++      (if (result i32) (i32.eq (local.get $ret) (i32.const 0x005D0559))
++        (then (call $beach_king_camera_role (call $gl32 (i32.add (local.get $esp) (i32.const 276)))))
++        (else (i32.const 0)))))
++
+   ;; Shared core: copy 64-byte matrix from WASM-addr $src_wa into the device's
+   ;; per-xtype slot of its state block. Used by SetTransform (which passes a
+   ;; guest matrix ptr via $g2w) and the D3DOP_STATETRANSFORM walker (which
+@@ -2508,7 +2575,10 @@
+     (call $memcpy
+       (call $g2w (i32.add (local.get $state) (i32.mul (local.get $slot) (i32.const 64))))
+       (local.get $src_wa)
+-      (i32.const 64)))
++      (i32.const 64))
++    (if (i32.and (global.get $beach_king_phase_trace_enabled)
++                 (i32.eq (local.get $xtype) (i32.const 3)))
++      (then (call $beach_king_note_projection (local.get $state)))))
+ 
+   (func $d3dim_bind_transform_handle (param $this i32) (param $xtype i32) (param $handle i32)
+     (local $state i32) (local $sw i32) (local $slot i32)
+--- a/src/09abg-d3dim-gps.wat
++++ b/src/09abg-d3dim-gps.wat
+@@ -1893,6 +1893,25 @@
+     (call $d3g_stat (local.get $pb) (i32.const 12) (local.get $count))
+     (i32.const 1))
+ 
++  ;; MARK precedes the first relevant draw each frame and later role changes.
++  ;; Old consumers already ignore MARK. Keep targets and raster commands exact.
++  (func $d3g_beach_king_phase (param $pb i32) (param $this i32)
++    (local $phase i32) (local $frame i32) (local $p i32)
++    (local.set $phase
++      (select (global.get $beach_king_phase_current) (i32.const 0)
++        (i32.eq (call $d3ddev_state (local.get $this)) (global.get $beach_king_phase_device))))
++    (local.set $frame (i32.load offset=20 (local.get $pb)))
++    (if (i32.and
++          (i32.eq (global.get $beach_king_phase_emitted) (local.get $phase))
++          (i32.eq (global.get $beach_king_phase_frame) (local.get $frame)))
++      (then (return)))
++    (local.set $p (call $d3g_begin (local.get $pb) (global.get $GPS_OP_MARK) (size-of GpsMark)))
++    (store.field GpsMark frame (local.get $p) (local.get $frame))
++    (store.field GpsMark tag (local.get $p) (i32.or (i32.const 0x424B0000) (local.get $phase)))
++    (drop (call $d3g_end (local.get $p)))
++    (global.set $beach_king_phase_emitted (local.get $phase))
++    (global.set $beach_king_phase_frame (local.get $frame)))
++
+   ;; 0x20000: the draw record {this, primitive, vertex type, vertices,
+   ;; count, state}. 1 = lowered into the stream, 0 = nothing to draw (too few
+   ;; vertices, or no target/state to describe). Everything else traps.
+@@ -1931,6 +1950,8 @@
+     (if (i32.eqz (local.get $dw)) (then (return (i32.const 0))))
+     (local.set $d (i32.add (local.get $pb) (i32.const 192)))
+     (memory.copy (local.get $d) (local.get $dw) (i32.const 192))
++    (if (global.get $beach_king_phase_trace_enabled)
++      (then (call $d3g_beach_king_phase (local.get $pb) (local.get $this))))
+     (if (i32.eq (local.get $prim) (i32.const 1))
+       (then (return (call $d3g_points (local.get $pb) (local.get $d) (local.get $verts) (local.get $count) (local.get $istride)))))
+     (local.set $t (call $d3g_target (local.get $pb) (i32.load (local.get $d)) (i32.load offset=20 (local.get $d))

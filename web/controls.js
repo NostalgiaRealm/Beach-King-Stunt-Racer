@@ -173,7 +173,10 @@
             overlay = nextOverlay;
             padIndex = pad?.index;
 
-            if (!pad || !renderer || !document.hasFocus()) reset();
+            if (!pad || !renderer || !document.hasFocus()) {
+                window.BeachKingGraphics?.handleGamepad(null);
+                reset();
+            } else if (window.BeachKingGraphics?.handleGamepad(pad)) reset();
             else {
                 const next = controllerKeys(pad, held);
                 if (waitForNeutral) waitForNeutral = next.size > 0;
@@ -212,11 +215,91 @@
         return controllerCleanup;
     }
 
+    function currentMovie() {
+        const shell = window.wineShell;
+        const run = shell?.runningApps.at(-1);
+        const renderer = shell?.renderer;
+        if (run?.touchControls?.keyInfo !== keyInfo || !renderer) return null;
+        const movieWindow = Object.values(renderer.windows).find(candidate =>
+            String(candidate?.className).toLowerCase() === 'filtergraphwindow' &&
+            String(candidate?.title).toLowerCase() === 'activemovie window');
+        return movieWindow ? { window: movieWindow, run, renderer } : null;
+    }
+
+    function installMovieSkip() {
+        let pending;
+        let skipKeyHeld = false;
+        function skip(movie) {
+            if (pending) return;
+            const overlay = window.TouchControls?.installed && window.TouchControls.layout === movie.run.touchControls
+                ? window.TouchControls : null;
+            if (overlay) overlay._press(keys.escape);
+            else movie.renderer.handleKeyDown(keys.escape, { ...emptyKeyInfo, code: 'Escape' });
+
+            const finish = () => {
+                if (!pending) return;
+                cancelAnimationFrame(pending.frame);
+                clearTimeout(pending.timer);
+                pending = undefined;
+                if (overlay) overlay._release(keys.escape);
+                else movie.renderer.handleKeyUp(keys.escape, { ...emptyKeyInfo, code: 'Escape' });
+            };
+            const watch = () => {
+                if (currentMovie()?.window !== movie.window) finish();
+                else pending.frame = requestAnimationFrame(watch);
+            };
+            pending = { finish, frame: requestAnimationFrame(watch), timer: setTimeout(finish, 180) };
+        }
+
+        window.addEventListener('keydown', event => {
+            if (event.code !== 'KeyE') return;
+            if (skipKeyHeld) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                return;
+            }
+            if (event.altKey || event.ctrlKey || event.metaKey ||
+                event.target?.closest?.('input, textarea, select, dialog, [contenteditable]')) return;
+            const movie = currentMovie();
+            if (!movie) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat) {
+                skipKeyHeld = true;
+                skip(movie);
+            }
+        }, { capture: true });
+        window.addEventListener('keyup', event => {
+            if (event.code !== 'KeyE' || !skipKeyHeld) return;
+            skipKeyHeld = false;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }, { capture: true });
+
+        window.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch' || !event.isPrimary ||
+                !event.target?.closest?.('#screen-wrap') ||
+                event.target.closest('button, a, input, dialog, #touch-controls')) return;
+            const movie = currentMovie();
+            if (!movie) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            skip(movie);
+        }, { capture: true });
+        function reset() {
+            skipKeyHeld = false;
+            pending?.finish();
+        }
+        window.addEventListener('blur', reset);
+        window.addEventListener('pagehide', reset);
+    }
+
     if (/^beach-(en|nl|fr|de|cosmi-en)$/.test(new URLSearchParams(location.search).get('app'))) {
         document.documentElement.classList.add('beach-king-controls');
         const style = document.createElement('style');
         style.textContent = css;
         document.head.append(style);
+        installMovieSkip();
     }
 
     window.BeachKingControls = { layout, installController };

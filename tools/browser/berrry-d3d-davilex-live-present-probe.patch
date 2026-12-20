@@ -1,0 +1,96 @@
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -223,6 +223,7 @@
+       this.ownsBackend = !backend;
+       this.canvas = b.canvas || canvas;
+       this.onPresent = onPresent || null;
++      this._davilexWidePresentation = null;
+       this.isES = isGLSLES(this.gl);
+       const gl = this.gl;
+       const units = this.textureUnits = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) | 0;
+@@ -2228,8 +2229,11 @@
+       const rt = this._get(rec, f.rt, 'present rt', [KIND.RT]);
+       const lut = f.gamma ? this._get(rec, f.gamma, 'gamma table', [KIND.TEX2D]) : null;
+       if (lut && (lut.w !== 256 || lut.h !== 1 || lut.fmt !== FMT.A8B8G8R8)) this._fail(rec, `gamma table ${lut.w}x${lut.h} fmt ${lut.fmt}`);
+-      const { x, y, w, h } = f;
+-      if (!(w >= 1 && h >= 1) || x + w > rt.w || y + h > rt.h) this._fail(rec, `rect ${x},${y} ${w}x${h} outside ${rt.w}x${rt.h}`);
++      if (!(f.w >= 1 && f.h >= 1) || f.x + f.w > rt.w || f.y + f.h > rt.h)
++        this._fail(rec, `rect ${f.x},${f.y} ${f.w}x${f.h} outside ${rt.w}x${rt.h}`);
++      const wide = this._davilexWidePresentation;
++      const source = wide?.surface || rt;
++      const { x, y, w, h } = wide ? { x: 0, y: 0, w: source.w, h: source.h } : f;
+       if (!this.present) {
+         const program = b.createProgram(PRESENT_VS, PRESENT_FS, ['p'], ['area', 'image', 'gammaRamp', 'useGammaRamp']);
+         const buffer = b.createBuffer();
+@@ -2244,19 +2248,19 @@
+       // before the 640x460 back buffer, and every present of the back buffer
+       // then failed. Growing only is not enough: after a larger whole-RT
+       // present, later 640x460 presents left a stale black margin.
+-      const resized = this.canvas && x === 0 && y === 0 && w === rt.w && h === rt.h &&
++      const resized = this.canvas && x === 0 && y === 0 && w === source.w && h === source.h &&
+           (this.canvas.width !== w || this.canvas.height !== h);
+       if (resized) {
+         if (typeof this.canvas.setSize === 'function') this.canvas.setSize(w, h);
+         else { this.canvas.width = w; this.canvas.height = h; }
+       }
+-      const cw = this.canvas ? this.canvas.width : rt.w, ch = this.canvas ? this.canvas.height : rt.h;
++      const cw = this.canvas ? this.canvas.width : source.w, ch = this.canvas ? this.canvas.height : source.h;
+       if (x + w > cw || y + h > ch) this._fail(rec, `rect ${x},${y} ${w}x${h} outside the ${cw}x${ch} canvas`);
+-      const frame = this.onPresent && { srcX: x, srcY: y, width: w, height: h,
++      const frame = (this.onPresent || wide) && { srcX: x, srcY: y, width: w, height: h,
+         hwnd: f.surface, dstX: f.dst_x | 0, dstY: f.dst_y | 0, stamp: f.stamp >>> 0,
+         rt: f.rt >>> 0, presentSeq: rec.seq >>> 0, stats: this._stats };
+       let picture = null;
+-      if (this.onReusePresent && frame && frame.hwnd && !x && !y && !frame.dstX && !frame.dstY &&
++      if (!wide && this.onReusePresent && frame && frame.hwnd && !x && !y && !frame.dstX && !frame.dstY &&
+           w === cw && h === ch) {
+         const copy = rt.fullCopy;
+         const version = copy && copy.dstWrites === rt.writes ? copy : rt.writes;
+@@ -2276,24 +2280,24 @@
+         picture = { rt, version, lut, lutWrites, w, h, hwnd: frame.hwnd, seq: frame.presentSeq };
+       }
+       this._lastPicture = null;
+-      this._resolvePhysical(rt);
++      if (!wide) this._resolvePhysical(rt);
+       if (lut) {
+         for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) b.setTextureParameter(lut.tex, p, gl.NEAREST);
+         for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) b.setTextureParameter(lut.tex, p, gl.CLAMP_TO_EDGE);
+       }
+       // The RT texture's sampling parameters may have been set by a BIND.
+-      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) b.setTextureParameter(rt.tex, p, gl.NEAREST);
+-      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) b.setTextureParameter(rt.tex, p, gl.CLAMP_TO_EDGE);
++      for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) b.setTextureParameter(source.tex, p, gl.NEAREST);
++      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) b.setTextureParameter(source.tex, p, gl.CLAMP_TO_EDGE);
+       this._bindFbo(null);
+       for (const cap of [gl.DEPTH_TEST, gl.STENCIL_TEST, gl.BLEND, gl.CULL_FACE, gl.SCISSOR_TEST, gl.POLYGON_OFFSET_FILL]) b.setCapability(cap, false);
+       b.setColorMask(true, true, true, true);
+       b.setViewport(x, ch - y - h, w, h);
+-      b.bindTexture(rt.tex, 0);
+-      b.bindTexture(lut ? lut.tex : rt.tex, 1);
++      b.bindTexture(source.tex, 0);
++      b.bindTexture(lut ? lut.tex : source.tex, 1);
+       b.setUniform(program, 'image', '1i', 0);
+       b.setUniform(program, 'gammaRamp', '1i', 1);
+       b.setUniform(program, 'useGammaRamp', '1f', lut ? 1 : 0);
+-      b.setUniform(program, 'area', '4f', [w / rt.w, h / rt.h, x / rt.w, (rt.h - y - h) / rt.h]);
++      b.setUniform(program, 'area', '4f', [w / source.w, h / source.h, x / source.w, (source.h - y - h) / source.h]);
+       b.draw({ program, vertexBuffer: buffer, stride: 8, attributes: [{ name: 'p', size: 2, offset: 0 }],
+         mode: gl.TRIANGLE_STRIP, count: 4 });
+       // Never leave an RT bound for sampling while it may become a target.
+@@ -2305,6 +2309,16 @@
+       // Headless RasterCanvas snapshots lazily from the bound framebuffer;
+       // make the snapshot while the default framebuffer is still bound.
+       if (surface && typeof surface.markGlPresented === 'function') void surface._data;
++      if (wide) {
++        if (wide.publish(surface, frame)) {
++          this._stats.presents++;
++          return;
++        }
++        // The native route can still present this exact logical record when
++        // the private display cannot accept a copy of the wide picture.
++        this._davilexWidePresentation = null;
++        return this._present(rec);
++      }
+       this._stats.presents++;
+       if (frame) {
+         // srcX/srcY: the frame's rect within `surface`, top-left origin, for a

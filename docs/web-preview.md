@@ -5,7 +5,7 @@ The preview loads the original PC executables with Berrry Wine, an established W
 ## Assemble and run
 
 1. Prepare four normal Davilex installations under `work/reference/wine-disc`, `wine-nl`, `wine-fr` and `wine-de` using [the project guide](../AGENTS.md). Extract the original ISO at `work/media/iso/Beach King Stunt Racer Davilex.iso`. The build verifies the original executable hash, disc hash, selected language and common installed payload.
-2. Check out [Berrry Wine](https://github.com/vgrichina/berrry-wine) at `e03d9bee1cc24d4f66e1a823eb49d02607732f2d` under `work/vendor/berrry`. Run the runtime build from the project root. It applies the four checked patches and runs the vendor build and guards. The staged `runtime/provenance.json` records the runtime commit, patch digests and both compiled WASM digests.
+2. Check out [Berrry Wine](https://github.com/vgrichina/berrry-wine) at `e03d9bee1cc24d4f66e1a823eb49d02607732f2d` under `work/vendor/berrry`. Run the runtime build from the project root. It applies the checked patches and runs the vendor build and guards. The staged `runtime/provenance.json` records the runtime commit, patch digests and both compiled WASM digests.
 3. Use `--cosmi` after preparing the separate Cosmi disc and installer profile described in the [Cosmi reference](bikini-beach-reference.md). Omit the option for the Davilex-only chooser. Choose an edition or language at `http://127.0.0.1:8091/`. The preview server restricts outgoing connections to its own origin.
 
 ```bash
@@ -13,6 +13,16 @@ tools/build-runtime.sh
 python3 tools/build-preview.py --cosmi work/web-preview
 node tools/serve-preview.mjs work/web-preview 8091
 ```
+
+The original-movie development build uses a separate Berrry checkout to keep its verified runtime stack reproducible. Prepare that checkout at the same pin, install the pinned cabinet reader with `npm ci --prefix tools/browser --ignore-scripts`, and run the following. The movie modules come directly from the mounted game disc. [Original DirectShow evidence and dependency notices](browser-media.md)
+
+```bash
+tools/build-runtime.sh --movies-probe
+python3 tools/build-preview.py --cosmi --movies-probe work/web-movie-preview
+node tools/serve-preview.mjs work/web-movie-preview 8107
+```
+
+The separate checkout path for the first command is `work/vendor/berrry-media`. Existing preview builds remain usable in their own directories.
 
 ## Data and saves
 
@@ -22,7 +32,7 @@ The runtime uses separate IndexedDB save identities for each language and for Co
 
 ## Preview status
 
-The browser runs the original program and is playable in the first Harbour arena. In Chromium, the original Escape binding skipped the flythrough and showed the eight-minute countdown. Throttle drove the buggy under the starting arch, and A/D changed the driver's pose and vehicle roll during a stunt attempt. Proof is in `work/evidence/browser-patched-play-ready.png`, `browser-patched-player-moved.png` and `browser-patched-player-steered.png`. No score was banked in that run. The same driver's buggy appears dark green in Chromium and red in the Wine/XP reference, a remaining rendering difference.
+The browser runs the original program and is playable in the first Harbour arena. In Chromium, the original Escape binding skipped the flythrough and showed the eight-minute countdown. Throttle drove the buggy under the starting arch, and A/D changed the driver's pose and vehicle roll during a stunt attempt. Proof is in `work/evidence/browser-patched-play-ready.png`, `browser-patched-player-moved.png` and `browser-patched-player-steered.png`. The stunt did not bank a score. A separate verified lighting fix restored the original red paint and silver muffler. [Lighting retest](browser-buggy-rendering.md)
 
 The Direct3D 7 lighting patch restores material alpha on untransformed vertices without normals. The DirectDraw patch keeps the fullscreen menu prompts within the viewport. Two GPU changes batch depth-clipped triangles and sample the current RGB565 target without the drive's repeated feedback readbacks. See [renderer checks](browser-reference.md) and [frame timing and byte comparisons](browser-performance.md).
 

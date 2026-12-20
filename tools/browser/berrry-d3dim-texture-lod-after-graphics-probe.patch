@@ -1,0 +1,45 @@
+--- a/lib/gpu-stream-host.js
++++ b/lib/gpu-stream-host.js
+@@ -310,6 +310,7 @@
+       if (name !== 'software') {
+         const WebGLExec = executorModule('webgl');
+         const canvas = this._canvas();
++        let backend;
+         try {
+           if (!canvas) throw new Error('no canvas for the GPU stream WebGL executor');
+           let targetCanvas = canvas;
+@@ -333,14 +334,32 @@
+             // The context type is fixed once a canvas has acquired WebGL2.
+             targetCanvas = this._canvas();
+           }
+-          const backend = this.options.createBackend ? this.options.createBackend(targetCanvas)
++          backend = this.options.createBackend ? this.options.createBackend(targetCanvas)
+             : new GpuBackend.WebGLBackend(targetCanvas);
++          let targetSamples = d3dimSamples;
++          // A D3DIM draw can require both derivatives and explicit LOD well
++          // after the guest's first present. Choose before creating resources.
++          if (!this.options.createBackend && this.api === 'd3dim-gps' &&
++              typeof window !== 'undefined' && backend.version === 1 &&
++              (!backend.gl.getExtension('OES_standard_derivatives') ||
++               !backend.gl.getExtension('EXT_shader_texture_lod'))) {
++            backend.destroy();
++            backend = null;
++            // A canvas that has accepted WebGL1 cannot accept WebGL2.
++            targetCanvas = this._canvas();
++            backend = new GpuBackend.WebGLBackend(targetCanvas, { apiVersion: 2 });
++            // The context upgrade is for filtering. Keep a rejected sample
++            // request visible on the bridge without reattempting MSAA.
++            targetSamples = 0;
++          }
+           const executor = new WebGLExec.Executor({ canvas: targetCanvas, backend, onPresent,
+-            d3dimSamples, d3dimMsaaFallback: this._d3dimMsaaFallback, physicalTargetScale: this.options.physicalTargetScale });
++            d3dimSamples: targetSamples, d3dimMsaaFallback: this._d3dimMsaaFallback,
++            physicalTargetScale: this.options.physicalTargetScale });
+           this._localCore = executor;
+           return { executor, role: 'webgl', gpu: this.options.createBackend ? null : backend,
+             glRenderer: backend.gl ? rendererName(backend.gl) : null };
+         } catch (error) {
++          if (!this.options.createBackend) backend?.destroy();
+           if (!fallback) throw error;
+           const message = new Error(error.message + ' — falling back to the software executor');
+           if (this.options.onError) this.options.onError(message);

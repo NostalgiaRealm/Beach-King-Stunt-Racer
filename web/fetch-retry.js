@@ -29,17 +29,25 @@
         let tail = Promise.resolve();
         let holdUntil = 0;
         let lastRefusal = 0;
+        let exhausted = false;
         return (input, options, report = () => {}) => {
             const signal = options?.signal || (input instanceof Request ? input.signal : undefined);
+            const file = new URL(input instanceof Request ? input.url : input, location.href).pathname;
             const request = tail.then(async () => {
                 let waiting = false;
+                let failed = false;
                 try {
+                    if (exhausted && holdUntil > Date.now()) return new Response(null, { status: lastRefusal });
+                    exhausted = false;
                     for (let attempt = 0; ; attempt++) {
                         const wait = holdUntil - Date.now();
-                        if (wait > maxWait) return new Response(null, { status: lastRefusal });
+                        if (wait > maxWait) {
+                            failed = exhausted = true;
+                            return new Response(null, { status: lastRefusal });
+                        }
                         if (wait > 0) {
                             waiting = true;
-                            report(lastRefusal, 'waiting');
+                            report(lastRefusal, 'waiting', file);
                             await sleep(wait, signal);
                         }
                         signal?.throwIfAborted();
@@ -47,11 +55,15 @@
                         if (response.status !== 429 && response.status !== 503) return response;
                         lastRefusal = response.status;
                         holdUntil = Date.now() + delayFor(response, attempt);
-                        if (attempt === backoff.length) return response;
-                        await response.body?.cancel();
+                        if (attempt === backoff.length) {
+                            failed = exhausted = true;
+                            return response;
+                        }
+                        void response.body?.cancel().catch(() => {});
                     }
                 } finally {
-                    if (waiting) report(lastRefusal, 'finished');
+                    if (failed) report(lastRefusal, 'failed', file, holdUntil);
+                    else if (waiting) report(lastRefusal, 'finished', file);
                 }
             });
             tail = request.then(() => undefined, () => undefined);
@@ -75,27 +87,48 @@
 
     const app = new URLSearchParams(location.search).get('app') || '';
     const messages = {
-        en: 'Waiting for the game server…',
-        nl: 'Wachten op de gameserver…',
-        fr: 'En attente du serveur de jeu…',
-        de: 'Warten auf den Spielserver…',
+        en: ['Waiting for the game server…', 'The server refused a game file.', 'Retry'],
+        nl: ['Wachten op de gameserver…', 'De server weigerde een spelbestand.', 'Opnieuw proberen'],
+        fr: ['En attente du serveur de jeu…', 'Le serveur a refusé un fichier du jeu.', 'Réessayer'],
+        de: ['Warten auf den Spielserver…', 'Der Server hat eine Spieldatei abgelehnt.', 'Erneut versuchen'],
     };
+    const [waitingText, refusedText, retryText] = messages[app.split('-').at(-1)] || messages.en;
+    const currentGame = location.href;
     const notice = document.createElement('div');
     notice.id = 'beach-server-wait';
     notice.setAttribute('role', 'status');
     notice.style.cssText = 'position:fixed;z-index:2147483646;inset:auto 0 0;padding:8px 12px;' +
         'background:#172335;color:white;text-align:center;font:14px system-ui;';
-    notice.textContent = messages[app.split('-').at(-1)] || messages.en;
-    function report(status, state) {
-        if (state === 'finished') notice.remove();
-        else document.body?.append(notice);
+    function report(status, state, file, retryAt) {
+        if (state === 'finished' || (state === 'failed' && window.wineShell?.runningApps.length)) {
+            notice.remove();
+            return;
+        }
+        notice.replaceChildren(state === 'failed' ? `${refusedText} ${file} (HTTP ${status}) ` : waitingText);
+        if (state === 'failed') {
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = retryText;
+            retry.addEventListener('click', () => location.replace(currentGame));
+            notice.append(retry);
+            function enableWhenReady() {
+                if (!retry.isConnected) return;
+                const wait = retryAt - Date.now();
+                retry.disabled = wait > 0;
+                if (retry.disabled) setTimeout(enableWhenReady, Math.min(wait, 30000));
+            }
+            document.body?.append(notice);
+            enableWhenReady();
+            return;
+        }
+        document.body?.append(notice);
     }
 
     const workerUrl = new URL('fetch-worker.js', location.href).href;
     const controller = () => navigator.serviceWorker?.controller;
     navigator.serviceWorker?.addEventListener('message', event => {
         if (event.source === controller() && event.data?.type === 'beach-server-wait') {
-            report(event.data.status, event.data.state);
+            report(event.data.status, event.data.state, event.data.file, event.data.retryAt);
         }
     });
     window.fetch = (input, options) => {
