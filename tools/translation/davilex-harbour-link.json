@@ -63,6 +63,13 @@
       "opcodes": ["call", "cmp", "fcomp", "fld", "fnstsw", "fstp", "je", "jle", "jne", "lea", "mov", "pop", "push", "ret", "sete", "test", "xor"]
     },
     {
+      "name": "initializeReferenceCountedSetting",
+      "entry": "0x004115B0",
+      "end": "0x004115C0",
+      "sha256": "73fb3b8dd0e2ed56b5713d865681c493b96efe3e8b5200acfad8ed046fdb6a7a",
+      "opcodes": ["mov", "ret"]
+    },
+    {
       "name": "initializeDisplayOptionBase",
       "entry": "0x00412070",
       "end": "0x00412079",
@@ -280,6 +287,34 @@
       "end": "0x0044D0E6",
       "sha256": "d56cebb9d5ebbb664c2e18e699bbc8f5d5738c9348aaebd741d785599ccd8968",
       "opcodes": ["cmp", "fadd", "fcomp", "fdiv", "fld", "fmul", "fnstsw", "fstp", "fsub", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "appendNamedArenaSetting",
+      "entry": "0x004518B0",
+      "end": "0x004519A0",
+      "sha256": "21fefe2a1c7c8da75a0ff46b4baa9050ef47941ea923896bc24fa17a21bfe7f4",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jg", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "test", "xor"]
+    },
+    {
+      "name": "initializeNamedArenaSetting",
+      "entry": "0x00452270",
+      "end": "0x004522AF",
+      "sha256": "e516dfe88cdff28b5eb78ccd3777416d6e4518aa2db486cb0d734e486910b50b",
+      "opcodes": ["call", "lea", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
+      "name": "assignArenaSettingMetadata",
+      "entry": "0x00452400",
+      "end": "0x00452450",
+      "sha256": "d4f9d17463d8ce21e994853232b57bd93974fc05d1c6390ecf54c039ded80dea",
+      "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "assignArenaSettingIniName",
+      "entry": "0x00452460",
+      "end": "0x00452470",
+      "sha256": "54edfa18bfbd03eb65a2fb5f44dc71b0bcf8b457a1da92397221099c346b025f",
+      "opcodes": ["add", "call", "mov", "push", "ret"]
     },
     {
       "name": "copyVehicleMotionVector",
@@ -1580,6 +1615,13 @@
       "end": "0x0055E8FD",
       "sha256": "7292c14011d330722a7a0dff23f75668d66a3a4c06c5ecd0a579a58ed123f84f",
       "opcodes": ["add", "call", "cmp", "je", "lea", "mov", "pop", "push", "ret", "shl", "shr", "test"]
+    },
+    {
+      "name": "moveArenaSettingVectorReferences",
+      "entry": "0x0055E900",
+      "end": "0x0055E959",
+      "sha256": "d6ba28a57f407fa9567867ac86d6b5be9e21306b0003a01d4a22784f4e7b169f",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
     },
     {
       "name": "initializeRegistryVector",
@@ -2904,6 +2946,66 @@
       "address": "0x0065EE98",
       "size": 44,
       "sha256": "013a87b2725fa8dc7b8de03d4ca5aba9d40760ff6356aa44f38b6ffb6c5b9a3d"
+    },
+    {
+      "name": "originalCharacterRepresentationSettingName",
+      "address": "0x0064D600",
+      "size": 24,
+      "sha256": "46deefc922bd7c5daad176409e0e7755984393781d7c26eb62bd78c5c8063a3f"
+    },
+    {
+      "name": "originalCharacterIniName",
+      "address": "0x0064D618",
+      "size": 14,
+      "sha256": "0d2ae94dd1305f7c1b12fdc37ab05c3762d7d6e056435764a34d9de6b6d8e1be"
+    },
+    {
+      "name": "originalCharacterSettingName",
+      "address": "0x0064D628",
+      "size": 10,
+      "sha256": "c272bdf46dadf526847856373eb1f85ac54b228dcb5eac4920216558240bef02"
+    },
+    {
+      "name": "originalChallengeIniName",
+      "address": "0x0064D634",
+      "size": 14,
+      "sha256": "8eeec4b98f1a6f983f4dd37e64258b9cfaa2d86e602077f08b676365905addd6"
+    },
+    {
+      "name": "originalChallengeSettingName",
+      "address": "0x0064D644",
+      "size": 10,
+      "sha256": "c6adc8c88642e1d9004230a5251324bb1d33e6f183405adc1263c3907485e0fc"
+    },
+    {
+      "name": "originalBabeRepresentationIniName",
+      "address": "0x0064D650",
+      "size": 23,
+      "sha256": "1403ed74589ea98ac196271e107dbacd9ab231090af5d37f35742adbfd590cae"
+    },
+    {
+      "name": "originalBabeRepresentationSettingName",
+      "address": "0x0064D668",
+      "size": 19,
+      "sha256": "2aa5a33d32c1079e47168ead010d7a3b7a9d79141159a8b92f9e860b3ca27013"
+    },
+    {
+      "name": "originalBabeIniName",
+      "address": "0x0064D67C",
+      "size": 9,
+      "sha256": "b3d872732ad73d291f11095060b1244b02596b34709df32e1b7b4b1a32bc7abe"
+    },
+    {
+      "name": "originalBabeSettingName",
+      "address": "0x0064D688",
+      "size": 5,
+      "sha256": "7fd4c63173b0dce68ad5e15594d6153e0c19165101d7fb26d64bc54b81cdc556"
+    },
+    {
+      "name": "originalArenaIniName",
+      "address": "0x0064D690",
+      "size": 10,
+      "sha256": "8e3f1515d7e370d01472dba56bbd267f0a48322f48f05f34a357bacaa67d913b"
     }
   ]
 }

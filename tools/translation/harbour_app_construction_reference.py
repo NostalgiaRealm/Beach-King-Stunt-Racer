@@ -17,6 +17,10 @@ from harbour_texture_reference import PE_SHA256, require
 
 FACTORY, CONCRETE_CTOR, GAME_CTOR, BASE_CTOR = 0x4294D0, 0x4294F0, 0x43E440, 0x4C3810
 BASE_RETURN, ARENA_ITEM, ARENA_RETURN = 0x43E47C, 0x4518B0, 0x43E630
+ARENA_COMPLETE = 0x43E6F7
+ARENA_NEXT_TYPE, ARENA_NEXT_RETURN = 0x43F970, 0x43EB11
+ARENA_INSERT_CALLS = {ARENA_ITEM: 2, 0x452270: 1, 0x452400: 1, 0x452460: 1}
+ARENA_INSERT_RETURNS = (0x4518D2, ARENA_RETURN, 0x43E6B5, 0x43E6EE)
 OBJECT_BYTES = 0x530
 TITLE_DATA, INI_DATA = 0x64B3AC, 0x64D054
 EMPTY_STRING = 0x67510C
@@ -63,6 +67,44 @@ ARENA_DATA = {
     0x649028: (4, 'originalModelFormatName'),
     0x64D69C: (6, 'originalArenaSettingsName'),
 }
+ARENA_INSERT_STAGE = {
+    0x43E5C0: (ARENA_COMPLETE, 'initializeArenaSettingsPrefix'),
+    0x4115B0: (0x4115C0, 'initializeReferenceCountedSetting'),
+    ARENA_ITEM: (0x4519A0, 'appendNamedArenaSetting'),
+    0x452270: (0x4522AF, 'initializeNamedArenaSetting'),
+    0x452400: (0x452450, 'assignArenaSettingMetadata'),
+    0x452460: (0x452470, 'assignArenaSettingIniName'),
+    0x4B9B20: (0x4B9B6C, 'assignReferenceCountedGameString'),
+    0x55E8D0: (0x55E8FD, 'allocateArenaSettingVector'),
+    0x55E900: (0x55E959, 'moveArenaSettingVectorReferences'),
+}
+ARENA_INSERT_DATA = {
+    0x64D690: (10, 'originalArenaIniName'),
+    0x653E24: (2, 'originalArenaSettingLimit'),
+}
+ARENA_GROUP_STAGE = {
+    0x43E5C0: (ARENA_NEXT_RETURN, 'initializeArenaSettingsPrefix'),
+    0x4C2750: (0x4C27C4, 'returnGamePoolFixedRecord'),
+}
+ARENA_GROUP_DATA = {
+    0x64D688: (5, 'originalBabeSettingName'),
+    0x64D67C: (9, 'originalBabeIniName'),
+    0x64D668: (19, 'originalBabeRepresentationSettingName'),
+    0x64D650: (23, 'originalBabeRepresentationIniName'),
+    0x64D644: (10, 'originalChallengeSettingName'),
+    0x64D634: (14, 'originalChallengeIniName'),
+    0x64D628: (10, 'originalCharacterSettingName'),
+    0x64D618: (14, 'originalCharacterIniName'),
+    0x64D600: (24, 'originalCharacterRepresentationSettingName'),
+}
+ARENA_GROUPS = (
+    ('Arena', 'Arena.ini', 0x621C40),
+    ('Babe', 'Babe.ini', 0x621C34),
+    ('BabeRepresentation', 'BabeRepresentation.ini', 0x621C28),
+    ('Challenge', 'Challenge.ini', 0x621C1C),
+    ('Character', 'Character.ini', 0x621C10),
+    ('CharacterRepresentation', '', 0),
+)
 ENTRY_ARGUMENTS = {
     FACTORY: 0, CONCRETE_CTOR: 0, GAME_CTOR: 2, BASE_CTOR: 5, 0x49C570: 7, 0x49DA90: 6,
 }
@@ -94,25 +136,33 @@ def game_string(cpu, pointer):
             'text': data[:-1].decode('cp1252')}
 
 
-def run(oracle, image, arena_prefix=False):
+def run(oracle, image, stop=BASE_RETURN):
     cpu = oracle.cpu
     require(oracle.invoke('initialize-ordinary-NT-CRT', 0x569F26, [1]) == 1 and oracle.word(CRT_MODE) == 1,
             'Original CRT did not select its ordinary process heap')
-    code = STAGE_CODE | ARENA_STAGE if arena_prefix else STAGE_CODE
-    data = DATA | ARENA_DATA if arena_prefix else DATA
-    stop = ARENA_ITEM if arena_prefix else BASE_RETURN
+    arena_insert = stop in (ARENA_COMPLETE, ARENA_NEXT_TYPE)
+    code = STAGE_CODE | ARENA_STAGE if stop != BASE_RETURN else STAGE_CODE
+    data = DATA | ARENA_DATA if stop != BASE_RETURN else DATA
+    if arena_insert:
+        code = code | ARENA_INSERT_STAGE
+        data = data | ARENA_INSERT_DATA
+    if stop == ARENA_NEXT_TYPE:
+        code = code | ARENA_GROUP_STAGE
+        data = data | ARENA_GROUP_DATA
     attach_constructor(cpu, oracle.admitted, image, code, data)
     before = len(oracle.calls)
     entries = []
+    arena_calls = []
+    arena_returns = []
 
     def observe(machine, address, size, _):
-        if address not in ENTRY_ARGUMENTS:
-            return
-        esp = machine.reg_read(x86.UC_X86_REG_ESP)
-        nargs = ENTRY_ARGUMENTS[address]
-        ret, *args = struct.unpack(f'<{nargs + 1}I', machine.mem_read(esp, 4 * (nargs + 1)))
-        entries.append({'entry': address, 'esp': esp, 'returnVa': ret,
-                        'ecx': machine.reg_read(x86.UC_X86_REG_ECX), 'args': args})
+        if address in ENTRY_ARGUMENTS:
+            entries.append(function_entry(machine, address, ENTRY_ARGUMENTS[address]))
+        if arena_insert and address in ARENA_INSERT_CALLS:
+            arena_calls.append(function_entry(machine, address, ARENA_INSERT_CALLS[address]))
+        if arena_insert and address in ARENA_INSERT_RETURNS:
+            arena_returns.append({'returnVa': address, 'esp': machine.reg_read(x86.UC_X86_REG_ESP),
+                                  'eax': machine.reg_read(x86.UC_X86_REG_EAX)})
 
     cpu.hook_add(UC_HOOK_CODE, observe)
     stack = STACK_TOP - 4
@@ -140,7 +190,11 @@ def run(oracle, image, arena_prefix=False):
             and oracle.word(descriptor + 0x14) == 640 and oracle.word(descriptor + 0x1C) == 480,
             'Original renderer descriptor did not inherit title and default dimensions')
     extra = {}
-    if arena_prefix:
+    if stop == ARENA_NEXT_TYPE:
+        extra = inserted_arena_groups(oracle, app, arena_calls)
+    elif arena_insert:
+        extra = inserted_arena(oracle, app, arena_calls, arena_returns)
+    elif stop == ARENA_ITEM:
         esp = cpu.reg_read(x86.UC_X86_REG_ESP)
         ret, out, arena_name = struct.unpack('<3I', cpu.mem_read(esp, 12))
         require(ret == ARENA_RETURN and cpu.reg_read(x86.UC_X86_REG_ECX) == app + 0x3FC,
@@ -163,17 +217,95 @@ def run(oracle, image, arena_prefix=False):
                      for address, (size, name) in sorted(data.items())], **extra}
 
 
+def function_entry(cpu, address, nargs):
+    esp = cpu.reg_read(x86.UC_X86_REG_ESP)
+    ret, *args = struct.unpack(f'<{nargs + 1}I', cpu.mem_read(esp, 4 * (nargs + 1)))
+    return {'entry': address, 'esp': esp, 'returnVa': ret, 'ecx': cpu.reg_read(x86.UC_X86_REG_ECX), 'args': args}
+
+
+def inserted_arena(oracle, app, calls, returns):
+    cpu = oracle.cpu
+    table = app + 0x3FC
+    vtable, vector, used, capacity, item = struct.unpack('<IIHHI', cpu.mem_read(table, 16))
+    require(vtable == 0x621C4C and vector and used == capacity == 1 and oracle.word(vector) == item,
+            'Original Arena entry is not owned by both the table and vector')
+    arena = read_arena_setting(oracle, item, *ARENA_GROUPS[0])
+    label, filename = arena.pop('name'), arena.pop('ini')
+    model = game_string(cpu, oracle.word(app + 0x3A0))
+    require(model['text'] == 'nif', 'Original Arena model extension changed')
+    require([call['entry'] for call in calls] == list(ARENA_INSERT_CALLS)
+            and calls[0]['ecx'] == table and calls[1]['ecx'] == calls[2]['ecx'] == calls[3]['ecx'] == item,
+            'Original Arena entry did not receive the expected item calls')
+    require(tuple(ret['returnVa'] for ret in returns) == ARENA_INSERT_RETURNS,
+            'Original Arena return sequence changed')
+    for call, ret in zip(calls, (returns[1], returns[0], *returns[2:]), strict=True):
+        require(ret['returnVa'] == call['returnVa'] and ret['esp'] == call['esp'] + 4 * (1 + len(call['args'])),
+                f'Original Arena return ABI changed at {ret["returnVa"]:#x}')
+    require((returns[0]['eax'], returns[1]['eax'], returns[3]['eax']) == (item, calls[0]['args'][0], item + 0x18),
+            'Original Arena constructor, insertion or string assignment return changed')
+    return {'arenaName': label, 'arenaIni': filename, 'modelType': model,
+            'arenaTable': {'address': table, 'bytes': oracle.hex(table, 0x58), 'used': used, 'capacity': capacity,
+                           'vector': vector, 'vectorBytes': oracle.hex(vector, used * 4)},
+            'arenaItem': arena, 'arenaCalls': calls, 'arenaReturns': returns}
+
+
+def read_arena_setting(oracle, address, label, ini, expected_metadata_type):
+    cpu = oracle.cpu
+    item_vtable, refs, name, subvector, subcount, subcapacity, metadata, ini_name = struct.unpack(
+        '<IIIIHHII', cpu.mem_read(address, 0x1C))
+    require(item_vtable == 0x6222B4 and refs == 2 and (subvector, subcount, subcapacity) == (0, 0, 0),
+            f'Original setting ownership or fields changed for {label}')
+    name_string, ini_string = (game_string(cpu, ptr) for ptr in (name, ini_name))
+    require((name_string['text'], ini_string['text']) == (label, ini), f'Original settings strings changed for {label}')
+    if expected_metadata_type:
+        require(struct.unpack('<II', cpu.mem_read(metadata, 8)) == (expected_metadata_type, 1),
+                f'Original metadata ownership changed for {label}')
+    else:
+        require(metadata == 0, 'Next setting metadata was installed before its constructor')
+    return {'address': address, 'bytes': oracle.hex(address, 0x1C), 'references': refs, 'name': name_string,
+            'ini': ini_string, 'metadata': metadata, 'metadataBytes': oracle.hex(metadata, 8) if metadata else ''}
+
+
+def inserted_arena_groups(oracle, app, calls):
+    cpu = oracle.cpu
+    table = app + 0x3FC
+    vtable, vector, used, capacity = struct.unpack('<IIHH', cpu.mem_read(table, 12))
+    require(vtable == 0x621C4C and vector and used == len(ARENA_GROUPS) and capacity == 8,
+            'Original settings-vector size at next metadata callback changed')
+    vector_items = struct.unpack(f'<{used}I', cpu.mem_read(vector, 4 * used))
+    slotted_items = struct.unpack(f'<{used}I', cpu.mem_read(table + 12, 4 * used))
+    require(vector_items == slotted_items and len(set(vector_items)) == used,
+            'Original inline settings slots differ from their vector')
+    items = [read_arena_setting(oracle, address, *expected)
+             for address, expected in zip(vector_items, ARENA_GROUPS, strict=True)]
+    require([call['entry'] for call in calls] == list(ARENA_INSERT_CALLS) * (used - 1) + [ARENA_ITEM, 0x452270],
+            'Original metadata preparation sequence changed')
+    boundary = function_entry(cpu, ARENA_NEXT_TYPE, 0)
+    require(boundary['returnVa'] == ARENA_NEXT_RETURN and boundary['ecx'] != 0,
+            'Original settings did not reach the next metadata constructor with an allocated object')
+    return {'arenaBoundary': boundary | {'target': ARENA_NEXT_TYPE, 'objectBytes': oracle.hex(boundary['ecx'], 8)},
+            'arenaTable': {'address': table, 'bytes': oracle.hex(table, 0x58), 'used': used, 'capacity': capacity,
+                           'vector': vector, 'vectorBytes': oracle.hex(vector, used * 4)},
+            'arenaItems': items, 'arenaCalls': calls}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--executable', type=Path, default=Path('work/media/disc/Beach King.exe'))
     parser.add_argument('--manifest', type=Path, default=Path(__file__).with_name('davilex-harbour-link.json'))
-    parser.add_argument('--arena-prefix', action='store_true',
-                        help='Also run initial embedded model and registry construction before the Arena item call')
+    arena = parser.add_mutually_exclusive_group()
+    arena.add_argument('--arena-prefix', dest='stop', action='store_const', const=ARENA_ITEM, default=BASE_RETURN,
+                       help='Also run initial embedded model and registry construction before the Arena item call')
+    arena.add_argument('--arena-insert', dest='stop', action='store_const', const=ARENA_COMPLETE,
+                       help='Run the original first Arena table insertion and Arena.ini metadata assignment')
+    arena.add_argument('--arena-groups', dest='stop', action='store_const', const=ARENA_NEXT_TYPE,
+                       help='Run through the first Arena settings groups to the next metadata constructor')
     args = parser.parse_args()
     image, manifest = args.executable.read_bytes(), json.loads(args.manifest.read_bytes())
     require(sha256(image).hexdigest() == PE_SHA256 == manifest['imageSha256'], 'Expected the original Davilex PC PE')
     oracle = GamePoolOracle(*new_machine(image, manifest, app_prefix=False, full_app=True))
-    print(json.dumps({'schema': 1, 'peSha256': PE_SHA256, 'result': run(oracle, image, args.arena_prefix)}, indent=2))
+    result = run(oracle, image, args.stop)
+    print(json.dumps({'schema': 1, 'peSha256': PE_SHA256, 'result': result}, indent=2))
 
 
 if __name__ == '__main__':

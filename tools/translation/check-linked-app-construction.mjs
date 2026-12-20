@@ -54,10 +54,24 @@ const descriptor = word(app + 0x14);
 assert.equal(descriptor, original.descriptor);
 assert.equal(hex(descriptor, 48), original.descriptorBytes);
 assert.equal(word(0x6774c8), original.registry);
-assert.deepEqual(readString(word(args[1])), original.arenaName);
+if (original.arenaName) assert.deepEqual(readString(word(args[1])), original.arenaName);
 assert.deepEqual(readString(word(app + 0xc0)), original.title);
 assert.deepEqual(readString(word(app + 0xc4)), original.config);
 assert.deepEqual(readString(word(app + 0x370)), original.emptyDisplayChoice);
-assert.deepEqual(readString(word(app + 0x3a0)), original.modelType);
+if (original.modelType) assert.deepEqual(readString(word(app + 0x3a0)), original.modelType);
+const arena = original.arenaTable;
+if (arena) {
+    assert.equal(hex(arena.address, arena.bytes.length / 2), arena.bytes);
+    assert.equal(hex(arena.vector, arena.vectorBytes.length / 2), arena.vectorBytes);
+    for (const { address, bytes: itemBytes, name, ini, metadata, metadataBytes } of original.arenaItems) {
+        assert.equal(hex(address, itemBytes.length / 2), itemBytes);
+        assert.deepEqual(readString(word(address + 8)), name);
+        assert.deepEqual(readString(word(address + 0x18)), ini);
+        assert.equal(hex(metadata, metadataBytes.length / 2), metadataBytes);
+    }
+    const boundary = original.arenaBoundary;
+    assert.equal(hex(boundary.ecx, boundary.objectBytes.length / 2), boundary.objectBytes);
+}
 console.log(JSON.stringify({ wasmSha256: link.wasmSha256, app, descriptor, appBytes: original.appBytes.length / 2,
-    nativeWin32Calls: original.win32Calls.length, exactAppMemory: true, boundary: original.arenaBoundary }, null, 2));
+    nativeWin32Calls: original.win32Calls.length, exactAppMemory: true, arenaItems: original.arenaItems?.length,
+    boundary: original.arenaBoundary }, null, 2));
