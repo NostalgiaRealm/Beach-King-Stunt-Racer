@@ -41,6 +41,13 @@
       "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "setne", "test"]
     },
     {
+      "name": "advanceHarbourScreenState",
+      "entry": "0x00415140",
+      "end": "0x004152E0",
+      "sha256": "c6978f50ac829109f3aa65d79e3d88081b32a30d4b05dc5e4fa02d14d93e603b",
+      "opcodes": ["add", "call", "cmp", "dec", "ja", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sete", "sub", "test"]
+    },
+    {
       "name": "updateHarbourScene",
       "entry": "0x0042A5B0",
       "end": "0x0042A696",
@@ -530,6 +537,12 @@
       "address": "0x0061FD5C",
       "size": 16,
       "sha256": "a0a9460e5e3f7f662c054a27958906a31638e7abc6238c86d76159697619ab9c"
+    },
+    {
+      "name": "harbourScreenControllerSlots",
+      "address": "0x0061FE84",
+      "size": 8,
+      "sha256": "59fe97636570b2ce641df8807d675d572b5613fcda9ace78c4f1ddbd22c6f4f7"
     },
     {
       "name": "worldRendererVtable",
