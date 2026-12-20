@@ -152,7 +152,11 @@
             color.depth = gl.createRenderbuffer();
             if (!color.depth) throw new Error('Failed to allocate widescreen depth');
             gl.bindRenderbuffer(gl.RENDERBUFFER, color.depth);
-            gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
+            if (ex._allocateDepthStorage) {
+                const { format, error } = ex._allocateDepthStorage(color.depth, gl.DEPTH_COMPONENT16, width, height);
+                if (error !== gl.NO_ERROR) throw new Error(`Widescreen depth allocation failed (0x${error.toString(16)})`);
+                color.depthFormat = format;
+            } else gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
             gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, color.depth);
             if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
                 throw new Error('Widescreen color and depth framebuffer incomplete');

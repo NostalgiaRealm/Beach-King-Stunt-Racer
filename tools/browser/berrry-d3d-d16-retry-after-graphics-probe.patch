@@ -1,27 +1,66 @@
 diff --git a/lib/gpu-stream-webgl.js b/lib/gpu-stream-webgl.js
 --- a/lib/gpu-stream-webgl.js
 +++ b/lib/gpu-stream-webgl.js
-@@ -663,9 +663,20 @@
+@@ -409,7 +409,8 @@
+           gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, rb);
+         };
+         attach('color', gl.RGBA8, gl.COLOR_ATTACHMENT0);
+-        attach('depth', gl.DEPTH_COMPONENT16, gl.DEPTH_ATTACHMENT);
++        const depthFormat = target.depthFormat || target.depth?.depthFormat || gl.DEPTH_COMPONENT16;
++        attach('depth', depthFormat, gl.DEPTH_ATTACHMENT);
+         if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE ||
+             gl.getParameter(gl.SAMPLES) !== samples) throw new Error('framebuffer sample count');
+         // The next clear replaces both attachments. Test the same-size resolve
+@@ -619,6 +620,33 @@
+       if (rt.physical) rt.physical.dirty = true;
+     }
+
++    _allocateDepthStorage(rb, format, width, height) {
++      const gl = this.gl;
++      gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
++      let error = this._glError();
++      if (format !== gl.DEPTH_COMPONENT16 || this.backend.version !== 2 ||
++          error !== gl.INVALID_OPERATION || gl.isContextLost() ||
++          gl.getParameter(gl.RENDERBUFFER_BINDING) !== rb || !gl.isRenderbuffer(rb)) return { format, error };
++
++      // Retry the exact D16 request while the original renderbuffer is bound.
++      gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
++      error = this._glError();
++      if (error === gl.NO_ERROR) {
++        this._stats.d16AllocationRetries = (this._stats.d16AllocationRetries || 0) + 1;
++        return { format, error };
++      }
++      if (error !== gl.INVALID_OPERATION || gl.isContextLost() || !gl.DEPTH_COMPONENT24) return { format, error };
++
++      // A WebGL2 driver can reject D16 twice even when depth storage is available.
++      // Keep guest D16 and its bias units. Use a deeper host-only attachment.
++      format = gl.DEPTH_COMPONENT24;
++      gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
++      error = this._glError();
++      if (error === gl.NO_ERROR)
++        this._stats.d24AllocationFallbacks = (this._stats.d24AllocationFallbacks || 0) + 1;
++      return { format, error };
++    }
++
+     _create(rec) {
+       const f = rec.fields, gl = this.gl, b = this.backend;
+       this._define(rec, f.id, f.kind);
+@@ -662,11 +690,13 @@
+         const stale = this._staleErrors(rec);
          const internal = !stencil ? gl.DEPTH_COMPONENT16 : this.backend.version === 2 ? gl.DEPTH24_STENCIL8 : gl.DEPTH_STENCIL;
          const scale = this._targetScale(w, h);
-         gl.renderbufferStorage(gl.RENDERBUFFER, internal, w * scale, h * scale);
+-        gl.renderbufferStorage(gl.RENDERBUFFER, internal, w * scale, h * scale);
 -        const error = this._glError();
 -        if (error !== gl.NO_ERROR) this._fail(rec, `${stencil ? 'D24S8' : 'D16'} renderbuffer ${w}x${h} allocation failed (GL error 0x${error.toString(16)}`
 -          + (stale.length ? `, earlier unreported 0x${stale.map(x => x.toString(16)).join(',0x')})` : ')'));
-+        let error = this._glError();
-+        // Confirm the live WebGL2 binding before retrying a failed D16 storage
-+        // request. The retry keeps the original format and dimensions.
-+        if (!stencil && this.backend.version === 2 && error === gl.INVALID_OPERATION &&
-+            !gl.isContextLost() && gl.getParameter(gl.RENDERBUFFER_BINDING) === rb && gl.isRenderbuffer(rb)) {
-+          gl.renderbufferStorage(gl.RENDERBUFFER, internal, w * scale, h * scale);
-+          error = this._glError();
-+          if (error === gl.NO_ERROR) this._stats.d16AllocationRetries = (this._stats.d16AllocationRetries || 0) + 1;
-+        }
+-        this.res.set(f.id, { kind: KIND.DS, gl: true, rb, w, h, stencil, bits: stencil ? 24 : 16, fresh: true });
++        const { format: depthFormat, error } = this._allocateDepthStorage(rb, internal, w * scale, h * scale);
 +        if (error !== gl.NO_ERROR) {
 +          gl.deleteRenderbuffer(rb);
 +          this._fail(rec, `${stencil ? 'D24S8' : 'D16'} renderbuffer ${w}x${h} allocation failed (GL error 0x${error.toString(16)}`
 +            + (stale.length ? `, earlier unreported 0x${stale.map(x => x.toString(16)).join(',0x')})` : ')'));
 +        }
-         this.res.set(f.id, { kind: KIND.DS, gl: true, rb, w, h, stencil, bits: stencil ? 24 : 16, fresh: true });
++        this.res.set(f.id, { kind: KIND.DS, gl: true, rb, w, h, stencil, bits: stencil ? 24 : 16, depthFormat, fresh: true });
        } else if (f.kind === KIND.TEX2D) {
          if (f.fmt !== FMT.A8B8G8R8) this._unsupported(rec, `TEX2D fmt ${f.fmt} (only A8B8G8R8; producers convert at UPLOAD)`);
+         const chain = fullChain(w, h);

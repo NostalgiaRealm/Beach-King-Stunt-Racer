@@ -28,6 +28,7 @@ function allocate({ errors, version = 2, valid = true, stencil = false, lost = f
         RENDERBUFFER: 0x8d41,
         RENDERBUFFER_BINDING: 0x8ca7,
         DEPTH_COMPONENT16: 0x81a5,
+        DEPTH_COMPONENT24: 0x81a6,
         DEPTH24_STENCIL8: 0x88f0,
         DEPTH_STENCIL: 0x84f9,
         INVALID_OPERATION: 0x502,
@@ -43,6 +44,7 @@ function allocate({ errors, version = 2, valid = true, stencil = false, lost = f
         _staleErrors: () => [],
         _targetScale: () => 1,
         _glError: () => pending.shift() ?? 0,
+        _allocateDepthStorage: Executor.prototype._allocateDepthStorage,
         _fail(_record, message) { throw new Error(message); },
     };
     const fields = {
@@ -60,6 +62,7 @@ function allocate({ errors, version = 2, valid = true, stencil = false, lost = f
         failure = error.message;
     }
     return { calls, deleted, retries: executor._stats.d16AllocationRetries || 0,
+        fallback: executor._stats.d24AllocationFallbacks || 0,
         depth: executor.res.get(2), failure };
 }
 
@@ -89,8 +92,19 @@ for (const options of testFailures) {
     assert.match(result.failure, /allocation failed/);
 }
 
-const exhausted = allocate({ errors: [0x502, 0x502] });
-assert.equal(exhausted.calls.length, 2);
+const substituted = allocate({ errors: [0x502, 0x502, 0] });
+assert.deepEqual(substituted.calls, [d16, d16, [0x8d41, 0x81a6, 640, 480]]);
+assert.equal(substituted.depth.bits, 16);
+assert.equal(substituted.depth.depthFormat, 0x81a6);
+assert.equal(substituted.fallback, 1);
+
+const exhausted = allocate({ errors: [0x502, 0x502, 0x502] });
+assert.equal(exhausted.calls.length, 3);
 assert.equal(exhausted.deleted, 1);
 assert.match(exhausted.failure, /0x502/);
-console.log('Passed eight patched WebGL depth allocation cases.');
+
+const retryOom = allocate({ errors: [0x502, 0x505] });
+assert.equal(retryOom.calls.length, 2);
+assert.equal(retryOom.deleted, 1);
+assert.match(retryOom.failure, /0x505/);
+console.log('Passed ten patched WebGL depth allocation cases.');
