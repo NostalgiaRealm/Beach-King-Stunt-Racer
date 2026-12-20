@@ -78,6 +78,22 @@ PLAYWRIGHT_MODULE='/home/rick/Documents/Rebuilds/A2 Racer 4/node_modules/playwri
 
 The capture script accepts the loopback origin of the pinned compatibility preview and a new evidence directory. `--verify EVIDENCE_DIR` checks the resulting vertex and GPU projection blobs without running the browser. The first capture accidentally read the vertex-buffer descriptor. The corrected verifier rejects it.
 
+### Shared Win32 guest program
+
+[`link_davilex.py`](../tools/translation/link_davilex.py) links the reviewed renderer, geometry and camera procedures into one Wasm program. The [link manifest](../tools/translation/davilex-harbour-link.json) pins each original procedure and each initialized data range. The [guest host](../web/recompiled/guest-machine.mjs) owns a single guest memory, a Win32 stack and thread information block, and allocates callable addresses for COM and Win32 host methods. The link report lists unresolved original calls for the next implementation steps. Every unlinked call stops and reports its target and original caller.
+
+The first shared build contains 15 compiled procedures. Nine texture cases matched the original PC code through dynamically allocated device methods, including the last-reference cleanup. Two camera cases ran the original Harbour camera bridge at `0x00560140`, the camera and projection helpers, and the original scene lifecycle. Their view and projection matrices, 640×480 and inset 480×240 viewports, original `0x00560184` caller and entire final scratch memory matched the original x86. The camera test exposed a register-transfer gap at guest vtable calls. Passing the caller's nonvolatile registers into the compiled target restored the native stack contents. The camera fixtures use an empty draw queue and a reference surface that is available. [Camera result](../work/translation/davilex-linked-camera-registers/camera-verification.json) · [Texture result](../work/translation/davilex-linked-camera-registers/texture-verification.json)
+
+```bash
+python_translation="$HOME/.local/share/reverse-engineering/python-analysis/bin/python"
+original='work/media/disc/Beach King.exe'
+linked=work/translation/davilex-linked-camera-retest
+"$python_translation" -B tools/translation/link_davilex.py \
+  --reference '/home/rick/Documents/Rebuilds/RedCat Superkarts Recomp' --executable "$original" --output "$linked"
+"$python_translation" -B tools/translation/harbour_camera_reference.py --executable "$original" > "$linked/camera-x86.json"
+node tools/translation/check-linked-camera.mjs "$linked" "$linked/camera-x86.json"
+```
+
 Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces. The runtime must preserve the original guest return address and stack provenance that the widescreen classifier uses. A live translated race is required to measure performance. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
 
 ## Earlier compatibility preview

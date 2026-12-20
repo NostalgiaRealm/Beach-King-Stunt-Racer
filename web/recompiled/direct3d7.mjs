@@ -35,7 +35,7 @@ export class Direct3D7Host {
 
     registerDevice(receiver) {
         const device = { stages: Array.from({ length: MAX_TEXTURE_STAGES }, () => new Map()),
-            textures: new Uint32Array(MAX_TEXTURE_STAGES) };
+            textures: new Uint32Array(MAX_TEXTURE_STAGES), transforms: new Map(), viewport: null, inScene: false };
         this.#devices.set(receiver, device);
         return device;
     }
@@ -68,6 +68,40 @@ export class Direct3D7Host {
         const stage = stack.getUint32(8, true);
         if (!device || stage >= MAX_TEXTURE_STAGES) return E_INVALIDARG;
         device.textures[stage] = stack.getUint32(12, true);
+        return S_OK;
+    }
+
+    setTransform(esp) {
+        const stack = this.#stack(esp, 4);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const transform = stack.getUint32(8, true);
+        const address = stack.getUint32(12, true);
+        if (!device || !address || address + 64 > stack.buffer.byteLength) return E_INVALIDARG;
+        // Retain original float bits, including signed zeros in the game matrices.
+        device.transforms.set(transform, new Uint8Array(stack.buffer, address, 64).slice());
+        return S_OK;
+    }
+
+    setViewport(esp) {
+        const stack = this.#stack(esp, 3);
+        const device = this.#devices.get(stack.getUint32(4, true));
+        const address = stack.getUint32(8, true);
+        if (!device || !address || address + 24 > stack.buffer.byteLength) return E_INVALIDARG;
+        device.viewport = new Uint8Array(stack.buffer, address, 24).slice();
+        return S_OK;
+    }
+
+    beginScene(esp) {
+        const device = this.#devices.get(this.#stack(esp, 2).getUint32(4, true));
+        if (!device || device.inScene) return E_INVALIDARG;
+        device.inScene = true;
+        return S_OK;
+    }
+
+    endScene(esp) {
+        const device = this.#devices.get(this.#stack(esp, 2).getUint32(4, true));
+        if (!device?.inScene) return E_INVALIDARG;
+        device.inScene = false;
         return S_OK;
     }
 

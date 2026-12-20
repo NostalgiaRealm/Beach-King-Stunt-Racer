@@ -31,7 +31,8 @@ class CodeRange:
     opcodes: frozenset[str]
 
 
-def build_functions(registers, image, scopes):
+def build_functions(registers, image, scopes, x87_entries=None):
+    x87_entries = x87_entries or {}
     contents = {}
     previous_end = 0
     for scope in sorted(scopes, key=lambda scope: scope.entry):
@@ -61,14 +62,17 @@ def build_functions(registers, image, scopes):
     compiler.force_uses.update(contents)
     for scope in scopes:
         compiler.scope = scope
-        compiler.funcs[scope.entry] = compiler.build(scope.entry)
+        function = compiler.build(scope.entry)
+        if scope.entry in x87_entries:
+            function.fpu_in = x87_entries[scope.entry][0]
+        compiler.funcs[scope.entry] = function
     compiler.analyse_fpu()
     compiler.analyse_inputs()
     require(not compiler.problems, "Incomplete control flow in the original functions")
     for function in compiler.funcs.values():
         compiler.analyse_flags(function)
-        require(function.fpu_ok and (function.fpu_in, function.fpu_out) == (0, 0),
-                f"Expected a balanced x87 stack at {function.addr:#x}")
+        require(function.fpu_ok and (function.fpu_in, function.fpu_out) == x87_entries.get(function.addr, (0, 0)),
+                f"Unexpected x87 ABI at {function.addr:#x}: {function.notes}")
     return compiler, contents
 
 

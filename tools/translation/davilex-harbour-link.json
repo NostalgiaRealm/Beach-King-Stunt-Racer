@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "edition": "davilex",
+  "imageSha256": "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573",
+  "imageBase": "0x00400000",
+  "procedures": [
+    {
+      "name": "cameraIntegralViewport",
+      "entry": "0x004088A0",
+      "end": "0x004088E0",
+      "sha256": "3298f0e7d5dd10aee593bab41ad95ae69cb7d9dac21b9529fcf891f3dd06f8b2",
+      "opcodes": ["add", "call", "cmp", "fld", "fstp", "jbe", "mov", "pop", "push", "ret"]
+    },
+    {
+      "name": "worldCameraBridge",
+      "entry": "0x00560140",
+      "end": "0x005601D2",
+      "sha256": "f2c41ac7f47e35cdab6910a1d3c3fabf85133c7d1e359499ec03ba4128592263",
+      "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "truncateCameraCoordinate",
+      "entry": "0x00564BE0",
+      "end": "0x00564C07",
+      "sha256": "d0a2aca68648a0ae9d5cbfae1b276d4a64d4f797fc0c60f28b64096cdfa3148c",
+      "opcodes": ["add", "fistp", "fldcw", "fnstcw", "leave", "mov", "or", "push", "ret", "wait"],
+      "x87": [
+        1,
+        0
+      ]
+    },
+    {
+      "name": "worldCameraFrame",
+      "entry": "0x0057D970",
+      "end": "0x0057DAE6",
+      "sha256": "b395f21d8991db03a2940b85c900481d780373d2d567496e82f06597e4f3ee55",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jmp", "jne", "lea", "mov", "pop", "push", "rep movsd", "ret", "test", "xor"]
+    },
+    {
+      "name": "drawCameraScene",
+      "entry": "0x0057DAF0",
+      "end": "0x0057DCC8",
+      "sha256": "1ba951f78718f61f564ed5d079386ed9a5416185071e3982b3d321656fc0199f",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "jb", "jbe", "je", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test", "xor"]
+    },
+    {
+      "name": "beginScene",
+      "entry": "0x005CF9C0",
+      "end": "0x005CFAB8",
+      "sha256": "fb40cffed841b8318a4ecca6bb04f5c0a33f098c18f6f5d479ad705911e44d70",
+      "opcodes": ["add", "call", "cmp", "dec", "inc", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "endScene",
+      "entry": "0x005CFAC0",
+      "end": "0x005CFAE2",
+      "sha256": "e173242146c518a8ebf944ffe24070d7be515695df20858bfb5a8bef598674a1",
+      "opcodes": ["call", "je", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "applyCameraTransforms",
+      "entry": "0x005D0210",
+      "end": "0x005D0651",
+      "sha256": "fbe7ff9abccedbddfe57df9c71faac7b757964d74244411225c88ef25941492d",
+      "opcodes": ["add", "call", "fadd", "faddp", "fchs", "fdiv", "fdivr", "fild", "fimul", "fld", "fmul", "fst", "fstp", "fsub", "fxch", "je", "jmp", "lea", "mov", "pop", "push", "rep stosd", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "indexedDraw",
+      "entry": "0x005D3A10",
+      "end": "0x005D3C15",
+      "sha256": "779aacb52f75b83e3c652ad2a155924e0361f64e88ae5dbc331a1f81636bff70",
+      "opcodes": ["push", "mov", "test", "je", "jne", "xor", "jmp", "cmp", "jbe", "setne", "call", "pop", "ret"]
+    },
+    {
+      "name": "checkRenderSurface",
+      "entry": "0x005D3F20",
+      "end": "0x005D4176",
+      "sha256": "bd4e865dec62abee6cca9efcc6fe92fa64ff3e6eb9669de02b9f8a5e0852d4bb",
+      "opcodes": ["add", "call", "cmp", "inc", "jae", "jb", "jbe", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "renderPass",
+      "entry": "0x005D9020",
+      "end": "0x005D920E",
+      "sha256": "042d341d5edc3a846e7a915f5042f76017bea2d93895a99814e5973cdc5cb612",
+      "opcodes": ["sub", "push", "mov", "cmp", "jbe", "test", "je", "jne", "call", "lea", "shr", "setne", "add", "jmp", "inc", "pop", "setb", "ret"]
+    },
+    {
+      "name": "textureStage2",
+      "entry": "0x005D9420",
+      "end": "0x005D94D8",
+      "sha256": "73da22358d9212f3c2d58f91700c84cadcf0045603a316337e3621094c2f75cc",
+      "opcodes": ["push", "pop", "mov", "cmp", "test", "lea", "jne", "je", "jmp", "call", "ret"]
+    },
+    {
+      "name": "textureStage1",
+      "entry": "0x005D94E0",
+      "end": "0x005D95BF",
+      "sha256": "839d3fd31fec49c978a29419dd30d1aededb0c1ebca423693f9a274426518813",
+      "opcodes": ["push", "pop", "mov", "cmp", "test", "lea", "jne", "je", "jmp", "call", "ret"]
+    },
+    {
+      "name": "textureStage0",
+      "entry": "0x005D9670",
+      "end": "0x005D97B1",
+      "sha256": "405b1df59f1b08ad1b959dccdbff72bb8b5efeebddafdfddd3a7fa8e3465774e",
+      "opcodes": ["mov", "test", "push", "je", "jne", "lea", "cmp", "call", "pop", "ret", "dec"]
+    },
+    {
+      "name": "geometryTransform",
+      "entry": "0x005DA8F0",
+      "end": "0x005DA9BB",
+      "sha256": "119947f3a7824e03f4bb667281e2c4c0ee58b09d3ea0224a3c629889f0f5613e",
+      "opcodes": ["mov", "fld", "add", "lea", "fmul", "push", "faddp", "fstp", "fxch", "fadd", "fsub", "inc", "pop", "ret"]
+    }
+  ],
+  "data": [
+    {
+      "name": "geometryTransformHalf",
+      "address": "0x0061F644",
+      "size": 4,
+      "sha256": "d99e58435243d9fef9c88273b8d553b4fba4d0baf8009d29eae74fa99e0d9f57"
+    },
+    {
+      "name": "cameraScaleConstants",
+      "address": "0x0061F350",
+      "size": 8,
+      "sha256": "cec62291c7d5e97447562503965c17a32c0c4bdb5696725f2225aa37afc61e28"
+    },
+    {
+      "name": "cameraDepthConstant",
+      "address": "0x0062C640",
+      "size": 4,
+      "sha256": "e4767380eb5e2fc046bce28b8b2a30c81c733be1a56203cd9499066086617f6c"
+    },
+    {
+      "name": "worldRendererVtable",
+      "address": "0x0062C4E8",
+      "size": 192,
+      "sha256": "40e244357b66f2b8522ceea295ec958eb7f3f7830c5059cc778589012830e3f1"
+    }
+  ]
+}

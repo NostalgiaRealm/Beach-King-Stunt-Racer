@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Link reviewed original Davilex procedures into a shared Wasm guest address space."""
+
+import argparse
+import json
+import struct
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from davilex_lift import CodeRange, build_functions, read_image, require, sha256, tool_hashes
+from probe import add_guest_globals
+
+
+HERE = Path(__file__).resolve().parent
+
+
+def load_scopes(specification):
+    scopes = {}
+    for row in specification["procedures"]:
+        entry = int(row["entry"], 16)
+        require(entry not in scopes and row["name"].isidentifier(), "Duplicate entry or invalid procedure name")
+        scopes[entry] = CodeRange(entry, int(row["end"], 16), row["sha256"], frozenset(row["opcodes"]))
+    require(len({row["name"] for row in specification["procedures"]}) == len(scopes), "Procedure names must be unique")
+    return scopes
+
+
+def call_graph(functions, image, registers):
+    edges = []
+    for function in functions.values():
+        for block in function.blocks.values():
+            for instruction in block.insns:
+                if instruction.mn != "call" and not (instruction is block.tail_insn and block.kind.startswith("tail")):
+                    continue
+                operand = instruction.ops[0]
+                edge = {"caller": function.addr, "site": instruction.addr}
+                if operand.type == registers.X86_OP_IMM:
+                    target = operand.imm & 0xFFFFFFFF
+                    edge.update(kind="compiled" if target in functions else "unresolved", target=target)
+                elif operand.type == registers.X86_OP_MEM and not operand.base and not operand.index and \
+                        not operand.seg and operand.disp & 0xFFFFFFFF in image.iat:
+                    address = operand.disp & 0xFFFFFFFF
+                    edge.update(kind="import", address=address, name=image.iat[address])
+                else:
+                    edge.update(kind="indirect")
+                edges.append(edge)
+    return sorted(edges, key=lambda edge: edge["site"])
+
+
+def add_data(module, image, specification):
+    ranges = []
+    for row in specification:
+        start = int(row["address"], 16)
+        end = start + row["size"]
+        require(start < end and any(name != ".text" and va <= start and end <= va + raw_size
+                for name, va, _, _, raw_size in image.sections), f"Invalid original data range at {start:#x}")
+        require(all(end <= low or start >= high for low, high in ranges), "Overlapping initial data ranges")
+        data = bytes(image.mem[start - image.base:end - image.base])
+        require(sha256(data) == row["sha256"], f"Original data bytes changed at {start:#x}")
+        module.data.append((start, data))
+        ranges.append((start, end))
+    return ranges
+
+
+def add_resolver(module, types, registers, high, report):
+    code = types.Code()
+    code.get(0)
+    code.i32(registers.MAP_LO)
+    code.op(types.I32_LT_U)
+    code.get(0)
+    code.i32(high)
+    code.op(types.I32_GE_U)
+    code.op(types.I32_OR)
+    code.if_()
+    code.get(0)
+    code.get(1)
+    code.call(report)
+    code.op(types.UNREACHABLE)
+    code.end()
+    code.get(0)
+    code.i32(registers.MAP_LO)
+    code.op(types.I32_SUB)
+    code.i32(1)
+    code.op(types.I32_SHL)
+    code.i32(registers.CODE_MAP)
+    code.op(types.I32_ADD)
+    code.mem(types.I32_LOAD16_U)
+    code.tee(2)
+    code.op(types.I32_EQZ)
+    code.if_()
+    code.get(0)
+    code.get(1)
+    code.call(report)
+    code.op(types.UNREACHABLE)
+    code.end()
+    code.get(2)
+    signature = module.add_type([types.I32] * 2, [types.I32])
+    return module.add_func(signature, [(1, types.I32)], code.b, "resolve_guest_target")
+
+
+def add_host_thunk(context, types, registers, slot, dispatch):
+    code = types.Code()
+    code.i32(slot)
+    for parameter in range(4):
+        code.get(parameter)
+    code.call(dispatch)
+    code.set(1)
+    code.get(3)
+    code.gset(registers.G_EDX)
+    code.get(0)
+    code.i32(registers.POP_TABLE + slot * 4)
+    code.mem(types.I32_LOAD)
+    code.op(types.I32_ADD)
+    code.i32(4)
+    code.op(types.I32_ADD)
+    code.get(1)
+    return context.mod.add_func(context.type0, [], code.b)
+
+
+def add_guest_entry(context, types, registers, resolve):
+    code = types.Code()
+    saved = (registers.G_EBX, registers.G_EBP, registers.G_ESI, registers.G_EDI)
+    for local, register in enumerate(saved, 5):
+        code.gget(register)
+        code.set(local)
+    code.get(4)
+    code.gset(registers.G_EDX)
+    for parameter in range(1, 5):
+        code.get(parameter)
+    code.get(0)
+    code.get(1)
+    code.call(resolve)
+    code.call_indirect(context.type0)
+    for local, register in enumerate(saved, 5):
+        code.get(local)
+        code.gset(register)
+    module = context.mod
+    signature = module.add_type([types.I32] * 5, [types.I32] * 2)
+    return module.add_func(signature, [(len(saved), types.I32)], code.b, "call_guest")
+
+
+def link(reference, executable, specification):
+    tools = reference / "tools/recomp"
+    sys.path.insert(0, str(tools))
+    from build import MATH_IMPORTS, ModuleContext, build_runtime_helpers
+    from lift import FnLifter
+    import recompile as registers
+    import wasmgen as types
+
+    scopes = load_scopes(specification)
+    image = read_image(registers, executable, executable.read_bytes())
+    require(image.sha256 == specification["imageSha256"] and image.base == int(specification["imageBase"], 16),
+            "Link specification belongs to a different original image")
+    x87_entries = {int(row["entry"], 16): tuple(row["x87"]) for row in specification["procedures"] if "x87" in row}
+    require(all(len(depths) == 2 and 0 <= depths[0] <= 2 and 0 <= depths[1] <= 1 for depths in x87_entries.values()),
+            "Unsupported original x87 entry signature")
+    compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries)
+    edges = call_graph(compiler.funcs, image, registers)
+    imports = sorted({edge["name"] for edge in edges if edge["kind"] == "import"})
+    require(len(imports) < registers.N_THUNKS, "Original imports exhausted host thunk slots")
+    require(registers.CODE_MAP + 2 * (image.end - registers.MAP_LO) <= registers.HEAP_BASE,
+            "Guest code map overlaps the heap")
+    import_slots = {name: index for index, name in enumerate(imports)}
+
+    context = ModuleContext(compiler)
+    module = context.mod
+    dispatch = module.add_import("env", "hostCall", [types.I32] * 5, [types.I32])
+    report = module.add_import("env", "unknownTarget", [types.I32] * 2, [])
+    for name, params, results in MATH_IMPORTS:
+        context.rt[name] = module.add_import("env", name, params, results)
+    add_guest_globals(module, registers, types)
+    for name, signature, locals_decl, body in build_runtime_helpers(context, len(module.imports)):
+        module.add_func(signature, locals_decl, body.b, f"rt_{name}")
+
+    resolve = add_resolver(module, types, registers, image.end, report)
+
+    class GuestLifter(FnLifter):
+        def icall_target(self, local):
+            # A vtable target can be an original routine that saves or reads these inputs.
+            for saved_local, register in sorted(registers.G_OF_LOCAL.items()):
+                self.c.get(saved_local)
+                self.c.gset(register)
+            self.c.get(local)
+            self.c.get(registers.L_ESP)
+            self.c.call(resolve)
+
+    invalid = types.Code()
+    invalid.op(types.UNREACHABLE)
+    table = [module.add_func(context.type0, [], invalid.b, "missing_guest_entry")]
+    context.thunk_first = len(module.imports) + len(module.funcs)
+    table.extend(add_host_thunk(context, types, registers, slot, dispatch) for slot in range(registers.N_THUNKS))
+    for edge in edges:
+        if edge["kind"] == "import":
+            context.imp_thunk[edge["address"]] = import_slots[edge["name"]]
+    for target in sorted({edge["target"] for edge in edges if edge["kind"] == "unresolved"}):
+        code = types.Code()
+        code.i32(target)
+        code.get(0)
+        code.call(report)
+        code.op(types.UNREACHABLE)
+        context.func_idx[target] = module.add_func(context.type0, [], code.b, f"unlinked_{target:08x}")
+
+    names = {int(row["entry"], 16): row["name"] for row in specification["procedures"]}
+    addresses = sorted(compiler.funcs)
+    first = len(module.imports) + len(module.funcs)
+    context.func_idx.update((address, first + i) for i, address in enumerate(addresses))
+    for address in addresses:
+        body = GuestLifter(context, compiler.funcs[address]).run()
+        index = module.add_func(context.type0, registers.LOCALS_DECL, body, names[address])
+        require(index == context.func_idx[address], "Compiled procedure index changed")
+        table.append(index)
+    require(len(table) <= 0x10000, "Guest procedure table exceeds the u16 map")
+    module.table_size = len(table)
+    module.elems.append((0, table))
+    module.mem_pages = registers.MEM_PAGES
+    module.exports.extend((("memory", 2, 0), ("call", 0, add_guest_entry(context, types, registers, resolve))))
+
+    module.data.append((registers.CODE_MAP, struct.pack(f"<{registers.N_THUNKS}H", *range(1, registers.N_THUNKS + 1))))
+    for index, address in enumerate(addresses, registers.N_THUNKS + 1):
+        slot = registers.CODE_MAP + 2 * (address - registers.MAP_LO)
+        module.data.append((slot, struct.pack("<H", index)))
+    ranges = add_data(module, image, specification["data"])
+    iat = [{"address": address, "slot": slot, "name": image.iat[address]} for address, slot in sorted(context.imp_thunk.items())]
+    for row in iat:
+        module.data.append((row["address"], struct.pack("<I", registers.THUNK_BASE + row["slot"])))
+
+    layout_fields = ("TIB_BASE", "STACK_LOW", "STACK_TOP", "MEM_PAGES", "N_THUNKS", "THUNK_BASE", "POP_TABLE", "HEAP_BASE")
+    wasm = module.encode()
+    metadata = {"schema": 1, "edition": specification["edition"], "imageSha256": image.sha256,
+                "imageBase": image.base, "imageEnd": image.end, "wasmSha256": sha256(wasm),
+                "layout": {name: getattr(registers, name) for name in layout_fields},
+                "procedures": names, "imports": iat, "initialData": ranges, "calls": edges,
+                "lifterFiles": tool_hashes(tools)}
+    return wasm, metadata
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", required=True, type=Path, help="Local RedCat SuperKarts Recomp checkout")
+    parser.add_argument("--executable", required=True, type=Path, help="Verified original Davilex disc executable")
+    parser.add_argument("--manifest", type=Path, default=HERE / "davilex-harbour-link.json")
+    parser.add_argument("--output", required=True, type=Path, help="New directory for module and link report")
+    args = parser.parse_args()
+    sys.dont_write_bytecode = True
+    destination = args.output.resolve()
+    require(not destination.exists(), "Use a new output directory")
+    manifest = args.manifest.read_bytes()
+    specification = json.loads(manifest)
+    require(specification["schema"] == 1, "Unsupported link specification version")
+    wasm, metadata = link(args.reference.resolve(strict=True), args.executable.resolve(strict=True), specification)
+    metadata["manifestSha256"] = sha256(manifest)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="davilex-link-", dir=destination.parent) as temp:
+        staged = Path(temp) / "linked"
+        staged.mkdir()
+        (staged / "program.wasm").write_bytes(wasm)
+        (staged / "link.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        staged.rename(destination)
+    print(f"Compiled {len(metadata['procedures'])} procedures to {destination / 'program.wasm'}")
+    print(f"Unlinked direct call sites: {sum(edge['kind'] == 'unresolved' for edge in metadata['calls'])}")
+
+
+if __name__ == "__main__":
+    main()
