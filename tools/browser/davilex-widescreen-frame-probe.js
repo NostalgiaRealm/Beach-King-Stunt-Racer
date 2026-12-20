@@ -12,12 +12,14 @@
         sceneWidth: width, sceneHeight: height, worldViewportWidth: width, worldViewportLeft: 0 };
     const roles = { world: 1, sky: 2, hud: 3, screen: 4, auxiliary: 6 };
     const activeCaptures = new WeakSet();
+    const fadeCorners = [[0, logicalHeight], [logicalWidth, logicalHeight], [logicalWidth, 0],
+        [0, logicalHeight], [logicalWidth, 0], [0, 0]];
 
     function frame() {
         return { role: 0, target: null, targetId: 0, ds: null, sceneCleared: false, auxiliary: false, auxiliaryId: 0,
             skyDraws: 0, worldDraws: 0, hudDraws: 0, copies: 0, depthRects: [], stage: 'scene',
             error: null, active: false, replayedWorld: false, replayedHud: false, measured: {}, marks: [],
-            flareProbe: null, flareDraws: 0 };
+            flareProbe: null, flareDraws: 0, sceneFade: null, hudFade: false };
     }
 
     function contains(outer, inner) {
@@ -80,6 +82,53 @@
         return { type: 'probe', shader, raster: JSON.stringify(r), bytes,
             readRect: { left: Math.max(0, Math.floor(left) - 2), top: Math.max(0, Math.floor(top) - 2),
                 right: Math.min(logicalWidth, Math.floor(right) + 3), bottom: Math.min(logicalHeight, Math.floor(bottom) + 3) } };
+    }
+
+    function wholeFrameFade(ex, record, gs) {
+        const f = record.fields, r = ex.raster;
+        if (record.name !== 'DRAW_UP' || f.prim !== gs.CONST.PRIM_TRIANGLELIST ||
+            f.vs || f.index_size || f.count !== 6 || f.vcount !== 6 || f.stride !== 32 ||
+            ex.viewport || ex.occlusion || !r || r.depth_mode !== gs.CONST.DEPTH_OFF || r.zfunc !== 8 || r.zwrite ||
+            r.stencil_enable || r.logic_op || r.fog_mode || r.depth_bias || r.z_bias || r.slope_bias || r.linear ||
+            r.cull !== 2 || r.fill !== 3 || !r.blend || r.blend_op !== 1 || r.blend_op_alpha !== 1 || r.colormask !== 15 ||
+            r.src_rgb !== 5 || r.dst_rgb !== 6 || r.src_alpha !== 5 || r.dst_alpha !== 6 || r.alpha_func !== 8 || r.alpha_ref ||
+            r.scissor_left || r.scissor_top || r.scissor_right !== logicalWidth || r.scissor_bottom !== logicalHeight) return null;
+        const layout = ex.res.get(f.layout);
+        const shader = ex.res.get(f.ps);
+        const diffuse = layout?.attrs.find(attribute => attribute.name === 'gps_c0' && attribute.color);
+        const specular = layout?.attrs.find(attribute => attribute.name === 'gps_c1' && attribute.color);
+        const colors = shader?.varyings;
+        const fragmentSource = shader?.compiled?.source;
+        if (layout?.pos?.offset !== 0 || diffuse?.offset !== 16 || diffuse.size !== 4 ||
+            specular?.offset !== 20 || specular.size !== 4 || shader?.stage !== gs.CONST.STAGE_PS ||
+            shader.samplers?.length !== 0 || colors?.length !== 2 || !colors.every((input, i) => input.color && input.n === i) ||
+            typeof fragmentSource !== 'string' || /gl_(?:FragCoord|PointCoord|FragDepth)/.test(fragmentSource)) return null;
+
+        const bytes = record.arena(f.voff, f.vcount * f.stride);
+        const vertices = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const white = vertices.getUint32(diffuse.offset, true);
+        if ((white & 0xFFFFFF) !== 0xFFFFFF) return null;
+        const valid = fadeCorners.every(([x, y], i) => {
+            const offset = i * f.stride;
+            return vertices.getFloat32(offset, true) === x && vertices.getFloat32(offset + 4, true) === y &&
+                vertices.getFloat32(offset + 8, true) === 0 && vertices.getFloat32(offset + 12, true) === 1 &&
+                vertices.getUint32(offset + diffuse.offset, true) === white &&
+                vertices.getUint32(offset + specular.offset, true) === 0xFF000000;
+        });
+        return valid ? {shader, rgba:white} : null;
+    }
+
+    function registerFade(current, fade) {
+        if (current.stage === 'scene' && !current.sceneFade) {
+            current.sceneFade = fade;
+            return true;
+        }
+        if (current.stage === 'hud' && current.hudDraws && !current.hudFade &&
+            current.sceneFade?.shader === fade.shader && current.sceneFade.rgba === fade.rgba) {
+            current.hudFade = true;
+            return true;
+        }
+        return false;
     }
 
     function flareReadback(current, f, gs) {
@@ -354,15 +403,17 @@
                 return !!surfaces;
             }
 
-            function replay(rec, hud, flare = false) {
+            function replay(rec, hud, flare = false, fade = false) {
                 const surface = hud ? surfaces.composition : surfaces.scene;
-                ex._davilexWideRaster = hud
+                if (fade) ex._davilexWideRaster = { surface, x: 0, y: 0, width: surface.w, height: surface.h };
+                else ex._davilexWideRaster = hud
                     ? { surface, x: size.hudLeft, y: size.hudTop, width: size.hudWidth, height: size.hudHeight }
                     : { surface, x: size.worldViewportLeft, y: 0, width: size.worldViewportWidth,
                         height: size.sceneHeight, useMultisampling: true };
                 try {
                     if (isDraw(rec)) {
                         ex._draw(flare ? flareForScene(rec, size) : rec);
+                        if (fade) return;
                         if (hud) current.replayedHud = true;
                         else current.replayedWorld = true;
                         const key = hud ? 'hud' : 'world';
@@ -463,7 +514,12 @@
                     return;
                 }
                 if (!isDraw(rec)) return;
-                if (current.sceneCleared && current.stage === 'scene' && current.worldDraws && current.role === roles.screen) {
+                const fade = current.sceneCleared && current.worldDraws && current.role === roles.screen &&
+                    !incompleteFlareProbe(current) && wholeFrameFade(ex, rec, gs);
+                if (fade) {
+                    if (!registerFade(current, fade)) current.error = 'unpaired original white fade draw';
+                    else if (current.active) replay(rec, current.stage === 'hud', false, true);
+                } else if (current.sceneCleared && current.stage === 'scene' && current.worldDraws && current.role === roles.screen) {
                     const action = flareDraw(current, sceneFlare(ex, rec, gs));
                     if (!action) current.error = `unverified screen draw in scene (${current.flareProbe?.phase || 'none'})`;
                     else if (action === 'replay' && current.active) replay(rec, false, true);
@@ -486,7 +542,8 @@
 
             function supported(rec) {
                 const f = rec.fields;
-                return !current.error && !incompleteFlareProbe(current) && current.auxiliary && current.sceneCleared && current.skyDraws
+                return !current.error && (!current.sceneFade || current.hudFade) && !incompleteFlareProbe(current) &&
+                    current.auxiliary && current.sceneCleared && current.skyDraws
                     && current.worldDraws && current.hudDraws && current.depthRects.length && f.rt === current.targetId
                     && !f.x && !f.y && !f.dst_x && !f.dst_y && f.w === logicalWidth && f.h === logicalHeight;
             }
@@ -501,6 +558,7 @@
                     portrait: !!size.portrait, lensAspect: size.portrait ? 4 / 3 : size.width / size.height,
                     presentSeq: record.seq, samples: surfaces.scene.viewportMsaa?.samples || 0,
                     originalFlareDraws: current.flareDraws, originalFlareProbe: current.flareProbe?.phase === 'done',
+                    originalSceneFadeDraws: Number(Boolean(current.sceneFade)), originalHudFadeDraws: Number(current.hudFade),
                     ...(measure ? { viewport: current.measured, depthClears: current.depthRects,
                         worldDraws: current.worldDraws, skyDraws: current.skyDraws, hudDraws: current.hudDraws,
                         feedbackCopies: current.copies, marks: current.marks } : {}),
