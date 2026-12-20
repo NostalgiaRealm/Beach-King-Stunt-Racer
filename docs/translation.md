@@ -94,6 +94,14 @@ linked=work/translation/davilex-linked-camera-retest
 node tools/translation/check-linked-camera.mjs "$linked" "$linked/camera-x86.json"
 ```
 
+### Original keyboard input and elapsed time
+
+In the normal English Harbour reference, the original game polled `IDirectInputDevice::GetDeviceState` at `0x004DD3A1`. The returned 256 bytes tracked real throttle and steering inputs while the buggy moved 21.45 units. The same run observed `QueryPerformanceCounter` returning to the original elapsed-time routine at `0x00575B93` and the game receiving keyboard messages through `PeekMessageA`. [Live input and clock trace](../work/evidence/harbour-input-1797795058845649786/result.json)
+
+The shared module now contains 21 procedures. It runs the original clock and keyboard poll, both original action filters, and the original queue cleanup. The input check calls the compiled timer before each compiled poll and compares the PC code's resulting input state byte for byte. Across press, hold, release, and idle, the original throttle was **1, 1, 0, 0** and the action queue recorded events only at the two transitions. The two failure cases checked reacquiring and clearing the held state. Seven independent clock comparisons matched the original elapsed double and guest bytes, including values that cross the low 32 bits of the counter. [Compiled input result](../work/translation/davilex-linked-input-clock/keyboard-verification.json) · [Compiled clock result](../work/translation/davilex-linked-input-clock/clock-verification.json)
+
+The real buggy's textured body used the single-descriptor render pass during the observed reference window. The original resolver's fallback returned the stage-0 surface and `SetTexture` bound it before the draw that sampled atlas 117. The trace saw zero paired render passes in that window. Use the single-descriptor route when extending the translated Harbour draw to the actual live state. [Original texture resolver evidence](../work/translation/harbour-texture-resolver-1797795135881169282/capture.json)
+
 Live game integration is open. The translated code needs the original memory and calling state, plus the original Direct3D 7 and Miles interfaces. The runtime must preserve the original guest return address and stack provenance that the widescreen classifier uses. A live translated race is required to measure performance. [Camera and draw boundary](davilex-render-phases.md) · [Performance diagnosis](browser-performance.md#renderer-and-guest-execution-diagnosis)
 
 ## Earlier compatibility preview

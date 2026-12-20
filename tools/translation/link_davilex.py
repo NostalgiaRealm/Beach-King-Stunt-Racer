@@ -47,6 +47,19 @@ def call_graph(functions, image, registers):
     return sorted(edges, key=lambda edge: edge["site"])
 
 
+def imported_addresses(functions, image, registers):
+    addresses = set()
+    for function in functions.values():
+        for block in function.blocks.values():
+            for instruction in block.insns:
+                for operand in instruction.ops:
+                    if operand.type == registers.X86_OP_MEM and not operand.base and not operand.index and not operand.seg:
+                        address = operand.disp & 0xFFFFFFFF
+                        if address in image.iat:
+                            addresses.add(address)
+    return sorted(addresses)
+
+
 def add_data(module, image, specification):
     ranges = []
     for row in specification:
@@ -156,7 +169,8 @@ def link(reference, executable, specification):
             "Unsupported original x87 entry signature")
     compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries)
     edges = call_graph(compiler.funcs, image, registers)
-    imports = sorted({edge["name"] for edge in edges if edge["kind"] == "import"})
+    import_addresses = imported_addresses(compiler.funcs, image, registers)
+    imports = sorted({image.iat[address] for address in import_addresses})
     require(len(imports) < registers.N_THUNKS, "Original imports exhausted host thunk slots")
     require(registers.CODE_MAP + 2 * (image.end - registers.MAP_LO) <= registers.HEAP_BASE,
             "Guest code map overlaps the heap")
@@ -189,9 +203,8 @@ def link(reference, executable, specification):
     table = [module.add_func(context.type0, [], invalid.b, "missing_guest_entry")]
     context.thunk_first = len(module.imports) + len(module.funcs)
     table.extend(add_host_thunk(context, types, registers, slot, dispatch) for slot in range(registers.N_THUNKS))
-    for edge in edges:
-        if edge["kind"] == "import":
-            context.imp_thunk[edge["address"]] = import_slots[edge["name"]]
+    for address in import_addresses:
+        context.imp_thunk[address] = import_slots[image.iat[address]]
     for target in sorted({edge["target"] for edge in edges if edge["kind"] == "unresolved"}):
         code = types.Code()
         code.i32(target)

@@ -12,6 +12,49 @@
       "opcodes": ["add", "call", "cmp", "fld", "fstp", "jbe", "mov", "pop", "push", "ret"]
     },
     {
+      "name": "updateDigitalActionLatch",
+      "entry": "0x004DB820",
+      "end": "0x004DB89B",
+      "sha256": "d17a541fe196df6bff2f636117b4982767577406be2c9f6f1a4be04b971cc33b",
+      "opcodes": ["fadd", "fcom", "fld", "fnstsw", "fst", "fstp", "fsub", "fsubr", "je", "jmp", "jne", "mov", "ret", "test", "xor"],
+      "x87": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "filterDigitalAction",
+      "entry": "0x004DB8A0",
+      "end": "0x004DB911",
+      "sha256": "bac3229a36cbd9dd42af5d69063382440e2f37a04d7c954c3e572095b7072edb",
+      "opcodes": ["fadd", "fcom", "fcomp", "fld", "fmul", "fnstsw", "fstp", "fsubr", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test"],
+      "x87": [
+        0,
+        1
+      ]
+    },
+    {
+      "name": "updateKeyboardActions",
+      "entry": "0x004DD1B0",
+      "end": "0x004DD34D",
+      "sha256": "07de7e36b1fa52d40ee516b66b5a9b12c71f4391a275c9312b37091f8be4b0e9",
+      "opcodes": ["add", "call", "cmp", "fcomp", "fld", "fnstsw", "fst", "fstp", "inc", "je", "jg", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "test", "xor"]
+    },
+    {
+      "name": "pollKeyboard",
+      "entry": "0x004DD350",
+      "end": "0x004DD3E4",
+      "sha256": "1725102d1dc1d7002fdcb769cc37f846e339b7911ed76d2f087a38c0d703c7fc",
+      "opcodes": ["add", "call", "cmp", "fld", "fstp", "fsub", "je", "jne", "lea", "mov", "pop", "push", "rep stosd", "ret", "test", "xor"]
+    },
+    {
+      "name": "releaseInputQueueEntry",
+      "entry": "0x004FBB90",
+      "end": "0x004FBBAD",
+      "sha256": "75a49c75f331e0c4d2d214d2489544e82de066e612eb9c2f40e69ba4e6e26970",
+      "opcodes": ["call", "dec", "je", "jne", "mov", "push", "ret", "test"]
+    },
+    {
       "name": "worldCameraBridge",
       "entry": "0x00560140",
       "end": "0x005601D2",
@@ -27,6 +70,17 @@
       "x87": [
         1,
         0
+      ]
+    },
+    {
+      "name": "elapsedSeconds",
+      "entry": "0x00575B60",
+      "end": "0x00575BC2",
+      "sha256": "71f5e01720a5cfec8b06f52c93570628ee4988adf433f8b008d56d9c4fd100fd",
+      "opcodes": ["add", "call", "fdivp", "fild", "je", "lea", "mov", "pop", "push", "ret", "sbb", "sub", "test"],
+      "x87": [
+        0,
+        1
       ]
     },
     {
@@ -138,6 +192,18 @@
       "address": "0x0062C4E8",
       "size": 192,
       "sha256": "40e244357b66f2b8522ceea295ec958eb7f3f7830c5059cc778589012830e3f1"
+    },
+    {
+      "name": "keyboardActionConstants",
+      "address": "0x0061F538",
+      "size": 8,
+      "sha256": "d93508903633b2786b01a420c8ab817d090d38dbf08812d5a3444f3b30656bc4"
+    },
+    {
+      "name": "performanceCounterNeedsOrigin",
+      "address": "0x006626C8",
+      "size": 1,
+      "sha256": "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a"
     }
   ]
 }

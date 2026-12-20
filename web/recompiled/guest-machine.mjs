@@ -69,6 +69,10 @@ export class GuestMachine {
         return this.#exports.g_cw.value;
     }
 
+    get x87Result() {
+        return this.#exports.g_st0.value;
+    }
+
     /** Enter compiled original code at an established virtual address and caller-supplied stack frame. */
     invoke(address, { esp, eax = 0, ecx = 0, edx = 0, ...saved }) {
         const previous = this.#esp;
