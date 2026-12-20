@@ -197,11 +197,23 @@ def link(reference, executable, specification):
             "Unsupported original x87 entry signature")
     unresolved_x87 = {int(address, 16) for address in specification.get("unresolvedX87Results", [])}
     require(not unresolved_x87.intersection(scopes), "A compiled x87 procedure should declare its ABI on the procedure")
-    compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries, unresolved_x87)
+    nonreturn_rows = specification.get("nonReturningProcedures", [])
+    require(isinstance(nonreturn_rows, list) and all(isinstance(address, str) for address in nonreturn_rows),
+            "Expected a list of original non-returning procedure addresses")
+    nonreturn = {int(address, 16) for address in nonreturn_rows}
+    require(len(nonreturn) == len(nonreturn_rows) and nonreturn <= scopes.keys(),
+            "A non-returning procedure must have one reviewed code range")
+    compiler, _ = build_functions(registers, image, tuple(scopes.values()), x87_entries, unresolved_x87,
+                                  nonreturn=nonreturn)
     host_yields = {edge.site: edge for scope in scopes.values() for edge in scope.yields}
     edges = call_graph(compiler.funcs, image, registers, host_yields, scopes)
     require(unresolved_x87 <= {edge["target"] for edge in edges if edge["kind"] == "unresolved"},
             "An unresolved x87 result must belong to a real untranslated call target")
+    nonreturn_sites = {block.tail_insn.addr for function in compiler.funcs.values() for block in function.blocks.values()
+                       if block.kind == "noreturn"}
+    require(nonreturn <= {edge["target"] for edge in edges if edge["kind"] == "compiled" and
+                          edge["site"] in nonreturn_sites},
+            "A declared non-returning procedure must end a compiled direct call block")
     import_addresses = imported_addresses(compiler.funcs, image, registers)
     imports = sorted({image.iat[address] for address in import_addresses})
     require(len(imports) < registers.N_THUNKS, "Original imports exhausted host thunk slots")

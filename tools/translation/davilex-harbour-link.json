@@ -4,6 +4,7 @@
   "imageSha256": "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573",
   "imageBase": "0x00400000",
   "unresolvedX87Results": ["0x004B8FC0", "0x0043B820", "0x0041D4C0"],
+  "nonReturningProcedures": ["0x0056772C"],
   "procedures": [
     {
       "name": "prepareHarbourSceneMember",
@@ -778,6 +779,20 @@
       "opcodes": ["add", "and", "call", "cmp", "fcom", "fcomp", "fld", "fnstsw", "fstp", "fsub", "imul", "inc", "jbe", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "shr", "sub", "test", "xor"]
     },
     {
+      "name": "initializeMilesSoundManagerBase",
+      "entry": "0x004F0B00",
+      "end": "0x004F0B8F",
+      "sha256": "f1bb16d1fa5dffe54283b40d085b837ddccdc96cf9e175a7f17c3626f290b623",
+      "opcodes": ["mov", "ret", "xor"]
+    },
+    {
+      "name": "constructMilesSoundManager",
+      "entry": "0x004F0D30",
+      "end": "0x004F0DCB",
+      "sha256": "8bc75793cd5484d37bd17efe7afca2464070c07631c3631d86227fbaa824bc19",
+      "opcodes": ["add", "call", "cmp", "je", "jne", "mov", "pop", "push", "ret", "xor"]
+    },
+    {
       "name": "notifySceneTransitionMix",
       "entry": "0x004F15D0",
       "end": "0x004F176B",
@@ -806,6 +821,20 @@
       "sha256": "8d320b6a9ab2e7e508119f5916ea41e02c6663bef5cd2e235e5a60b76ae70a9e",
       "opcodes": ["add", "dec", "fld", "fmul", "fmulp", "fxch", "jle", "jne", "mov", "pop", "push", "ret", "test", "xor"],
       "x87": [0, 1]
+    },
+    {
+      "name": "initializeMilesDigitalDriver",
+      "entry": "0x004F6390",
+      "end": "0x004F646A",
+      "sha256": "7d21f923e68fcc8003bb3fdccbfabf0e1eda1baa91b3397cb2079cd3432c69b4",
+      "opcodes": ["call", "dec", "je", "jmp", "jne", "mov", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "shutdownMilesDigitalDriver",
+      "entry": "0x004F6470",
+      "end": "0x004F64C0",
+      "sha256": "6b4662b0333d8ca03cb516aa04a925a75f7afb3cfec93734f51bd4f72ad25d2f",
+      "opcodes": ["call", "je", "mov", "pop", "push", "ret", "test"]
     },
     {
       "name": "isOrdinaryMilesSourcePlaying",
@@ -883,6 +912,20 @@
       "end": "0x0054E427",
       "sha256": "e2efc0cb826435d82817bfd6cab2ed2e1b42c263ad4a91158dfd3fd8ffdb1ae4",
       "opcodes": ["add", "call", "cmp", "fadd", "fcom", "fcomp", "fld", "fmul", "fnstsw", "fst", "fstp", "fsub", "inc", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "openArchiveMemberByName",
+      "entry": "0x0055AC80",
+      "end": "0x0055AD8B",
+      "sha256": "1ff9f14352f64defe753766fb69728728eec40b213dcdfa4745f1bff1d987df2",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jge", "jl", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shl", "test", "xor"]
+    },
+    {
+      "name": "closeArchiveMember",
+      "entry": "0x0055AD90",
+      "end": "0x0055AE03",
+      "sha256": "c24545d17af4bd6c84362f17c724fe3917407f1b5fa355cad5d28fd0c8b5685b",
+      "opcodes": ["add", "call", "cmp", "je", "jg", "jge", "jl", "lea", "mov", "push", "ret", "shl", "test", "xor"]
     },
     {
       "name": "readArchiveMember",
@@ -1018,6 +1061,55 @@
       "opcodes": ["call", "dec", "inc", "je", "jne", "mov", "pop", "push", "ret", "test"]
     },
     {
+      "name": "appendCrtExitHandler",
+      "entry": "0x005645A0",
+      "end": "0x0056460D",
+      "sha256": "b31c17514c6cd70c80d61ccf1e85a9dec83c7a35529faf87895eba2445fae37b",
+      "opcodes": ["add", "call", "cmp", "jae", "jne", "lea", "mov", "pop", "push", "ret", "sar", "sub", "test"]
+    },
+    {
+      "name": "registerCrtExitHandler",
+      "entry": "0x0056460D",
+      "end": "0x0056461F",
+      "sha256": "3d8b98c8da72e78c6ae490c333bc164b7fb509e24b7a4017e335e59509e7f4ee",
+      "opcodes": ["call", "dec", "neg", "pop", "push", "ret", "sbb"]
+    },
+    {
+      "name": "initializeCrtExitHandlers",
+      "entry": "0x0056461F",
+      "end": "0x0056464E",
+      "sha256": "7e844794f5312b83127d2c4cc3db9929bcad20a6aaab80ee62d8ebc11de64b4e",
+      "opcodes": ["and", "call", "jne", "mov", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "crtDynamicCastPointer",
+      "entry": "0x005647B5",
+      "end": "0x005648CC",
+      "sha256": "aa6cfa3319319afc44c604f7de08641c52d1b6d310ee9737a5c5d1eaf8539ff2",
+      "opcodes": ["add", "and", "call", "cmp", "je", "jmp", "jne", "lea", "leave", "mov", "or", "pop", "push", "ret", "sete", "sub", "test", "xor"]
+    },
+    {
+      "name": "crtRttiCompleteObject",
+      "entry": "0x00564918",
+      "end": "0x00564932",
+      "sha256": "b206e75e4cc36ca3fc0f2591db372bf78ed149fb28c4d7f7ebb054cf1f30af49",
+      "opcodes": ["add", "je", "mov", "ret", "sub", "test"]
+    },
+    {
+      "name": "crtRttiSingleInheritance",
+      "entry": "0x00564932",
+      "end": "0x0056498C",
+      "sha256": "5a19c9ac72e6e3e26def463aad28037d7e434403ac068111d614c664d9baa75c",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "jb", "jbe", "je", "jmp", "jne", "leave", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "crtRttiAdjustPointer",
+      "entry": "0x00564BBD",
+      "end": "0x00564BE0",
+      "sha256": "582c3d3438d65707b6aa9e6e4fe328a57347234cb5e26dc828dc57dac052bd4a",
+      "opcodes": ["add", "jl", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
       "name": "truncateCameraCoordinate",
       "entry": "0x00564BE0",
       "end": "0x00564C07",
@@ -1027,6 +1119,13 @@
         1,
         0
       ]
+    },
+    {
+      "name": "crtCopyBoundedString",
+      "entry": "0x00565400",
+      "end": "0x005654FE",
+      "sha256": "0318574df8288c6fc0e543c779d4c1098344731f9acf2a7c790c2176ab7bdf4c",
+      "opcodes": ["add", "and", "dec", "inc", "je", "jmp", "jne", "mov", "pop", "push", "ret", "shr", "test", "xor"]
     },
     {
       "name": "probeOriginalStackFrame",
@@ -1118,6 +1217,20 @@
       "end": "0x00566DA1",
       "sha256": "1c98057c2baa1040deb468e8a8366e486e1d2f968084a93833c0d89263347262",
       "opcodes": ["add", "and", "call", "cmp", "inc", "ja", "jae", "je", "jge", "jl", "jmp", "jne", "lea", "leave", "mov", "or", "pop", "push", "ret", "sar", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "crtCompareTypeNames",
+      "entry": "0x00567500",
+      "end": "0x00567584",
+      "sha256": "0d2e7ba2802652e4517aec0af8ad2ea5809f9077c7a301a4adb42c2e6d3c789d",
+      "opcodes": ["add", "cmp", "inc", "je", "jmp", "jne", "mov", "nop", "or", "ret", "sbb", "shl", "shr", "test", "xor"]
+    },
+    {
+      "name": "crtThrowCppException",
+      "entry": "0x0056772C",
+      "end": "0x00567766",
+      "sha256": "452181ee31fa0c1ffb441a7f79fc1f5416356721449bb97ffd6ca0fcf40c90b0",
+      "opcodes": ["call", "lea", "leave", "mov", "pop", "push", "rep movsd", "ret", "sub"]
     },
     {
       "name": "resetStdioBuffer",
@@ -1549,6 +1662,27 @@
       "opcodes": ["and", "cmp", "je", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "shr", "test"]
     },
     {
+      "name": "registerMilesExitHandler",
+      "entry": "0x005DD390",
+      "end": "0x005DD3A0",
+      "sha256": "9156dd4b5677fc9fc113fd57e40154f70bff6c9ff5eac0e9900104f626142f3d",
+      "opcodes": ["add", "call", "push", "ret", "xor"]
+    },
+    {
+      "name": "milesExitHandler",
+      "entry": "0x005DD3A0",
+      "end": "0x005DD3A5",
+      "sha256": "ec7d2aa54ab353ae3e298f2752ca2bce4eae1ebdb8c1ddeefde03cd044576859",
+      "opcodes": ["jmp"]
+    },
+    {
+      "name": "milesExitHandlerTail",
+      "entry": "0x005DD3B0",
+      "end": "0x005DD3B6",
+      "sha256": "d6647955080e8546b9e1efe85eb30042f07ae0bbfcea936d69673e0a45964715",
+      "opcodes": ["jmp"]
+    },
+    {
       "name": "compareArchiveNamesIgnoringCase",
       "entry": "0x0061D870",
       "end": "0x0061D8FC",
@@ -1796,6 +1930,84 @@
       "address": "0x0062C674",
       "size": 4,
       "sha256": "26d60e0ae8bb1809a59f633b816477cf955fb67f23aac00e2f8132920919b1d6"
+    },
+    {
+      "name": "archiveRttiItemBase",
+      "address": "0x0063FF30",
+      "size": 24,
+      "sha256": "8267c73b5edfa87072a579741b4078fd3a34c9ceb884f99879bdec8ccf40ddba"
+    },
+    {
+      "name": "archiveRttiFolderBaseAndList",
+      "address": "0x0063FF78",
+      "size": 32,
+      "sha256": "5f1c67ed03d283cc680548b12fe70df982fc2c72f9ab41f218e57aea09eb2eba"
+    },
+    {
+      "name": "archiveRttiFolderHierarchyAndLocator",
+      "address": "0x0063FFA0",
+      "size": 36,
+      "sha256": "0a0e307ce5b0b84e81a045cc49b9ed1af71e6425fc65a2ec24509fd79a6aa64b"
+    },
+    {
+      "name": "archiveRttiFileBaseAndList",
+      "address": "0x0063FFC8",
+      "size": 32,
+      "sha256": "8b1a0f1d937b0811638b4d6a94ba49dc3cd52ef17f474275982cd8b5e4e3b620"
+    },
+    {
+      "name": "archiveRttiFileHierarchyAndLocator",
+      "address": "0x0063FFF0",
+      "size": 36,
+      "sha256": "e14de4efedc3436c5ee9b48c35f09a6ae171b048ce29cffb8dd825602e08e3e1"
+    },
+    {
+      "name": "archiveRttiItemAndFolderTypeDescriptors",
+      "address": "0x0065EFB0",
+      "size": 68,
+      "sha256": "5d3fdc6412566ee9b5b525d6212327eadeb82b2578170cacfb7bc6f794f6d544"
+    },
+    {
+      "name": "archiveItemNotFoundMessage",
+      "address": "0x0065EFF4",
+      "size": 16,
+      "sha256": "1bd4e7823ad571967647c568fc116b301829b6f6034c103326b4a6e5132ae5d7"
+    },
+    {
+      "name": "archiveRttiFileTypeDescriptor",
+      "address": "0x0065F008",
+      "size": 32,
+      "sha256": "0251a255967ee81c97124c430052916521a9e3e0dbb89d523a6c351e84036486"
+    },
+    {
+      "name": "archiveOpenErrorMessages",
+      "address": "0x0065F028",
+      "size": 96,
+      "sha256": "7b9da53671f2c8d06923c4fdea55d18e967b1bc50f26d4eced08ea8cc2b2dbf5"
+    },
+    {
+      "name": "crtDynamicCastExceptionMetadata",
+      "address": "0x00629900",
+      "size": 16,
+      "sha256": "56feeb35a3865ee36efa826c261d7920fbbcaed1432a268df7a6edc168460168"
+    },
+    {
+      "name": "crtCppThrowTemplate",
+      "address": "0x00629AB8",
+      "size": 32,
+      "sha256": "47319cfc7d36ae39541424fbeb90ab2cff937bd3bd6e1576c7351210075e0420"
+    },
+    {
+      "name": "ordinaryMilesManagerVtables",
+      "address": "0x00625E3C",
+      "size": 128,
+      "sha256": "3e146ee527367bf00dd20afbf9bde9f1d61ad246317d15e276b110c8fab02946"
+    },
+    {
+      "name": "ordinaryMilesRedistPath",
+      "address": "0x00657D18",
+      "size": 8,
+      "sha256": "caa2bbe9ac35421f582868acc365042b797d8fd9e589b3069945c633c84ff7ed"
     }
   ]
 }

@@ -48,7 +48,7 @@ class CodeRange:
     fallthrough: HostYield | None = None
 
 
-def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=()):
+def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=(), *, nonreturn=()):
     x87_entries = x87_entries or {}
     contents = {}
     previous_end = 0
@@ -94,8 +94,8 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
                 return targets
             return super().jump_table(instruction, entry)
 
-    # Keep real return addresses in guest stack words across indirect calls.
-    compiler = LocalRecompiler(image, {}, (), (), {}, debug_ret=True, fpu_pc=53)
+    # Keep the original calls and guest stack. A call to a reviewed non-returning procedure ends its block.
+    compiler = LocalRecompiler(image, {}, nonreturn, (), {}, debug_ret=True, fpu_pc=53)
     compiler.trace_set = set()
     compiler.force_uses.update(contents)
     for scope in scopes:

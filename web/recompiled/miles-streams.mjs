@@ -6,6 +6,7 @@ const SMP_DONE = 2;
 const SMP_PLAYING = 4;
 const PCM16 = 1;
 const STEREO = 2;
+const DAVILEX_FILE_CALLBACKS = [0x4f62d0, 0x4f62f0, 0x4f6300, 0x4f6320];
 const ansi = new TextDecoder('windows-1252');
 
 function readPath(view, pointer) {
@@ -124,8 +125,29 @@ function startSource(stream, frame) {
 export function bindMilesStreams(machine, imports, vfs, { audioContext, destination } = {}) {
     const drivers = new Map();
     const streams = new Map();
+    const hasStartup = imports.some(({ name }) => name.toUpperCase() === 'MSS32.DLL!_AIL_STARTUP@0');
     let nextHandle = 0x56000001;
     let disposed = false;
+    let started = false;
+    let residentFileCallbacks = true;
+
+    function startup() {
+        started = !disposed;
+        return started ? 1 : 0;
+    }
+
+    function shutdown() {
+        for (const handle of drivers.keys()) closeDigitalDriver(handle);
+        started = false;
+        return 0;
+    }
+
+    function setFileCallbacks(...callbacks) {
+        // The original open, close, seek and read wrappers use the game file
+        // service. The browser's VFS supplies the equivalent resident WAV bytes.
+        residentFileCallbacks = callbacks.every((callback, index) => callback === DAVILEX_FILE_CALLBACKS[index]);
+        return 0;
+    }
 
     function openDigitalDriver(rate, bits, channels, flags) {
         if (disposed || !rate || (bits !== 8 && bits !== 16) || (channels !== 1 && channels !== 2) || flags) return 0;
@@ -156,7 +178,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
 
     function openStream(driver, filename, streamMemory) {
         const context = drivers.get(driver);
-        if (!context || context.state === 'closed' || streamMemory !== 0) return 0;
+        if (!residentFileCallbacks || !context || context.state === 'closed' || streamMemory !== 0) return 0;
         const path = readPath(machine.view, filename);
         if (!path) return 0;
         let wave, buffer, gain, pan;
@@ -252,7 +274,12 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
     }
 
     const bindings = new Map([
-        ['_AIL_open_digital_driver@16', [4, openDigitalDriver]],
+        // The PCM host has no external Miles providers to search for in REDIST.
+        ['_AIL_set_redist_directory@4', [1, () => 0]],
+        ['_AIL_set_file_callbacks@16', [4, setFileCallbacks]],
+        ['_AIL_startup@0', [0, startup]],
+        ['_AIL_shutdown@0', [0, shutdown]],
+        ['_AIL_open_digital_driver@16', [4, (...args) => !hasStartup || started ? openDigitalDriver(...args) : 0]],
         ['_AIL_close_digital_driver@4', [1, closeDigitalDriver]],
         ['_AIL_open_stream@12', [3, openStream]],
         ['_AIL_stream_info@20', [5, streamInfo]],
@@ -281,8 +308,7 @@ export function bindMilesStreams(machine, imports, vfs, { audioContext, destinat
         dispose() {
             if (disposed) return;
             disposed = true;
-            for (const handle of streams.keys()) closeStream(handle);
-            drivers.clear();
+            shutdown();
         },
     };
 }
