@@ -29,18 +29,55 @@ const traces = {};
 const observations = {};
 const contexts = new Set();
 const version = url => new URL(url).pathname.match(/\/releases\/([^/]+)\//)?.[1];
+const savePath = String.raw`c:\program files (x86)\davilex\beach king\data\common\savegame.usr`;
 
 function activate(release) {
     execFileSync('python3', ['tools/stage-web-release.py', staging, release, '--activate'], { stdio: 'ignore' });
 }
 
+async function advanceOriginalMovies(page, phase) {
+    if (!await page.evaluate(() => window.BeachKingOriginalMovies || window.BeachKingHostMovies)) return;
+    const first = await page.waitForFunction(() => window.upgradeTestMovie(), null, { timeout: 24000 });
+    try {
+        await page.waitForTimeout(1400);
+        await press(page, 'e', 0);
+        const second = await page.waitForFunction(previous => {
+            const current = window.upgradeTestMovie();
+            return current !== previous && current;
+        }, first, { timeout: 12000 });
+        try {
+            await page.waitForTimeout(1700);
+            const view = await page.locator('#screen-wrap').boundingBox();
+            assert(view, 'expected a visible original movie');
+            await page.touchscreen.tap(view.x + view.width / 2, view.y + view.height / 2);
+            await page.waitForTimeout(1700);
+            if (await second.evaluate(previous => window.upgradeTestMovie() === previous)) {
+                (observations.repeatedIntroInput ||= []).push(phase);
+                await press(page, 'e', 0);
+            }
+            await page.waitForFunction(previous => window.upgradeTestMovie() !== previous,
+                second, { timeout: 30000 });
+        } finally {
+            await second.dispose();
+        }
+    } finally {
+        await first.dispose();
+    }
+}
+
 async function open(profile, phase, release) {
     const context = await chromium.launchPersistentContext(resolve(output, profile), {
         viewport: { width: 1024, height: 768 },
+        hasTouch: true,
         args,
     });
     contexts.add(context);
     const page = context.pages()[0];
+    await page.addInitScript(() => {
+        window.upgradeTestMovie = () => window.wineShell?.runningApps.at(-1)?.wine?.mediaStreamHost?.active ||
+            Object.values(window.wineShell?.renderer?.windows || {}).find(win =>
+                /^filtergraphwindow$/i.test(win?.className) && /^activemovie window$/i.test(win?.title));
+    });
     const cdp = await context.newCDPSession(page);
     const events = traces[phase] = [];
     const requests = new Map();
@@ -69,6 +106,10 @@ async function open(profile, phase, release) {
         assert(controller?.endsWith(`/releases/${release}/runtime/fetch-worker.js`),
             `expected the version-specific release worker, found ${controller}`);
     }
+    await advanceOriginalMovies(page, phase).catch(async error => {
+        await page.screenshot({path:resolve(output, `${phase}-movie-incomplete.png`)}).catch(() => {});
+        throw error;
+    });
     await page.waitForTimeout(6500);
     await page.screenshot({ path: resolve(output, `${phase}-startup.png`) });
     return { context, page, events };
@@ -79,6 +120,48 @@ async function press(page, name, delay = 1000) {
     await page.waitForTimeout(175);
     await page.keyboard.up(name);
     await page.waitForTimeout(delay);
+}
+
+async function openSaveMenu(page) {
+    await page.mouse.click(408, 400);
+    await press(page, 'Enter');
+    await press(page, 'ArrowUp');
+    await press(page, 'ArrowUp');
+    await press(page, 'Enter', 1600);
+    for (let i = 0; i < 3; i++) await press(page, 'ArrowDown');
+    await press(page, 'Enter', 1600);
+}
+
+async function saveIdentity(page) {
+    const data = await page.evaluate(path => {
+        const wine = window.wineShell.runningApps[0].wine;
+        const data = wine._helpCtx.vfs.files.get(path)?.data;
+        return data ? Array.from(data) : null;
+    }, savePath);
+    return data && { bytes: data.length, sha256: createHash('sha256').update(Buffer.from(data)).digest('hex') };
+}
+
+async function observeSaveWrite(page) {
+    const watch = await page.evaluateHandle(path => {
+        const vfs = window.wineShell.runningApps[0].wine._helpCtx.vfs;
+        const write = vfs.writeFile;
+        const writes = [];
+        vfs.writeFile = function(handle, ...args) {
+            const result = write.call(this, handle, ...args);
+            if (vfs.handles.get(handle >>> 0)?.path === path && result.bytesWritten > 0) {
+                writes.push(result.bytesWritten);
+            }
+            return result;
+        };
+        return { finish() { vfs.writeFile = write; return writes; } };
+    }, savePath);
+    try {
+        await press(page, 'Enter', 1500);
+    } finally {
+        observations.saveWrites = await watch.evaluate(observer => observer.finish());
+        await watch.dispose();
+    }
+    assert(observations.saveWrites.length, 'the original Save command must issue a guest file write');
 }
 
 function asset(event) {
@@ -102,16 +185,14 @@ function verify(events, release, requirePayload = true) {
 try {
     activate(initialRelease);
     const returning = await open('returning-profile', 'returning-before', initialRelease);
-    await returning.page.mouse.click(408, 400);
-    await press(returning.page, 'Enter');
-    await press(returning.page, 'ArrowUp');
-    await press(returning.page, 'ArrowUp');
-    await press(returning.page, 'Enter', 1600);
-    for (let i = 0; i < 3; i++) await press(returning.page, 'ArrowDown');
-    await press(returning.page, 'Enter', 1600);
+    assert.doesNotMatch(await returning.page.locator('#log').textContent(), /Restored \d+ saved file\(s\)/);
+    observations.initialSave = await saveIdentity(returning.page);
+    await openSaveMenu(returning.page);
     await press(returning.page, 'ArrowDown');
     await returning.page.screenshot({ path: resolve(output, 'returning-before-save.png') });
-    await press(returning.page, 'Enter', 1500);
+    await observeSaveWrite(returning.page);
+    observations.saved = await saveIdentity(returning.page);
+    assert(observations.saved?.bytes > 0, 'original Save must write its guest save');
     await returning.context.close();
     contexts.delete(returning.context);
 
@@ -131,6 +212,8 @@ try {
     const reopened = await open('returning-profile', 'returning-after', nextRelease);
     const restored = await reopened.page.locator('#log').textContent();
     assert.match(restored, /Restored \d+ saved file\(s\)/);
+    observations.restored = await saveIdentity(reopened.page);
+    assert.deepEqual(observations.restored, observations.saved, 'new build must restore exactly the bytes from the old build');
     await reopened.context.close();
     contexts.delete(reopened.context);
 
