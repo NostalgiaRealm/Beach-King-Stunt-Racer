@@ -24,12 +24,21 @@ The same build toolchain now translates two complete methods reached from the or
 
 Each generated module matched the original x86 in Node, including call order, the receiver and arguments, the caller's stack and return offsets, the checked registers and the entire scratch-memory image. The test also verified that an unbound device method traps. The test vtable supplies a synthetic device that returns `S_OK` and records the calls for comparison. [Stage 1 receipt](../work/translation/davilex-harbour-texture-retest/receipt.json) · [Stage 2 receipt](../work/translation/davilex-harbour-texture-stage2/receipt.json)
 
+A separate stage 1 test feeds the translated calls into the fixed-function shader compiler and WebGL command executor from the pinned compatibility renderer. Those components run as a graphics fixture. On Chromium using the Radeon RX 6700 XT through ANGLE Vulkan, all five authored operations and two controls produced their exact expected RGBA values. Seven draws completed with zero GL errors. The test covers a controlled 8×8 rendered triangle. [Hardware result](../work/translation/harbour-texture-pixels-hardware/result.json)
+
 ```bash
 ~/.local/share/reverse-engineering/python-analysis/bin/python tools/translation/harbour_texture.py \
   --stage 2 \
   --reference '/home/rick/Documents/Rebuilds/RedCat Superkarts Recomp' \
   --executable 'work/media/disc/Beach King.exe' \
   --output work/translation/davilex-harbour-texture-stage2-retest
+```
+
+Reproduce the hardware check after building stage 1 with `--output work/translation/davilex-harbour-texture-retest`. It uses the pinned local renderer in `work/web-release-independent-movies-resume-present/runtime` and the command fixture from `work/vendor/berrry-host-movies`. Pass `--offline` after the evidence directory to check the calls and shader generation without launching Chromium.
+
+```bash
+PLAYWRIGHT_MODULE='/home/rick/Documents/Rebuilds/A2 Racer 4/node_modules/playwright' \
+  node tools/translation/check-harbour-texture-pixels.mjs work/translation/harbour-texture-pixels-retest
 ```
 
 ### A linked render pass
