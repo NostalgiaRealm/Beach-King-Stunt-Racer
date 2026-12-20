@@ -72,6 +72,8 @@ At 16:02 CET the separate recovery build passed a joined Chromium retest. A trus
 
 At 16:08 CET the pinned r10 matrix reached **38 of 1,928 verified cases (1.97%)**, with one graphics failure and 1,889 cases still requiring evidence. Four new Firefox runs reached the Dutch, French, German and Cosmi original titles with all five chooser entries. This completes the Firefox startup subset. Reviewed evidence also verified offline startup for Linux Cosmi and Davilex English under Wine, and the original Chromium Exit followed by an independent returning session. [Firefox startup results](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-firefox-remaining-startup.json) · [Offline startup and Chromium Exit results](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-additional-desktop-startup-and-chromium-exit.json)
 
+The exact r10 opening promenade replay recorded original F1 **0 points and 0/7 diamonds** both before and after the driving sequence. The buggy fell into the basin and respawned. The separate integrated preview displayed a named **Left Ski + Perfect Landing 750** and settled HUD 750, without an F1 result. The exact-r10 Left Ski case `stunt-davilex-en-element-15` remains open. [Route comparison](harbour-scoring.md#browser-pickup-and-left-ski-bank) · [Exact r10 final F1](../work/evidence/r10-opening-ski-3Dr4wM/ski-08-after-original-f1.png)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
