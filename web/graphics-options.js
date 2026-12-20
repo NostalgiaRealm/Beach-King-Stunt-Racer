@@ -12,8 +12,7 @@
     };
     const language = app.split('-').at(-1);
     const [title, restore, scaleLabel, nextLaunch, closeLabel, currentLabel] = labels[language];
-    const viewportEnabled = /^beach-(en|nl|fr|de)$/.test(app) &&
-        typeof window.startDavilexWidescreenForProbe === 'function';
+    const viewportEnabled = typeof window.startDavilexWidescreenForProbe === 'function';
     const [resolutionLabel, autoLabel] = {
         en: ['Resolution', 'Auto (native)'],
         nl: ['Resolutie', 'Auto (schermeigen)'],

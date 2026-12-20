@@ -3,15 +3,22 @@ async function verifiedDavilexProbeExports() {
     const wine = window.wine;
     const exports = wine?.instance?.exports;
     const active = window.wineShell?.runningApps?.find(app => app?.wine === wine);
-    const app = /^beach-(en|nl|fr|de)$/.test(active?.name || '') ? window.wineApps?.APPS?.[active.name] : null;
+    const id = active?.name || '';
+    let expectedHash;
+    if (id === 'beach-cosmi-en') {
+        expectedHash = 'a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f';
+    } else if (/^beach-(en|nl|fr|de)$/.test(id)) {
+        expectedHash = '734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573';
+    }
+    const app = expectedHash ? window.wineApps?.APPS?.[id] : null;
     const vfs = wine?._helpCtx?.vfs;
-    if (!exports || !vfs || !app) throw new Error('The Davilex renderer probe is unavailable');
+    if (!exports || !vfs || !app) throw new Error('The verified game renderer is unavailable');
 
     const exe = await vfs.materialize(app.exe);
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', exe));
     const hex = Array.from(digest, value => value.toString(16).padStart(2, '0')).join('');
-    if (window.wine !== wine || hex !== '734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573') {
-        throw new Error('The guest executable is not the verified Davilex disc version');
+    if (window.wine !== wine || hex !== expectedHash) {
+        throw new Error('The guest executable does not match the verified disc edition');
     }
     return exports;
 }
