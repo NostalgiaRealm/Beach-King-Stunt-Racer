@@ -7,22 +7,30 @@ function imageSection(image, crop, transform) {
     });
 }
 
+function clockText(image, crop, filter, scale, mode) {
+    const masked = imageSection(image, crop, [
+        '-alpha', 'off', '-fx', filter, '-filter', 'point', '-resize', scale, 'png:-',
+    ]);
+    return execFileSync('tesseract', ['stdin', 'stdout', '--psm', mode,
+        '-c', 'tessedit_char_whitelist=0123456789:'], {
+        input: masked, encoding: 'utf8', timeout: 3500, stdio: ['pipe', 'pipe', 'ignore'],
+    }).trim();
+}
+
 export function harbourClock(image) {
     const filters = ['(r>.647&&g>.431&&b<.357)?0:1', '(r>=g&&g>=b&&r-b>=.235)?0:1'];
     let text;
     for (const [index, filter] of filters.entries()) {
-        const masked = imageSection(image, '108x33+822+190', [
-            '-alpha', 'off', '-fx', filter, '-filter', 'point', '-resize', '300%', 'png:-',
-        ]);
-        text = execFileSync('tesseract', ['stdin', 'stdout', '--psm', index ? '8' : '7',
-            '-c', 'tessedit_char_whitelist=0123456789:'], {
-            input: masked, encoding: 'utf8', timeout: 3500, stdio: ['pipe', 'pipe', 'ignore'],
-        }).trim();
+        text = clockText(image, '108x33+822+190', filter, '300%', index ? '8' : '7');
         if (text === '8:00') return { text, seconds: 480 };
         const match = /^7:?([0-5]\d)$/.exec(text);
         if (match) return { text, seconds: 420 + Number(match[1]) };
     }
-    return { text, seconds: null };
+
+    // The full crop can include yellow scenery next to the active digits.
+    const tight = clockText(image, '94x27+832+192', '(r>.64&&g>.43&&b<.357)?0:1', '400%', '8');
+    const match = /^7:([0-5]\d)$/.exec(tight);
+    return match ? { text: tight, seconds: 420 + Number(match[1]) } : { text, seconds: null };
 }
 
 export function harbourMotion(before, after) {
