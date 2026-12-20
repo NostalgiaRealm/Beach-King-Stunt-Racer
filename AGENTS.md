@@ -4,6 +4,12 @@ Run the original 2003 Win32 PC program and its original data. The full specifica
 
 Rick requires [A2 Racer 4-style build-time translation to WebAssembly](</home/rick/Documents/Work/Ports/preferences/20261202T221613Z-game-port-native-recompilation.md>) for the browser and desktop builds. Use the existing Berrry build for reference during the migration. Keep runtime x86 interpretation out of player builds. Verify actual translated gameplay at the requested low-end CPU setting before release.
 
+## Public source builds and independent hosting
+
+For each release, verify a fresh clone of the public GitHub tag can build a playable browser export and personal Windows, Linux and macOS packages using its documented public inputs. Keep the GitLab mirror equivalent. Include the required runtime assets, dependency locks, packaging configuration and restoration steps. Check large inputs by hash. Document any missing public inputs or unverified platforms. Keep personal packaging independent of maintainer credentials, signing and upload steps.
+
+Document how to serve the complete browser export on a separate website. Record the output directory, base path and required MIME types, HTTPS, ranges, headers and cache settings. Test the export from a separate origin with a clean profile through a real gameplay action with sound and save/reopen where supported. Verify the same files are served without depending on the maintainer’s site or original CD. Link the build commands, hosting steps and evidence from README.md and the release notes. [Shared porting rule](/home/rick/Documents/Work/Ports/preferences/source-builds-and-self-hosting.md)
+
 ## Layout and local checks
 
 - `original-game-decompiled/LLM_GUIDE.md` identifies the inputs, artifacts, renderer and runtime dependencies. `media-index.json` maps every original disc and collection path to byte count and SHA-256. Regenerate it with `python3 tools/index-media.py work/media/disc work/media/loose` after extracting the supplied archives into working copies.
