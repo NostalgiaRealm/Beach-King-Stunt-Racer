@@ -90,6 +90,13 @@
       "opcodes": ["mov", "ret"]
     },
     {
+      "name": "advanceVehicleComponentTimers",
+      "entry": "0x0041F6E0",
+      "end": "0x0041F7B0",
+      "sha256": "9256bff21ab66def8fb4fa5e939d64def53f28c4afe256291232e6adc9a3214d",
+      "opcodes": ["call", "cmp", "dec", "fadd", "fcomp", "fdiv", "fld", "fnstsw", "fstp", "fsub", "je", "jmp", "jne", "jns", "js", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
       "name": "dispatchHarbourWorldTick",
       "entry": "0x00428BD0",
       "end": "0x00428BDD",
@@ -211,11 +218,67 @@
       "opcodes": ["ret", "xor"]
     },
     {
+      "name": "handleGameWindowResize",
+      "entry": "0x0049CB30",
+      "end": "0x0049CD0A",
+      "sha256": "64a92db25a450ea263266d646806a10e4382d6533806db1b8f295e9c29b7fbd1",
+      "opcodes": ["add", "and", "call", "cmp", "div", "imul", "jb", "jbe", "je", "jmp", "lea", "mov", "or", "pop", "push", "ret", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "advanceGameFrameClock",
+      "entry": "0x0049DE30",
+      "end": "0x0049DE9A",
+      "sha256": "effbf0ef9fb301990d0dd1122e09e91a13f6f86862fa7cbf04f83b7724bc43b9",
+      "opcodes": ["call", "cmp", "fadd", "fcomp", "fcompp", "fld", "fnstsw", "fst", "fstp", "fsub", "je", "jne", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
       "name": "updateFrameInput",
       "entry": "0x0049E300",
       "end": "0x0049E3E0",
       "sha256": "1427b643e16ea027ea8b77a0c73b68ca537bb8c2a43f8355df8711a3844ce8fe",
       "opcodes": ["call", "cmp", "dec", "inc", "je", "jl", "jle", "jmp", "jne", "lea", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "defaultWindowThreeArgCallback",
+      "entry": "0x0049E3E0",
+      "end": "0x0049E3E5",
+      "sha256": "0c2c7a212db68f7b6d7634358b03dd94e2358f33eb8fae1ce475dab43e990c0f",
+      "opcodes": ["ret", "xor"]
+    },
+    {
+      "name": "acceptWindowDestroy",
+      "entry": "0x0049E400",
+      "end": "0x0049E405",
+      "sha256": "96bb05a9b4b1029fe7f666a311c7c16bed4d239a715c81b90e12ebf3a7657c4d",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "acceptWindowCreate",
+      "entry": "0x0049E410",
+      "end": "0x0049E415",
+      "sha256": "f4c6d7ae520f88aecb3ea65952e885437fa4a6ce4b5c3439a161d1c5d8e42863",
+      "opcodes": ["mov", "ret"]
+    },
+    {
+      "name": "initializeGameWindowDescriptor",
+      "entry": "0x0049E420",
+      "end": "0x0049E4CD",
+      "sha256": "856497bf067907036866a6fc74d4f4b01b1a46e720c13c143938c9f314176b98",
+      "opcodes": ["add", "and", "call", "cmp", "je", "jmp", "mov", "not", "or", "pop", "push", "rep movsb", "rep movsd", "repne scasb", "ret", "shr", "sub", "xor"]
+    },
+    {
+      "name": "createGameWindowPair",
+      "entry": "0x0049E6B0",
+      "end": "0x0049E7C0",
+      "sha256": "baeb3a9a8be82a99ac56c7efc8195538c4c07856f06fad5d6f3e3f7f9fefc3c9",
+      "opcodes": ["add", "call", "cmp", "je", "jmp", "lea", "mov", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "gameWindowProc",
+      "entry": "0x0049E7E0",
+      "end": "0x0049E9C6",
+      "sha256": "61a9fe46182db8ff503858547d48313b04ca681731952398275aba46917752a0",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "ja", "je", "jne", "lea", "mov", "neg", "pop", "push", "ret", "sbb", "shr", "sub", "test", "xor"]
     },
     {
       "name": "retainSceneReference",
@@ -367,6 +430,13 @@
       "sha256": "8d320b6a9ab2e7e508119f5916ea41e02c6663bef5cd2e235e5a60b76ae70a9e",
       "opcodes": ["add", "dec", "fld", "fmul", "fmulp", "fxch", "jle", "jne", "mov", "pop", "push", "ret", "test", "xor"],
       "x87": [0, 1]
+    },
+    {
+      "name": "defaultWindowSingleArgCallback",
+      "entry": "0x004FA870",
+      "end": "0x004FA875",
+      "sha256": "cc0e3cb106eb0fdec984d44a563d98c3da80700bbb8d2be4e66ebd54a9919626",
+      "opcodes": ["ret", "xor"]
     },
     {
       "name": "releaseInputQueueEntry",
@@ -700,6 +770,42 @@
       "address": "0x0061FEE8",
       "size": 4,
       "sha256": "34a7dfa55875336bf4012b2f1ed3340c17b310086fbbe5fded1e227c03633dc2"
+    },
+    {
+      "name": "soloVehicleComponentTimerSlot",
+      "address": "0x0061FA7C",
+      "size": 4,
+      "sha256": "e0c512c7b918d1ddcb98f6ea9e41878f60bb562ec92202e47874c64c444f5f01"
+    },
+    {
+      "name": "harbourWindowMessageCallbacks",
+      "address": "0x006211D4",
+      "size": 120,
+      "sha256": "af108dc01216625ab2e75c0f3b15a191c64be44b44820463d98457be9ddaeb41"
+    },
+    {
+      "name": "harbourFramePumpCallbacks",
+      "address": "0x0062124C",
+      "size": 20,
+      "sha256": "5cb1a05d82157d6c65b7cbc660e79c20c66be3193f1c553bdbd152511935ee09"
+    },
+    {
+      "name": "gameWindowDescriptorCreateSlot",
+      "address": "0x00623398",
+      "size": 4,
+      "sha256": "14f241326a7e9d983f8198fe12b596dd61b24e4ef57c3a09f0c54a5728fc27f8"
+    },
+    {
+      "name": "gameFrameMinimumDelta",
+      "address": "0x0062339C",
+      "size": 4,
+      "sha256": "0cd78fc5bf341032fcadb03079458783bac2e3e616c7da1603d8788205a13bd0"
+    },
+    {
+      "name": "originalGameWindowClassName",
+      "address": "0x00651BF0",
+      "size": 23,
+      "sha256": "23c405a560562e7f148c024d89ac821f119b1224e7df07f433421738af2e4a8a"
     },
     {
       "name": "worldRendererVtable",

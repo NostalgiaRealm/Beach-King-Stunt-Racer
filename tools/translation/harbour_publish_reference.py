@@ -35,10 +35,9 @@ PUBLISHED, BLT_FLAGS = 0x4C, 0x01000000
 WAS_STILL_DRAWING, SURFACE_LOST = 0x8876021C, 0x887601C2
 IS_LOST, FLIP, BLT = 0x3F0140, 0x3F0160, 0x3F0180
 CLIENT_TO_SCREEN, CLIENT_TO_SCREEN_IAT = 0x3F01A0, 0x0061F1A8
-HWND, SCREEN_X, SCREEN_Y = 0x10001, 37, 59
+DEFAULT_WINDOW = (0x10001, 37, 59)
 COM = {IS_LOST: ("IsLost", 0x60, 1), FLIP: ("Flip", 0x2C, 3), BLT: ("Blt", 0x14, 6)}
 RECT = (0, 0, WIDTH, HEIGHT)
-SCREEN_RECT = (SCREEN_X, SCREEN_Y, WIDTH + SCREEN_X, HEIGHT + SCREEN_Y)
 
 # Mode 3 selects the built-in Blt branch with full-surface rectangles and no
 # window-size queries. It is a synthetic mode seed, independent of live mode.
@@ -95,14 +94,14 @@ def map_original(machine, original):
     return {entry: entry + len(regions[entry]) for entry in executable}
 
 
-def seed(machine, mode):
+def seed(machine, mode, hwnd):
     machine.mem_map(STATE, SCRATCH_SIZE)
     machine.mem_write(STATE, bytes([FILL]) * SCRATCH_SIZE)
     writes = {
         SCENE + 0x1B4: word_bytes(RENDERER),
         RENDERER: word_bytes(RENDERER_VTABLE), RENDERER + 0x40: word_bytes(TARGET),
         TARGET + 8: struct.pack("<4I", mode, FRONT, BACK, 0),
-        TARGET + 0x3C: struct.pack("<6I", HEIGHT, WIDTH, 0, HWND if mode == 0 else 0, 0, 100),
+        TARGET + 0x3C: struct.pack("<6I", HEIGHT, WIDTH, 0, hwnd if mode == 0 else 0, 0, 100),
         TARGET + 0x54: bytes(96), TARGET + 0xB4: word_bytes(BLT_FLAGS),
         FRONT: word_bytes(SURFACE_VTABLE), BACK: word_bytes(SURFACE_VTABLE), STACK: word_bytes(RETURN),
         **{SURFACE_VTABLE + slot: word_bytes(target) for target, (_, slot, _) in COM.items()},
@@ -115,8 +114,9 @@ def seed(machine, mode):
     return writes, registers
 
 
-def observe(machine, admitted, calls_expected, mode):
+def observe(machine, admitted, calls_expected, mode, window, destination_rect):
     edges, calls, window_calls = [], [], []
+    expected_hwnd, screen_x, screen_y = window
 
     def trace(machine, address, size, _):
         require(any(low <= address and address + size <= high for low, high in admitted.items()),
@@ -132,10 +132,10 @@ def observe(machine, admitted, calls_expected, mode):
             esp = read_register(machine, "esp")
             ret, hwnd, point = struct.unpack("<3I", machine.mem_read(esp, 12))
             require((esp, ret, hwnd, point) == (TARGET_LOCALS - 12, (0x005CDD00, 0x005CDD0B)[index],
-                                               HWND, TARGET_LOCALS + 8 + 8 * index), "Unexpected ClientToScreen ABI")
+                                               expected_hwnd, TARGET_LOCALS + 8 + 8 * index), "Unexpected ClientToScreen ABI")
             x, y = struct.unpack("<2i", machine.mem_read(point, 8))
             require((x, y) == ((0, 0), (WIDTH, HEIGHT))[index], "Unexpected client point")
-            screen = (x + SCREEN_X, y + SCREEN_Y)
+            screen = (x + screen_x, y + screen_y)
             machine.mem_write(point, struct.pack("<2i", *screen))
             machine.reg_write(x86.UC_X86_REG_EAX, 1)
             window_calls.append({"esp": esp, "returnVa": ret, "hwnd": hwnd, "point": point,
@@ -151,12 +151,12 @@ def observe(machine, admitted, calls_expected, mode):
                     f"Unexpected DirectDraw ABI: {name}, {args}, return {ret:#x}, ESP {esp:#x}")
             call = {"name": name, "this": args[0], "args": args, "esp": esp, "returnVa": ret, "hresult": result}
             if address == BLT:
-                destination_rect = struct.unpack("<4i", machine.mem_read(args[1], 16))
+                actual_destination = struct.unpack("<4i", machine.mem_read(args[1], 16))
                 source_rect = struct.unpack("<4i", machine.mem_read(args[3], 16))
                 fx_size = struct.unpack("<I", machine.mem_read(args[5], 4))[0]
-                require(destination_rect == (SCREEN_RECT if mode == 0 else RECT) and source_rect == RECT and fx_size == 100,
+                require(actual_destination == destination_rect and source_rect == RECT and fx_size == 100,
                         "Original Blt bounds or seeded DDBLTFX changed")
-                call.update({"destinationRect": destination_rect, "sourceRect": source_rect, "fxSize": fx_size})
+                call.update({"destinationRect": actual_destination, "sourceRect": source_rect, "fxSize": fx_size})
             calls.append(call)
             machine.reg_write(x86.UC_X86_REG_EAX, result)
 
@@ -164,7 +164,7 @@ def observe(machine, admitted, calls_expected, mode):
     return edges, calls, window_calls
 
 
-def verify_memory(before, after, registers, calls_expected, published, mode):
+def verify_memory(before, after, registers, calls_expected, published, destination_rect):
     writes = {
         STACK - 12: struct.pack("<3I", 0x005CFC7D, registers["esi"], RENDERER),
         TARGET_LOCALS: struct.pack("<2I", registers["edi"], RENDERER),
@@ -174,7 +174,7 @@ def verify_memory(before, after, registers, calls_expected, published, mode):
         esp = TARGET_LOCALS - (len(args) + 1) * 4
         writes[esp] = struct.pack(f"<{len(args) + 1}I", ret, *args)
         if address == BLT:
-            writes[TARGET_LOCALS + 8] = struct.pack("<8i", *(SCREEN_RECT if mode == 0 else RECT), *RECT)
+            writes[TARGET_LOCALS + 8] = struct.pack("<8i", *destination_rect, *RECT)
     expected = bytearray(before)
     for address, value in writes.items():
         offset = address - STATE
@@ -187,12 +187,14 @@ def verify_memory(before, after, registers, calls_expected, published, mode):
             "stackHex": after[STACK - STACK_BYTES - STATE:STACK - STATE].hex()}
 
 
-def run_trial(original, name, mode, calls_expected, eax, edx, published):
+def run_trial(original, window, name, mode, calls_expected, eax, edx, published):
     machine = Uc(UC_ARCH_X86, UC_MODE_32)
     admitted = map_original(machine, original)
-    writes, registers = seed(machine, mode)
+    hwnd, screen_x, screen_y = window
+    destination_rect = (screen_x, screen_y, screen_x + WIDTH, screen_y + HEIGHT) if mode == 0 else RECT
+    writes, registers = seed(machine, mode, hwnd)
     before = bytes(machine.mem_read(STATE, SCRATCH_SIZE))
-    edges, calls, window_calls = observe(machine, admitted, calls_expected, mode)
+    edges, calls, window_calls = observe(machine, admitted, calls_expected, mode, window, destination_rect)
     machine.emu_start(ENTRY, RETURN, count=1024)
     require(read_register(machine, "eip") == RETURN, f"{name}: original publish missed its return")
     require(edges == [
@@ -214,14 +216,18 @@ def run_trial(original, name, mode, calls_expected, eax, edx, published):
             "writes": {address: value.hex() for address, value in writes.items()},
             "globals": {address: value.hex() for address, value in GLOBALS.items()}},
             "edges": edges, "calls": calls, "windowCalls": window_calls, "output": output,
-            "memory": verify_memory(before, after, registers, calls_expected, published, mode)}
+            "memory": verify_memory(before, after, registers, calls_expected, published, destination_rect)}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", type=Path, default=Path(__file__).resolve().parents[2]
                         / "work/media/disc/Beach King.exe")
-    original = load_original(parser.parse_args().executable)
+    parser.add_argument("--window", nargs=3, type=lambda value: int(value, 0), metavar=("HWND", "X", "Y"),
+                        default=DEFAULT_WINDOW, help="Use these seeded window coordinates in the original mode-0 fixture")
+    args = parser.parse_args()
+    original = load_original(args.executable)
+    hwnd, screen_x, screen_y = args.window
     print(json.dumps({
         "schema": 1, "peSha256": PE_SHA256,
         "code": [{"entry": entry, "end": end, "sha256": digest} for entry, (end, digest) in CODE.items()],
@@ -232,10 +238,10 @@ def main():
                    "rendererVtable": RENDERER_VTABLE, "entryEsp": STACK, "returnAddress": RETURN,
                    "publishFlagOffset": PUBLISHED, "stackWitnessStart": STACK - STACK_BYTES,
                    "stackWitnessSize": STACK_BYTES, "fpsLimitGlobal": FPS_LIMIT, "fpsResetGlobal": FPS_RESET,
-                   "window": {"hwnd": HWND, "x": SCREEN_X, "y": SCREEN_Y},
+                   "window": {"hwnd": hwnd, "x": screen_x, "y": screen_y},
                    "com": {target: {"name": name, "slot": slot, "argumentWords": words}
                            for target, (name, slot, words) in COM.items()}},
-        "cases": [run_trial(original, *trial) for trial in TRIALS],
+        "cases": [run_trial(original, args.window, *trial) for trial in TRIALS],
     }, indent=2))
 
 
