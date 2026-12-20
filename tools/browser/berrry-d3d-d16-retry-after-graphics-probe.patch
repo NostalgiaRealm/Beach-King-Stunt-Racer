@@ -1,0 +1,27 @@
+diff --git a/lib/gpu-stream-webgl.js b/lib/gpu-stream-webgl.js
+--- a/lib/gpu-stream-webgl.js
++++ b/lib/gpu-stream-webgl.js
+@@ -663,9 +663,20 @@
+         const internal = !stencil ? gl.DEPTH_COMPONENT16 : this.backend.version === 2 ? gl.DEPTH24_STENCIL8 : gl.DEPTH_STENCIL;
+         const scale = this._targetScale(w, h);
+         gl.renderbufferStorage(gl.RENDERBUFFER, internal, w * scale, h * scale);
+-        const error = this._glError();
+-        if (error !== gl.NO_ERROR) this._fail(rec, `${stencil ? 'D24S8' : 'D16'} renderbuffer ${w}x${h} allocation failed (GL error 0x${error.toString(16)}`
+-          + (stale.length ? `, earlier unreported 0x${stale.map(x => x.toString(16)).join(',0x')})` : ')'));
++        let error = this._glError();
++        // Confirm the live WebGL2 binding before retrying a failed D16 storage
++        // request. The retry keeps the original format and dimensions.
++        if (!stencil && this.backend.version === 2 && error === gl.INVALID_OPERATION &&
++            !gl.isContextLost() && gl.getParameter(gl.RENDERBUFFER_BINDING) === rb && gl.isRenderbuffer(rb)) {
++          gl.renderbufferStorage(gl.RENDERBUFFER, internal, w * scale, h * scale);
++          error = this._glError();
++          if (error === gl.NO_ERROR) this._stats.d16AllocationRetries = (this._stats.d16AllocationRetries || 0) + 1;
++        }
++        if (error !== gl.NO_ERROR) {
++          gl.deleteRenderbuffer(rb);
++          this._fail(rec, `${stencil ? 'D24S8' : 'D16'} renderbuffer ${w}x${h} allocation failed (GL error 0x${error.toString(16)}`
++            + (stale.length ? `, earlier unreported 0x${stale.map(x => x.toString(16)).join(',0x')})` : ')'));
++        }
+         this.res.set(f.id, { kind: KIND.DS, gl: true, rb, w, h, stencil, bits: stencil ? 24 : 16, fresh: true });
+       } else if (f.kind === KIND.TEX2D) {
+         if (f.fmt !== FMT.A8B8G8R8) this._unsupported(rec, `TEX2D fmt ${f.fmt} (only A8B8G8R8; producers convert at UPLOAD)`);
