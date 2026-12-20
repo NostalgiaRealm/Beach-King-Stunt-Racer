@@ -1,6 +1,6 @@
 # Beach King Stunt Racer compatibility port
 
-**Functional coverage. The preview offers four Davilex languages and Cosmi English. In Harbour, original PC and Chromium runs each banked 1,750 points from one diamond and a Left Ski. Chromium retained a Davilex save across a restart. The independent movie runtime played both editions in Chromium and Davilex in Firefox. Android Chrome drove and jumped in both orientations on a combined preview retest. Earned campaign clears, later activities, the Novy Disk launch, final platform and performance checks, and publication remain open. Full parity is authorized to start as soon as the port is complete.**
+**Functional coverage. The preview offers four Davilex languages and Cosmi English. Original PC and Chromium runs each banked 1,750 Harbour points from one diamond and a Left Ski. The local HTTPS update restored the exact original save. WebKit, offline Windows 10 and offline Linux drove in original Harbour. Android Chrome drove and jumped in both orientations on an earlier preview. The current build missed the 30 FPS target at 8× CPU slowdown. Earned campaign completion, later activities, final platform checks and publication are open. Full parity is authorized to start as soon as the port is complete.**
 
 The project runs the original Win32 program and its game data. The first reference is the supplied Davilex CD image. Release candidates must pass the original installer or an equivalent verified provisioning path with access protections intact.
 
@@ -12,5 +12,6 @@ The project runs the original Win32 program and its game data. The first referen
 - [Local browser preview](docs/web-preview.md) and [Linux launcher](docs/linux-launcher.md)
 - [Original movie playback](docs/browser-media.md) and [offline desktop verification](docs/desktop-preview.md)
 - [Reference tests, fixes and open discrepancies](docs/functional-parity.md)
+- [Browser performance and timing](docs/browser-performance.md)
 - [Existing ports, release leads and publication targets](docs/port-search.md)
 - [Run and build guide](AGENTS.md)
