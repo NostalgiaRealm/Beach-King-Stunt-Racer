@@ -62,6 +62,8 @@ At 14:39 CET the count rose to **27 of 1,928 (1.40%)** with fresh browser startu
 
 At 14:40 CET the original PC and r10 default save roundtrip brought the count to **28 of 1,928 (1.45%)**. The original game read the same 2,428-byte save after full exit and independent reopen on both. Both post-Load Harbour cards visibly show **Current Score 0** and two locked arenas. Direct review confirmed the original r10 caption after an OCR miss. [Original PC Harbour card](../work/reference/earned-harbour/evidence/80-card-after-reopen.png) · [r10 Harbour card](../work/evidence/r10-https-returning-visual.in10xWly/returning/load-after-load-harbour-card-first.png) · [Formal comparison](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-original-default-save.json)
 
+At 14:50 CET the private HTTPS open-tab update brought the count to **29 of 1,928 (1.50%)**. The old r9 app kept its own worker, fetched new Harbour ranges, drove and wrote a real original Save after the switch. An independent exact r10 process restored those bytes. The returning profile used 101 verified cached ranges and made zero origin media requests on both r10 launches. [Reviewed update result](../work/parity/runs/3addfa22a75cec07-r10-local-qa/reviewed-evidence/r10-https-open-tab-upgrade.json)
+
 For a new approved preview or final release, use the reviewed candidate matching that exact build. After finishing or pausing the current user service, set the verified controller configuration and start the new matrix. The following commands show a first activation, when the live configuration path is empty.
 
 ```bash
