@@ -94,3 +94,7 @@ The initial Windows x64 portable build also reached the four-language chooser un
 Wine evidence is under `work/desktop-preview/wine-win32-smoke.8rtaTyNW/`, including `01-passive-3s.png`, `02-passive-9s.png`, `03-passive-16s.png`, and `wine.log`. The tested executable SHA-256 was `7ae7a76540172dba12a731974dac752be374ca1c35b3d0833ce7db60a07c8a3d` and the package's `build.json` SHA-256 was `234493743e78a88d18affd3c110e496de5131dee076b84a4d48901e42b87c8f9`.
 
 The [browser compatibility report](browser-reference.md) records runtime graphics and interaction coverage separately from the desktop runs.
+
+## Combined r6 candidate files
+
+The local r6 Windows x64, Linux x64, macOS Apple silicon and macOS Intel portable directories were assembled from the same preview. The verifier rehashed all 641 game/runtime files and three launcher-source files in each directory. It compared the four complete file-hash maps, verified the portable launchers and checked both macOS framework links. The r6 stage retains the original r2 media catalogue and both r2 Wasm hashes. The files are ready for final-platform smoke tests. The r2 runtime results above refer to their own earlier binaries. [Combined packaging receipt](../work/desktop-release-independent-movies-r6/packaging-receipt.json)
