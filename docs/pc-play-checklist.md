@@ -10,6 +10,8 @@ Bind each run to the disc or package, executable SHA-256, runtime and installed 
 
 The [packed PC objective table](arena-objectives.md) records the twelve original arena names, timers and score thresholds and identifies the byte-identical scene files across the two verified discs. Check those values and the actual diamond goal in the live Info screen for each case.
 
+A disposable Cosmi profile mounted the supplied 2,448-byte diagnostic `savegame.usr` at the original installed path and used the game's Savegames → Load command. The sample exposes four drivers. Selecting the fourth driver and Explore reached the original Ibiza location card and Pool Area arena card. Preserve this as a separate sample for checking hidden content. Earned unlocks still require a clean profile. [Character roster](../work/reference/unlocker-diagnostic/beach-cosmi-en-1797738757350/09-navigation.png) · [Ibiza](../work/reference/unlocker-diagnostic/beach-cosmi-en-1797738757350/12-navigation.png) · [Pool Area](../work/reference/unlocker-diagnostic/beach-cosmi-en-1797738757350/13-navigation.png)
+
 ## Modes and progression
 
 | Area | Documented or reported behavior | Capture on the PC release |

@@ -1,6 +1,6 @@
 # Authored PC campaign objectives
 
-Both verified PC discs contain byte-identical arena and location tables and all four location scene files. Their packed English text files differ, while the twelve arena names and four location names below match. Both sets of packed text name the fourth location Ibiza. The live bonus-location and ending screens still need an earned clear in each disc family. [Davilex source and installed hashes](../original-game-decompiled/LLM_GUIDE.md) · [Cosmi source and installed hashes](bikini-beach-reference.md)
+Both verified PC discs contain byte-identical arena and location tables and all four location scene files. Their packed English text files differ, while the twelve arena names and four location names below match. Cosmi's original Explore menu displayed Ibiza and Pool Area after loading the supplied save in a disposable profile. Earned availability and the ending still need a clean campaign clear in each disc family. [Davilex source and installed hashes](../original-game-decompiled/LLM_GUIDE.md) · [Cosmi source and installed hashes](bikini-beach-reference.md) · [Diagnostic Ibiza selection](../work/reference/unlocker-diagnostic/beach-cosmi-en-1797738757350/12-navigation.png) · [Diagnostic Pool Area card](../work/reference/unlocker-diagnostic/beach-cosmi-en-1797738757350/13-navigation.png)
 
 | ID | Venue | English | Nederlands | Français | Deutsch | Clock | Clear | Bronze | Silver | Gold |
 | ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
