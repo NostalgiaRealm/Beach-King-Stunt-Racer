@@ -31,12 +31,20 @@ class HostYield:
 
 
 @dataclass(frozen=True)
+class SwitchTable:
+    operand_base: int
+    first_index: int
+    count: int
+
+
+@dataclass(frozen=True)
 class CodeRange:
     entry: int
     end: int
     digest: str
     opcodes: frozenset[str]
     yields: tuple[HostYield, ...] = ()
+    switches: tuple[SwitchTable, ...] = ()
 
 
 def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_results=()):
@@ -70,6 +78,18 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
                     f"Unreviewed instruction at {address:#x}: {instruction.text}")
             return instruction
 
+        def jump_table(self, instruction, entry):
+            base = instruction.ops[0].disp & 0xFFFFFFFF
+            for table in self.scope.switches:
+                if table.operand_base != base:
+                    continue
+                first = base + table.first_index * 4
+                targets = [self.img.u32(first + index * 4) for index in range(table.count)]
+                require(all(self.scope.entry <= target < self.scope.end for target in targets),
+                        f"Original switch at {instruction.addr:#x} leaves its verified code range")
+                return targets
+            return super().jump_table(instruction, entry)
+
     # Keep real return addresses in guest stack words across indirect calls.
     compiler = LocalRecompiler(image, {}, (), (), {}, debug_ret=True, fpu_pc=53)
     compiler.trace_set = set()
@@ -82,6 +102,10 @@ def build_functions(registers, image, scopes, x87_entries=None, unresolved_x87_r
         tails = {block.tail_insn.addr: block.target for block in function.blocks.values() if block.kind == "tail"}
         for edge in scope.yields:
             require(tails.get(edge.site) == edge.continuation, f"Original host-yield branch changed at {edge.site:#x}")
+        switches = {block.tail_insn.ops[0].disp & 0xFFFFFFFF for block in function.blocks.values()
+                    if block.kind == "switch"}
+        require(all(table.operand_base in switches for table in scope.switches),
+                f"Unused reviewed jump table in {scope.entry:#x}")
         if scope.entry in x87_entries:
             function.fpu_in = x87_entries[scope.entry][0]
         compiler.funcs[scope.entry] = function

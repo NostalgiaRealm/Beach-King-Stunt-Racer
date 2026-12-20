@@ -5,7 +5,12 @@ const FILE_SHARE_READ = 1;
 const FILE_FLAG_OVERLAPPED = 0x40000000;
 const FILE_FLAG_DELETE_ON_CLOSE = 0x04000000;
 const MAX_FILENAME_BYTES = 32768;
+const FIND_DATA_BYTES = 320;
+const FIND_NAME_OFFSET = 44;
+const FIND_NAME_BYTES = 260;
+const FILE_TYPE_DISK = 1;
 
+const ERROR_FILE_NOT_FOUND = 2;
 const ERROR_ACCESS_DENIED = 5;
 const ERROR_INVALID_HANDLE = 6;
 const ERROR_READ_FAULT = 30;
@@ -15,6 +20,7 @@ const ERROR_INVALID_NAME = 123;
 const ERROR_NOACCESS = 998;
 
 const ansi = new TextDecoder('windows-1252');
+const ansiBytes = new Map(Array.from({ length: 256 }, (_, byte) => [ansi.decode(Uint8Array.of(byte)), byte]));
 
 /**
  * Bind the read-only part of Kernel32 file I/O to an already mounted VirtualFS.
@@ -26,12 +32,22 @@ export function bindWin32ReadOnlyFiles(machine, imports, vfs, {
     lastError = { value: 0 },
 } = {}) {
     const handles = new Map();
+    const searches = new Set();
     const prefix = 'KERNEL32.DLL!';
     let disposed = false;
 
     function failure(error, result = 0) {
         lastError.value = error;
         return result;
+    }
+
+    function readPath(address) {
+        const view = machine.view;
+        if (!address || address >= view.byteLength) return { error: ERROR_NOACCESS };
+        const source = new Uint8Array(view.buffer, address, Math.min(view.byteLength - address, MAX_FILENAME_BYTES));
+        const end = source.indexOf(0);
+        if (end <= 0) return { error: ERROR_INVALID_NAME };
+        return { path: decodePath(source.subarray(0, end)) };
     }
 
     function createFile(esp) {
@@ -48,11 +64,8 @@ export function bindWin32ReadOnlyFiles(machine, imports, vfs, {
         if (disposition !== OPEN_EXISTING || (access & ~READ_ACCESS) || (flags & FILE_FLAG_DELETE_ON_CLOSE)) {
             return failure(ERROR_ACCESS_DENIED, INVALID_HANDLE);
         }
-        if (!pathAddress || pathAddress >= view.byteLength) return failure(ERROR_NOACCESS, INVALID_HANDLE);
-        const source = new Uint8Array(view.buffer, pathAddress, Math.min(view.byteLength - pathAddress, MAX_FILENAME_BYTES));
-        const end = source.indexOf(0);
-        if (end <= 0) return failure(ERROR_INVALID_NAME, INVALID_HANDLE);
-        const path = decodePath(source.subarray(0, end));
+        const { path, error } = readPath(pathAddress);
+        if (error) return failure(error, INVALID_HANDLE);
         const result = vfs.createFileResult(path, access, OPEN_EXISTING);
         if (!result.handle) return failure(result.error, INVALID_HANDLE);
 
@@ -125,6 +138,44 @@ export function bindWin32ReadOnlyFiles(machine, imports, vfs, {
         return size >>> 0;
     }
 
+    function getFileType(esp) {
+        const handle = machine.view.getUint32(esp + 4, true);
+        if (!handles.has(handle) || !vfs.getOpenFile(handle)) return failure(ERROR_INVALID_HANDLE);
+        return FILE_TYPE_DISK;
+    }
+
+    function findFirstFile(esp) {
+        if (disposed) return failure(ERROR_INVALID_HANDLE, INVALID_HANDLE);
+        const view = machine.view;
+        const { path, error } = readPath(view.getUint32(esp + 4, true));
+        if (error) return failure(error, INVALID_HANDLE);
+        const destination = view.getUint32(esp + 8, true);
+        if (!destination || destination + FIND_DATA_BYTES > view.byteLength) return failure(ERROR_NOACCESS, INVALID_HANDLE);
+        const { handle, entry } = vfs.findFirstFile(path);
+        if (!handle) return failure(ERROR_FILE_NOT_FOUND, INVALID_HANDLE);
+
+        const record = new Uint8Array(view.buffer, destination, FIND_DATA_BYTES);
+        const data = new DataView(record.buffer, record.byteOffset, record.byteLength);
+        record.fill(0);
+        data.setUint32(0, entry.attrs, true);
+        for (const [offset, time] of [[4, entry.creationTime], [12, entry.lastAccessTime], [20, entry.lastWriteTime]]) {
+            data.setUint32(offset, time?.lo ?? 0, true);
+            data.setUint32(offset + 4, time?.hi ?? 0, true);
+        }
+        data.setUint32(28, Math.floor(entry.size / 0x100000000), true);
+        data.setUint32(32, entry.size >>> 0, true);
+        const name = Array.from(entry.name).slice(0, FIND_NAME_BYTES - 1);
+        for (const [index, character] of name.entries()) record[FIND_NAME_OFFSET + index] = ansiBytes.get(character) ?? 0x3f;
+        searches.add(handle >>> 0);
+        return handle >>> 0;
+    }
+
+    function findClose(esp) {
+        const handle = machine.view.getUint32(esp + 4, true);
+        if (!searches.delete(handle)) return failure(ERROR_INVALID_HANDLE);
+        return vfs.findClose(handle | 0) ? 1 : failure(ERROR_INVALID_HANDLE);
+    }
+
     function closeHandle(esp) {
         const handle = machine.view.getUint32(esp + 4, true);
         if (!handles.delete(handle) || !vfs.closeHandle(handle)) return failure(ERROR_INVALID_HANDLE);
@@ -137,6 +188,9 @@ export function bindWin32ReadOnlyFiles(machine, imports, vfs, {
         [prefix + 'ReadFile', [5, readFile]],
         [prefix + 'SetFilePointer', [4, setFilePointer]],
         [prefix + 'GetFileSize', [2, getFileSize]],
+        [prefix + 'GetFileType', [1, getFileType]],
+        [prefix + 'FindFirstFileA', [2, findFirstFile]],
+        [prefix + 'FindClose', [1, findClose]],
         [prefix + 'CloseHandle', [1, closeHandle]],
         [prefix + 'GetLastError', [0, getLastError]],
     ]);
@@ -153,6 +207,8 @@ export function bindWin32ReadOnlyFiles(machine, imports, vfs, {
             disposed = true;
             for (const handle of handles.keys()) vfs.closeHandle(handle);
             handles.clear();
+            for (const handle of searches) vfs.findClose(handle | 0);
+            searches.clear();
         },
     };
 }

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from davilex_lift import CodeRange, HostYield, build_functions, read_image, require, sha256, tool_hashes
+from davilex_lift import CodeRange, HostYield, SwitchTable, build_functions, read_image, require, sha256, tool_hashes
 from probe import add_guest_globals
 
 
@@ -26,7 +26,14 @@ def load_scopes(specification):
         require(len({edge.site for edge in yields}) == len(yields) and all(
             entry <= edge.site < end and edge.continuation != entry and 0 <= edge.unwind <= 0xFFFF and edge.unwind % 4 == 0
             for edge in yields), f"Invalid host-yield sites at {entry:#x}")
-        scopes[entry] = CodeRange(entry, end, row["sha256"], frozenset(row["opcodes"]), yields)
+        switches = tuple(SwitchTable(int(table["operandBase"], 16), table["firstIndex"], table["count"])
+                         for table in row.get("switchTables", ()))
+        require(len({table.operand_base for table in switches}) == len(switches) and all(
+            -4096 <= table.first_index <= 4096 and 0 < table.count <= 4096 and
+            entry <= table.operand_base + 4 * table.first_index and
+            table.operand_base + 4 * (table.first_index + table.count) <= end for table in switches),
+            f"Invalid original jump table at {entry:#x}")
+        scopes[entry] = CodeRange(entry, end, row["sha256"], frozenset(row["opcodes"]), yields, switches)
     require(len({row["name"] for row in specification["procedures"]}) == len(scopes), "Procedure names must be unique")
     return scopes
 
@@ -206,6 +213,20 @@ def link(reference, executable, specification):
     resolve = add_resolver(module, types, registers, image.end, report)
 
     class GuestLifter(FnLifter):
+        def lift_block(self, block):
+            terminator = super().lift_block(block)
+            if block.kind == "switch":
+                base = block.tail_insn.ops[0].disp & 0xFFFFFFFF
+                for table in scopes[self.fn.addr].switches:
+                    if table.operand_base == base and table.first_index:
+                        # The emitted Wasm branch table starts at zero, even when x86 indexes from a biased base.
+                        block.code.get(registers.L_T2)
+                        block.code.i32(table.first_index)
+                        block.code.op(types.I32_SUB)
+                        block.code.set(registers.L_T2)
+                        break
+            return terminator
+
         def x_ret(self, block):
             self.c.get(registers.L_ECX)
             self.c.gset(ecx_return)

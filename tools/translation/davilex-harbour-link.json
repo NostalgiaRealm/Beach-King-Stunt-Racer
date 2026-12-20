@@ -499,6 +499,55 @@
       "opcodes": ["add", "call", "cmp", "fadd", "fcom", "fcomp", "fld", "fmul", "fnstsw", "fst", "fstp", "fsub", "inc", "je", "jmp", "jne", "mov", "pop", "push", "ret", "test", "xor"]
     },
     {
+      "name": "readArchiveMember",
+      "entry": "0x0055AE10",
+      "end": "0x0055AEFA",
+      "sha256": "61ee28eaa6704d4ea7432d5a45aebe6abff3fc9b606d152a3776efe0eb9986db",
+      "opcodes": ["add", "call", "cmp", "je", "jg", "jge", "jl", "lea", "mov", "pop", "push", "ret", "shl", "test"]
+    },
+    {
+      "name": "findArchiveContainerSize",
+      "entry": "0x0055B0A0",
+      "end": "0x0055B0D6",
+      "sha256": "957545c7764dc8555da8ea0bb340aed16ffb33f1132d62c296a9374d87fdf134",
+      "opcodes": ["add", "call", "cmp", "jne", "lea", "mov", "or", "push", "ret", "sub"]
+    },
+    {
+      "name": "openArchiveBinaryStream",
+      "entry": "0x0055B240",
+      "end": "0x0055B295",
+      "sha256": "fccb05d71c061843365dfa48fd09cce4a31f3afa12207c19f9aba99253820ffc",
+      "opcodes": ["add", "call", "cmp", "ja", "jmp", "jne", "mov", "or", "push", "ret", "test"]
+    },
+    {
+      "name": "readArchiveStreamItems",
+      "entry": "0x0055B2D0",
+      "end": "0x0055B2ED",
+      "sha256": "1a3f9fc9542a58e6898d8c3368924e6b62a6deb276ec4621f27353f637bf2994",
+      "opcodes": ["add", "call", "mov", "push", "ret"]
+    },
+    {
+      "name": "closeArchiveBinaryStream",
+      "entry": "0x0055B2F0",
+      "end": "0x0055B2FE",
+      "sha256": "4adc26079dd3afde49fa49de84a87399906735787937fc6a797f282726724c8a",
+      "opcodes": ["add", "call", "mov", "push", "ret"]
+    },
+    {
+      "name": "seekArchiveStream",
+      "entry": "0x0055B300",
+      "end": "0x0055B318",
+      "sha256": "2a8a33e7ec7770320b07ea1cecf2ee5d80c4dff8bb95d501c149d4734f1fc30c",
+      "opcodes": ["add", "call", "mov", "push", "ret"]
+    },
+    {
+      "name": "tellArchiveStream",
+      "entry": "0x0055B320",
+      "end": "0x0055B32E",
+      "sha256": "5809898b0c23149a60b479f5339908abc9ef0a5a27367c450aca24f717d0e41a",
+      "opcodes": ["add", "call", "mov", "push", "ret"]
+    },
+    {
       "name": "applySceneTransitionMix",
       "entry": "0x0055FA10",
       "end": "0x0055FA36",
@@ -529,6 +578,34 @@
       "end": "0x0056571F",
       "sha256": "4be32df90e8e3db3f5eed0d31857bddd88255c7ed09ae57e0e20e4510124a255",
       "opcodes": ["cmp", "jae", "jb", "lea", "mov", "push", "ret", "sub", "test"]
+    },
+    {
+      "name": "closeBinaryStdioStream",
+      "entry": "0x00565BCD",
+      "end": "0x00565C23",
+      "sha256": "e7000e4338f4c2507d32c5ce11272c29c2d6abea380544aea2c715ce9c99c63b",
+      "opcodes": ["add", "and", "call", "je", "jge", "jmp", "mov", "or", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "initializeCrtStdioStreams",
+      "entry": "0x00565C23",
+      "end": "0x00565CC8",
+      "sha256": "6fde290dbe16c1e35679297f17502081fe4eaea9606b9d0ada20c3cb17276ac9",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "je", "jge", "jl", "jmp", "jne", "mov", "or", "pop", "push", "ret", "sar", "test", "xor"]
+    },
+    {
+      "name": "openNamedStdioStream",
+      "entry": "0x00566531",
+      "end": "0x00566551",
+      "sha256": "9d71489699795eaf04b1f398b037b5e544a1a8415a6d9c113ecd3a08b5bbec45",
+      "opcodes": ["add", "call", "jne", "push", "ret", "test"]
+    },
+    {
+      "name": "openSharedStdioStream",
+      "entry": "0x00566551",
+      "end": "0x00566564",
+      "sha256": "5dae8b52514601fa3b8c3d3fe6dfaf0d1ad4b4696e4f9099455a9e162923b887",
+      "opcodes": ["add", "call", "push", "ret"]
     },
     {
       "name": "allocateRuntimeStorage",
@@ -566,6 +643,41 @@
       "opcodes": ["add", "call", "cmp", "je", "jmp", "jne", "lea", "leave", "mov", "movzx", "pop", "push", "ret", "shl", "sub", "test"]
     },
     {
+      "name": "readBinaryStdioItems",
+      "entry": "0x00566AD5",
+      "end": "0x00566BBD",
+      "sha256": "a77348d35a9ba9a2d9822913f9727e26290169e68035aa7d9de5a8864cf1823e",
+      "opcodes": ["add", "call", "cmp", "dec", "div", "imul", "inc", "jb", "je", "jmp", "jne", "leave", "mov", "or", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "seekBinaryStdioStream",
+      "entry": "0x00566BBD",
+      "end": "0x00566C49",
+      "sha256": "df189b70dca9bced9a1bd6012003eab19859ee293234b6720eb14497789b45e0",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "je", "jmp", "jne", "mov", "or", "pop", "push", "ret", "setne", "test", "xor"]
+    },
+    {
+      "name": "tellBinaryStdioStream",
+      "entry": "0x00566C49",
+      "end": "0x00566DA1",
+      "sha256": "1c98057c2baa1040deb468e8a8366e486e1d2f968084a93833c0d89263347262",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "ja", "jae", "je", "jge", "jl", "jmp", "jne", "lea", "leave", "mov", "or", "pop", "push", "ret", "sar", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "resetStdioBuffer",
+      "entry": "0x00567F0C",
+      "end": "0x00567F68",
+      "sha256": "c3baab485aa4e7764db8b141a62b4e9fb974d76be086abbfaf33b258a767af73",
+      "opcodes": ["add", "and", "call", "cmp", "je", "jle", "jmp", "jne", "mov", "or", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "recordWin32FileError",
+      "entry": "0x0056958B",
+      "end": "0x005695F2",
+      "sha256": "a1457b52a118b538dcb4fb088eb10d40a228af8022ce820e3d71ac0b58c28e5a",
+      "opcodes": ["add", "cmp", "inc", "ja", "jb", "jbe", "je", "jl", "mov", "ret", "xor"]
+    },
+    {
       "name": "selectRuntimeHeapMode",
       "entry": "0x00569DDE",
       "end": "0x00569F26",
@@ -578,6 +690,120 @@
       "end": "0x00569F83",
       "sha256": "0fce50342301db76d3b1fa261b996d96bde3e69d38f58d0044acddf7310df8b0",
       "opcodes": ["call", "cmp", "je", "jmp", "jne", "mov", "pop", "push", "ret", "sete", "test", "xor"]
+    },
+    {
+      "name": "fillStdioReadBuffer",
+      "entry": "0x0056ACC7",
+      "end": "0x0056ADA0",
+      "sha256": "4fe961453f4232adb8b1d227ef7a5796d535a1d53b5982ad955f663805d36d57",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "je", "jmp", "jne", "lea", "mov", "movzx", "neg", "or", "pop", "push", "ret", "sar", "sbb", "test"]
+    },
+    {
+      "name": "closeWin32CrtDescriptor",
+      "entry": "0x0056B892",
+      "end": "0x0056B945",
+      "sha256": "106e79d1271201b31f7f14a19b70fd609729704c6d61c82c0d09cabcd94bbec7",
+      "opcodes": ["and", "call", "cmp", "jae", "je", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sar", "shl", "test", "xor"]
+    },
+    {
+      "name": "releaseStdioBuffer",
+      "entry": "0x0056B945",
+      "end": "0x0056B970",
+      "sha256": "c44efe5586e8d42def2058c253966c37fd74d26c1348b6e756f3a455646ee129",
+      "opcodes": ["and", "call", "je", "mov", "pop", "push", "ret", "test", "xor"]
+    },
+    {
+      "name": "allocateZeroedRuntimeStorage",
+      "entry": "0x0056B970",
+      "end": "0x0056BA21",
+      "sha256": "411520a387df1f760d81ce7b0f6a28db0566769c60b8affe32b81b208a7c2a88",
+      "opcodes": ["add", "and", "call", "cmp", "imul", "ja", "je", "jmp", "jne", "mov", "pop", "push", "ret", "shr", "test", "xor"]
+    },
+    {
+      "name": "moveCrtMemory",
+      "entry": "0x0056C6E0",
+      "end": "0x0056CA15",
+      "sha256": "bf11c9f0728608f4683d282dc515c489e0ad2cbe638907bb9767d4e7ac8ee1a7",
+      "opcodes": ["add", "and", "cld", "cmp", "dec", "inc", "jb", "jbe", "jmp", "jne", "lea", "leave", "mov", "neg", "pop", "push", "rep movsd", "ret", "shr", "std", "sub", "test"],
+      "switchTables": [
+        {"operandBase": "0x0056C740", "firstIndex": 1, "count": 3},
+        {"operandBase": "0x0056C7BC", "firstIndex": 0, "count": 8},
+        {"operandBase": "0x0056C828", "firstIndex": 0, "count": 4},
+        {"operandBase": "0x0056C838", "firstIndex": -4, "count": 4},
+        {"operandBase": "0x0056C8C8", "firstIndex": 1, "count": 3},
+        {"operandBase": "0x0056C970", "firstIndex": -7, "count": 8},
+        {"operandBase": "0x0056C9C0", "firstIndex": 0, "count": 4}
+      ]
+    },
+    {
+      "name": "openCrtStdioStream",
+      "entry": "0x0056CA15",
+      "end": "0x0056CB85",
+      "sha256": "47641d4d827d02f4a27a004141db3763642263a992825c00033cd23d81f26b7c",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "je", "jg", "jge", "jmp", "jne", "leave", "mov", "movsx", "or", "pop", "push", "ret", "sub", "test", "xor"]
+    },
+    {
+      "name": "reserveCrtStdioStream",
+      "entry": "0x0056CB85",
+      "end": "0x0056CBFD",
+      "sha256": "a4fde8e819ac7e291c30aba5d874f9615f4629dbdd611ca6430d6a3c116268b0",
+      "opcodes": ["add", "call", "cmp", "inc", "je", "jl", "jle", "jmp", "mov", "or", "pop", "push", "ret", "shl", "test", "xor"]
+    },
+    {
+      "name": "readWin32CrtDescriptor",
+      "entry": "0x00572A8D",
+      "end": "0x00572C83",
+      "sha256": "7f5228cf55de50b881369575ecec71d52d4b0e0876b92a35677288272af6f846",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "inc", "jae", "jb", "je", "jmp", "jne", "lea", "leave", "mov", "or", "pop", "push", "ret", "sar", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "seekWin32CrtDescriptor",
+      "entry": "0x00572C83",
+      "end": "0x00572D1D",
+      "sha256": "1cb74a06d5822b42af01b948f564180beeb065f3777b16cd28c9d7704b6bc194",
+      "opcodes": ["and", "call", "cmp", "jae", "je", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sar", "shl", "test", "xor"]
+    },
+    {
+      "name": "allocateStdioReadBuffer",
+      "entry": "0x00573B0F",
+      "end": "0x00573B53",
+      "sha256": "9f4a1d826dd1ce43869e3911d95d43567da170c48c9990fe485d2360c797cdb7",
+      "opcodes": ["and", "call", "inc", "je", "jmp", "lea", "mov", "or", "pop", "push", "ret", "test"]
+    },
+    {
+      "name": "allocateWin32CrtDescriptor",
+      "entry": "0x00574614",
+      "end": "0x005746A9",
+      "sha256": "cf34cbec2d3e4cc8b31aa834f76fa880617c19195ea47ad707fcfb3cb5be9944",
+      "opcodes": ["add", "and", "call", "cmp", "inc", "jae", "je", "jl", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sar", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "setWin32CrtDescriptorHandle",
+      "entry": "0x005746A9",
+      "end": "0x00574720",
+      "sha256": "3f1957cf43b0c000fb96efa7ca01e87b56390f6437d57e16501130f4a8e01474",
+      "opcodes": ["and", "call", "cmp", "dec", "jae", "je", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sar", "shl", "sub", "xor"]
+    },
+    {
+      "name": "clearWin32CrtDescriptorHandle",
+      "entry": "0x00574720",
+      "end": "0x0057479A",
+      "sha256": "43af4c839f4d2eae294ec73bcfb72a6461a81dbd79f3a2d8810bb8f9f7225cdd",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "jae", "je", "jmp", "jne", "lea", "mov", "or", "pop", "push", "ret", "sar", "shl", "sub", "test", "xor"]
+    },
+    {
+      "name": "windowsHandleFromCrtDescriptor",
+      "entry": "0x0057479A",
+      "end": "0x005747D7",
+      "sha256": "4e635f557cc9af9645e0e064ef0987b3a23647e0249dd6c349b3ceeeb611ebab",
+      "opcodes": ["and", "cmp", "jae", "je", "lea", "mov", "or", "ret", "sar", "test"]
+    },
+    {
+      "name": "openWin32CrtDescriptor",
+      "entry": "0x00574944",
+      "end": "0x00574BFD",
+      "sha256": "6ab49707fc5ab489f8baf64054f10a3d5c91857508bf35c2e8bde790c00302d9",
+      "opcodes": ["add", "and", "call", "cmp", "dec", "je", "jg", "jmp", "jne", "lea", "leave", "mov", "not", "or", "pop", "push", "ret", "sar", "shl", "sub", "test", "xor"]
     },
     {
       "name": "elapsedSeconds",
@@ -944,6 +1170,24 @@
       "address": "0x0061F538",
       "size": 8,
       "sha256": "d93508903633b2786b01a420c8ab817d090d38dbf08812d5a3444f3b30656bc4"
+    },
+    {
+      "name": "archiveStreamModes",
+      "address": "0x0065F088",
+      "size": 20,
+      "sha256": "27c5eb7ca8d9139e032e46020629c57a917242ffe207eb8fe982278246be246c"
+    },
+    {
+      "name": "initialCrtStreams",
+      "address": "0x0065F698",
+      "size": 640,
+      "sha256": "d1cc5eb2bd3f4bed0ecea0d7d19dc00d788525b4c8d9176089798b496a77acb2"
+    },
+    {
+      "name": "win32ToCrtFileErrors",
+      "address": "0x0065FB60",
+      "size": 360,
+      "sha256": "dc5aaf854d47b0fa4deddacb6ff02e9a7d99cb1ac06c16e03e587d4599067fbe"
     },
     {
       "name": "publishClockInitialSamplePending",
