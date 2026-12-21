@@ -102,10 +102,14 @@ export async function guideHarbour({ terminal, directory, capture, page, restore
             continue;
         }
         let request, path;
-        const drive = /^(forward|reverse)\s+(.+)$/.exec(command);
+        const drive = /^(forward|reverse|jump)\s+(.+)$/.exec(command);
+        const jump = drive?.[1] === 'jump';
         try {
             if (drive) {
-                const pairs = drive[2].trim().split(/\s+/);
+                const sections = drive[2].split(' / ');
+                assert(sections.length === (jump ? 2 : 1), 'Use jump 1315,172 / u1060 b920 -690');
+                if (jump) request = parseChords(sections[1]);
+                const pairs = sections[0].trim().split(/\s+/);
                 assert(pairs.length <= 8 && pairs.every(pair => /^-?\d{1,5},-?\d{1,5}$/.test(pair)),
                     'Use up to eight checkpoints, for example forward 2210,55 1880,-40');
                 path = pairs.map(pair => pair.split(',').map(Number));
@@ -132,7 +136,11 @@ export async function guideHarbour({ terminal, directory, capture, page, restore
             observe();
         });
         if (path) {
-            const result = await steerHarbour(page, path, { reverse: drive[1] === 'reverse', signal });
+            const result = await steerHarbour(page, path, { reverse: drive[1] === 'reverse', jump, signal });
+            if (result.status === 'released') {
+                if (request.keys.length) await play.burst(request.keys);
+                await play.pause(request.settle);
+            }
             await appendFile(join(directory, 'steering.jsonl'), JSON.stringify({ step: attempts.length, result }) + '\n');
             console.log(result.status, result.reason ?? 'Reached the requested road position');
         } else {

@@ -48,8 +48,14 @@ assert(straight.inputs.some(([, action, code]) => action === 'down' && code === 
 const turn = await check({ heading: -0.5 }, [[290, 40]], 'arrived');
 assert(turn.inputs.some(([, action, code]) => action === 'down' && code === 'ArrowLeft'));
 const reverse = await check({ heading: 0.35 }, [[-290, 40]], 'arrived', { reverse: true });
+const jump = await check({}, [[325, 0]], 'released', { jump: true });
+assert.deepEqual(jump.inputs.filter(row => row[2] === 'Space').map(row => row[1]), ['down', 'up']);
+assert(!jump.inputs.some(row => row[2] === 'ArrowDown'));
+assert(jump.reached[0].range < 6);
+assert.match((await check({}, [[-130, 0]], 'held', { jump: true })).reason, /missed/);
+assert.match((await check({ freeze: true }, [[255, 0]], 'held', { jump: true })).reason, /stale/);
 assert.equal(reverse.inputs[0][2], 'ArrowDown');
 assert(reverse.inputs.some(([, action, code]) => action === 'down' && code === 'ArrowLeft'));
 assert.match((await check({ blocked: true }, [[300, 0]], 'held')).reason, /blocked/);
 assert.match((await check({ freeze: true }, [[300, 0]], 'held')).reason, /stale/);
-console.log('Harbour straight, turn, reverse, brake, blocked and stale steering fixtures passed.');
+console.log('Harbour straight, turn, reverse, brake, jump, blocked and stale steering fixtures passed.');

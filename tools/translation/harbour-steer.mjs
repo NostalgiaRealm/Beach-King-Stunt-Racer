@@ -8,7 +8,7 @@ const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** Ordinary arrow-key assistance on an operator-confirmed, clear Harbour road. */
 export async function steerHarbour(page, points, {
-    reverse = false, radius = 38, maxMs = 12_000, staleMs = 500, minZ = 25, maxDetour = 150,
+    reverse = false, jump = false, radius = 38, maxMs = 12_000, staleMs = 500, minZ = 25, maxDetour = 150,
     signal, keyboard = page.keyboard, clock = () => performance.now(),
     pause = (ms, abort) => sleep(ms, undefined, { signal: abort }),
 } = {}) {
@@ -17,11 +17,12 @@ export async function steerHarbour(page, points, {
     'Supply up to eight verified [x,y] road checkpoints');
     assert(typeof reverse === 'boolean' && radius >= 12 && radius <= 100 && maxMs >= 800 && maxMs <= 30_000
         && staleMs >= 180 && staleMs <= 1000 && Number.isFinite(minZ) && maxDetour >= 40 && maxDetour <= 450);
+    assert(typeof jump === 'boolean' && !(jump && reverse));
     const start = clock(), deadline = start + maxMs;
     const throttle = reverse ? 'ArrowDown' : 'ArrowUp';
     const brake = reverse ? 'ArrowUp' : 'ArrowDown';
     const held = new Set();
-    const report = { status: 'held', reverse, points: points.map(point => [...point]), inputs: [], samples: [], reached: [] };
+    const report = { status: 'held', reverse, jump, points: points.map(point => [...point]), inputs: [], samples: [], reached: [] };
     let pose, lastAt = start, freshSince = start, speed = 0, yaw = 0;
     let waypoint = 0, legRange, moveAnchor, movedAt = start, brakingAt = null, brakeReleased = null;
 
@@ -69,7 +70,7 @@ export async function steerHarbour(page, points, {
                 await pause(40, signal);
                 continue;
             }
-            if (next.upZ < 0.90 || Math.abs(next.nose[2]) > 0.27 || next.position[2] < minZ) {
+            if (next.upZ < 0.90 || Math.abs(next.nose[2]) > (jump ? 0.42 : 0.27) || next.position[2] < minZ) {
                 pose = next;
                 return finish('buggy outside the dry, upright steering envelope');
             }
@@ -104,7 +105,20 @@ export async function steerHarbour(page, points, {
             report.samples.push({ at: Math.round(now - start), waypoint, range, speed, turn, pose });
             if (range > legRange + maxDetour) return finish('left the checkpoint approach');
 
-            if (goal && (range <= radius || brakingAt !== null || brakeReleased !== null)) {
+            if (goal && jump) {
+                // Release Space as the visible front of the buggy crosses
+                // the selected lip. The operator supplies the landing keys.
+                const dx = target[0] - pose.position[0], dy = target[1] - pose.position[1];
+                const remaining = dx * pose.nose[0] + dy * pose.nose[1];
+                if (remaining <= Math.max(3, speed * 14)) {
+                    if (range > radius || speed < 0.08 || !held.has('Space')) return finish('missed jump approach');
+                    await apply(throttle);
+                    report.reached.push({ point: waypoint, pose, range });
+                    report.status = 'released';
+                    return finish(null);
+                }
+            }
+            if (goal && !jump && (range <= radius || brakingAt !== null || brakeReleased !== null)) {
                 if (brakeReleased === null && speed > 0.022) {
                     brakingAt ??= now;
                     if (now - brakingAt > 1550) return finish('failed to brake within the original stop budget');
@@ -121,7 +135,7 @@ export async function steerHarbour(page, points, {
                 }
             // Start straight on dry stone. From 300 units/s the actual brake
             // took about 144 units, including the keyboard-to-car delay.
-            } else if (goal && speed > 0.048 && range < 95 * speed + speed ** 2 / 0.00073) {
+            } else if (goal && !jump && speed > 0.048 && range < 95 * speed + speed ** 2 / 0.00073) {
                 brakingAt = now;
                 await apply(brake);
             } else {
@@ -133,9 +147,12 @@ export async function steerHarbour(page, points, {
                 if (Math.abs(turn) > 125) return finish('checkpoint too far behind the driving direction');
                 const error = turn - Math.max(-14, Math.min(14, yaw * 210));
                 const steer = (error > 0) !== reverse ? 'ArrowLeft' : 'ArrowRight';
-                await apply(throttle, ...(Math.abs(error) > (held.has(steer) ? 5 : 10) ? [steer] : []));
+                const turning = jump && goal
+                    ? range > 95 && Math.abs(error) > (held.has(steer) ? 3 : 6)
+                    : Math.abs(error) > (held.has(steer) ? 5 : 10);
+                await apply(throttle, ...(jump && goal ? ['Space'] : []), ...(turning ? [steer] : []));
             }
-            await pause(70, signal);
+            await pause(jump && goal && range < 110 ? 12 : 70, signal);
         }
         return finish('time budget expired');
     } finally {

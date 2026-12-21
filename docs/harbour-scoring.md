@@ -4,6 +4,30 @@
 
 Use the first driver in a clean Beach King profile. From Start, turn around on the stone plaza toward the large castle and the building with the red Safe Point above it. Follow the right-hand stone road alongside the canal, pass the paved arch with the hanging lantern, keep straight through the rock arch by the Square, and drive onto the beach. The scoring takeoff is the broad dirt ramp on the right beside the wooden ramps and the raised boardwalk. Aim from its base along the hill with a clear sandy landing beyond. The period St. Tropez guide likewise recommends the long ramp by the small houses and using wheelies on the return. [Observed Beach King approach](harbour-route.md#scoring-and-the-checked-route-segments) · [Period St. Tropez guide](https://www.jeuxvideo.com/wikis-soluce-astuces/guide-complet-st-tropez/193755)
 
+## Shallow water near Start
+
+On December 21 a separate Davilex English campaign round after [Restart Arena](../work/translation/web-a2-tests/guide6/practice-100-info.png) reached [45,250 points with no diamonds](../work/translation/web-a2-tests/guide6/practice-125-info.png). Three linked ski sequences on the Start paving [banked 6,900](../work/translation/web-a2-tests/guide6/practice-103-info.png). A [reverse nose wheelie and perfect landing](../work/translation/web-a2-tests/guide6/practice-104-hud.png) added 6,000. A later [3× notice](../work/translation/web-a2-tests/guide6/practice-107-hud.png) added nothing after the [recovery](../work/translation/web-a2-tests/guide6/practice-108-info.png).
+
+The most repeatable section was in the shallow basin by the yachts. The buggy started at (2953, 686, 145) facing 13.35° north of the positive world X axis. Drive toward the east wall, then reverse back to the same point, keeping the buggy out of the side curves. Four round trips ended near (2965, 683, 145) facing 13.26°. The second pair of keys in each move balances the buggy. Use the actual Info screen to check the bank after each landing.
+
+| Point in the same round | F1 score |
+|---|---:|
+| [Western end, 6:36](../work/translation/web-a2-tests/guide6/practice-115-hud.png) | [20,400](../work/translation/web-a2-tests/guide6/practice-115-info.png) |
+| [First return](../work/translation/web-a2-tests/guide6/practice-117-info.png) | 25,250 |
+| [Second return](../work/translation/web-a2-tests/guide6/practice-119-info.png) | 31,500 |
+| [Third return](../work/translation/web-a2-tests/guide6/practice-121-info.png) | 35,250 |
+| [Fourth return](../work/translation/web-a2-tests/guide6/practice-123-info.png) | 40,250 |
+| [Fifth return with a changed cadence, 5:41](../work/translation/web-a2-tests/guide6/practice-125-hud.png) | 45,250 |
+
+This 55-second section earned 24,850 points, about 27,100 per minute. The fifth return reached (2928, 694) facing 6.9°, close to the curved bank. This check covers five cycles. The score and line over a longer drive remain unverified.
+
+With the [guided input test](../tools/translation/guide-harbour.mjs), these were the first forward and reverse steps from that western end. Each token gives the held Up (`u`) or Down (`b`) arrow and optional W or S key, then milliseconds. A dash releases all keys. Later steps varied the initial throttle duration according to the braked position. [Input log](../work/translation/web-a2-tests/guide6/practice.jsonl) · [Displayed positions](../work/translation/web-a2-tests/guide6/trajectory.jsonl)
+
+```text
+u1030 uw110 u60 us125 u250 uw130 u420 us110 u60 uw135 u255 us130 u410 b1075 -650
+b1070 bs110 b60 bw125 b250 bs130 b420 bw110 b60 bs135 b255 bw130 b410 u1075 -650
+```
+
 ## Original PC beach run-up
 
 A fresh English Davilex campaign in the isolated `harbour-score` Wine profile reached the beach at **7:31** on the original timer. In this attempt, the driver turned around at Start, entered the shallow canal to the left of the paved arch, followed it toward open water and bore right through the rock arch to dry sand. The channel was drivable in this stretch and the buggy completed the route without a respawn. The captured inputs retain the individual spurts and stops for reproducing the approach with visual corrections. [Entering the canal](../work/reference/harbour-score/evidence/07-canal.png) · [Driving through the canal](../work/reference/harbour-score/evidence/08-water-return.png) · [Beach arrival](../work/reference/harbour-score/evidence/12-sand.png) · [Timed keyboard inputs](../work/reference/harbour-score/evidence/inputs.tsv)
