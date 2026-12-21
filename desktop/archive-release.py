@@ -10,6 +10,7 @@ import stat
 import subprocess
 from tempfile import TemporaryDirectory
 
+from electron_runtime import RUNTIMES, VERSION
 from stage_a2 import VERSION_PATTERN, tree_hashes, validate_stage
 
 
@@ -56,6 +57,9 @@ def check_package(directory, target, channel="preview", version=None):
     manifest = json.loads((directory / "build.json").read_text())
     if manifest["target"] != target or manifest.get("channel", "preview") != channel:
         raise ValueError(f"{directory} is not a prepared {channel} {target} package")
+    if (manifest.get("electron") != VERSION
+            or manifest.get("electronArchiveSha256") != RUNTIMES[target]):
+        raise ValueError(f"{directory} has an unexpected Electron version or runtime archive digest")
     check_portable_layout(directory, target, channel)
     resources = directory / ("Electron.app/Contents/Resources" if target.startswith("darwin-") else "resources")
     game_files = manifest["gameFiles"] if channel == "a2" else manifest["previewFiles"]
