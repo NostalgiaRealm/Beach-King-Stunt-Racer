@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "date": "2026-12-21",
+  "versionPair": [
+    "1.0.1",
+    "1.0.2"
+  ],
+  "browser": "HeadlessChrome/145.0.7632.6",
+  "testedEdition": "Davilex English",
+  "pins": {
+    "siteManifestSha256": {
+      "1.0.1": "4e357eac966dfda84747e85157331cb8d77fcb47c033d78d69fdb480a12f8ed1",
+      "1.0.2": "82795186b5b9dc568cc46b76f114fb03acf7debff4db9c26cc0ec6f0f66a387f"
+    },
+    "stableChooserSha256": {
+      "1.0.1": "cd86edca6bce04d5aa1f28df2d912865f05e30527b348aa693e7fc77220e8500",
+      "1.0.2": "72fee0cd36fcf063f5eca8a808ea6af647862d427c15b05ad257381bd56ed9d1"
+    },
+    "touchModuleSha256": {
+      "1.0.1": "8a67098cfd69210e6e45e633a302d98327909da00a83bdf891be7815dc8f6ec3",
+      "1.0.2": "02f26ef03e4d68b111db65f15cc26662e77edb44595644847cdefc014a083a55"
+    },
+    "unchangedPrograms": {
+      "davilex": {
+        "original": "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573",
+        "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+        "compact": "945a5addaf1cc7f248e382d634cb38e5980f39a644ecd7504e290e32618fa252"
+      },
+      "cosmi": {
+        "original": "a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f",
+        "wasm": "f79c1e230524c635413036f4a1d87ed2ece66f84f0e9ac30b833c31b1a803ac5",
+        "compact": "8368076144472961e00ae55768db9df075f1bd697654cb2e3514d26d68d158b8"
+      }
+    },
+    "unchangedMedia": {
+      "disc-web-db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf.game": {
+        "bytes": 437598514,
+        "etag": "\"db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf\""
+      },
+      "extras-web-11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458.game": {
+        "bytes": 84558563,
+        "etag": "\"11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458\""
+      }
+    }
+  },
+  "publicHTTPS": {
+    "url": "https://games.nostalgiarealm.com/beachkingstuntracer/",
+    "activationObservedUTC": "2026-12-21T08:23:28.628Z",
+    "activationResponse": {
+      "status": 200,
+      "cache": "no-cache",
+      "bytes": 6786,
+      "sha256": "72fee0cd36fcf063f5eca8a808ea6af647862d427c15b05ad257381bd56ed9d1"
+    },
+    "returning": {
+      "status": "pass",
+      "preSwitchCachedRanges": 46,
+      "beforeSwitchSave": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "firstOriginalLoad": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "renderScale": 0.75,
+      "harbour": {
+        "hudClock": [
+          "7:51",
+          "7:46"
+        ],
+        "movementGameUnits": 605.13,
+        "jumpAndLanding": true,
+        "pcmPeak": 0.17747,
+        "music": [
+          "music_sttropez_01.wav"
+        ]
+      },
+      "freshHarbourNetwork": {
+        "completed206Ranges": 12,
+        "payloadBytes": 44692544,
+        "cdpEncodedBytes": 44746938,
+        "matchedLocalRange": {
+          "start": 156830002,
+          "end": 161024305,
+          "actualBytes": 4194304,
+          "sha256": "22dc1146439bc2243f9e44cbba1909d0fe150e8232adadbbfc89336096068298"
+        }
+      },
+      "resaveAndIndependentLoad": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      }
+    },
+    "clean": {
+      "status": "pass",
+      "renderScaleAfterReopen": 0.75,
+      "harbour": {
+        "hudClock": [
+          "7:51",
+          "7:46"
+        ],
+        "movementGameUnits": 644.64,
+        "jumpAndLanding": true,
+        "pcmPeak": 0.12553,
+        "music": [
+          "music_sttropez_01.wav"
+        ]
+      },
+      "startupNetwork": {
+        "completed206Ranges": 46,
+        "payloadBytes": 95402572,
+        "cdpEncodedBytes": 95527790,
+        "matchedLocalRange": {
+          "start": 0,
+          "end": 1048575,
+          "actualBytes": 1048576,
+          "sha256": "bb438207d24657808db9a703484a1059391f99b54bbb413f437b2a6e0000c8cb"
+        }
+      },
+      "freshHarbourNetwork": {
+        "completed206Ranges": 12,
+        "payloadBytes": 44692544,
+        "cdpEncodedBytes": 44746938,
+        "matchedLocalRange": {
+          "start": 156830002,
+          "end": 161024305,
+          "actualBytes": 4194304,
+          "sha256": "22dc1146439bc2243f9e44cbba1909d0fe150e8232adadbbfc89336096068298"
+        }
+      },
+      "saveAndIndependentLoad": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      }
+    },
+    "oldTab": {
+      "status": "partial",
+      "runningReleaseAfterActivation": "1.0.1",
+      "sameDocumentObservedAfterActivation": true,
+      "preSwitchCachedRanges": 46,
+      "activeMovieWorkersAtSwitch": 0,
+      "originalHudReached": "7:51",
+      "freshHarbourNetwork": {
+        "completed206Ranges": 12,
+        "payloadBytes": 44692544,
+        "cdpEncodedBytes": 44746938,
+        "matchedLocalRange": {
+          "start": 156830002,
+          "end": 161024305,
+          "actualBytes": 4194304,
+          "sha256": "22dc1146439bc2243f9e44cbba1909d0fe150e8232adadbbfc89336096068298"
+        }
+      },
+      "limit": "The observer missed a helper import and stopped after the original HUD appeared. It closed that browser before throttle, the post-switch Save, and reopen were tested on the live old-tab case."
+    }
+  },
+  "privateHTTPS": {
+    "simulation": true,
+    "oldTab": {
+      "status": "pass",
+      "runningReleaseAfterActivation": "1.0.1",
+      "sameDocumentThroughHarbour": true,
+      "turnsAcrossSwitch": [
+        224,
+        665
+      ],
+      "preSwitchCachedRanges": 46,
+      "harbour": {
+        "hudClock": [
+          "7:51",
+          "7:46"
+        ],
+        "movementGameUnits": 605.39,
+        "jumpAndLanding": true,
+        "pcmPeak": 0.11957,
+        "music": [
+          "music_sttropez_01.wav"
+        ]
+      },
+      "freshHarbourNetwork": {
+        "completed206Ranges": 12,
+        "payloadBytes": 44692544,
+        "cdpEncodedBytes": 44700811,
+        "matchedLocalRange": {
+          "start": 156830002,
+          "end": 161024305,
+          "actualBytes": 4194304,
+          "sha256": "22dc1146439bc2243f9e44cbba1909d0fe150e8232adadbbfc89336096068298"
+        }
+      },
+      "originalExitChooserVersion": "1.0.2",
+      "renderScaleAfterIndependentReopen": 0.75,
+      "saveAndIndependentLoad": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      }
+    }
+  },
+  "scope": "Representative original Harbour drive, jump, audio and profile persistence. No newly unlocked progress or dual-stick gameplay was asserted by these update checks."
+}

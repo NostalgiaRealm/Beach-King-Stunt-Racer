@@ -1,0 +1,525 @@
+{
+  "version": "1.0.2",
+  "tag": "v1.0.2",
+  "tagObject": "a0872db4ec02049dc5a62f420f203610739aac14",
+  "commit": "9cdcd6a002db4e3f79fce6039afdba9dd6f911b5",
+  "inputsManifestSha256": "2f40f7d01d9da2d0eb0feb2016722befd82b91163c20a85b098726fc8b420063",
+  "python": "3.15.3",
+  "node": "v24.13.1",
+  "desktop": {
+    "win32-x64": {
+      "download": "beach-king-stunt-racer-a2-1.0.2-windows-x64.zip",
+      "sha256": "54b675674602bfd3079905e381623d96481cd6d87b49dbe2c085816b5bc82cd7",
+      "filesCompared": 138,
+      "rebuiltManifestSha256": "5fec74bfaeefbcb88507e2d1972f41b698e11a69c8c48b4f60ce9c092b860dd8"
+    },
+    "linux-x64": {
+      "download": "beach-king-stunt-racer-a2-1.0.2-linux-x64.tar.gz",
+      "sha256": "426413c0013f3d9bbb73f9b5e288264c75e066205ca80fd9a58eef95093a6e37",
+      "filesCompared": 137,
+      "rebuiltManifestSha256": "b3c67e189f77fdfe7e6ed533ab178a8dec4579125c415aec7c7f1d595b9bccd3"
+    },
+    "darwin-arm64": {
+      "download": "beach-king-stunt-racer-a2-1.0.2-macos-arm64.zip",
+      "sha256": "fb056c0f0f1a167bca4be8f4d3b76fb444541135e6033d82d412048616866785",
+      "filesCompared": 339,
+      "rebuiltManifestSha256": "1f59ad2f30375638cbcecc1b82bb8e203d9a2d99fd407bfce18c159ce604f114"
+    },
+    "darwin-x64": {
+      "download": "beach-king-stunt-racer-a2-1.0.2-macos-x64.zip",
+      "sha256": "d19b5fcfb996eb4f7551d4ed9e48a093e19ca0d21a1e6df5c95550bd604ac5ab",
+      "filesCompared": 339,
+      "rebuiltManifestSha256": "f589088bd1c9c3e40729c119433b4177001650bef323cf1909dab83592e225d8"
+    }
+  },
+  "assets": {
+    "SHA256SUMS.txt": {
+      "bytes": 455,
+      "sha256": "b6d5e30d45a44d4ef0cd3dddccdb663fcfb989e61838557d702f4c38acba5ba4"
+    },
+    "beach-king-stunt-racer-a2-1.0.2-linux-x64.tar.gz": {
+      "bytes": 542542365,
+      "sha256": "426413c0013f3d9bbb73f9b5e288264c75e066205ca80fd9a58eef95093a6e37"
+    },
+    "beach-king-stunt-racer-a2-1.0.2-macos-arm64.zip": {
+      "bytes": 539503241,
+      "sha256": "fb056c0f0f1a167bca4be8f4d3b76fb444541135e6033d82d412048616866785"
+    },
+    "beach-king-stunt-racer-a2-1.0.2-macos-x64.zip": {
+      "bytes": 543714535,
+      "sha256": "d19b5fcfb996eb4f7551d4ed9e48a093e19ca0d21a1e6df5c95550bd604ac5ab"
+    },
+    "beach-king-stunt-racer-a2-1.0.2-windows-x64.zip": {
+      "bytes": 577023614,
+      "sha256": "54b675674602bfd3079905e381623d96481cd6d87b49dbe2c085816b5bc82cd7"
+    },
+    "0d6b552ac244407aeb7f4a14689adb1947e37f831fba4a0601e91005354b8828.part": {
+      "bytes": 50331648,
+      "sha256": "0d6b552ac244407aeb7f4a14689adb1947e37f831fba4a0601e91005354b8828"
+    },
+    "2051d724a5834a44944a312bc85a1ed41827c1b066c1ddf16ceca6b2efdd0a41.part": {
+      "bytes": 11680,
+      "sha256": "2051d724a5834a44944a312bc85a1ed41827c1b066c1ddf16ceca6b2efdd0a41"
+    },
+    "23109a4cc93ab855b166da920274e1673fb961c8d174262e5410b34594973c19.part": {
+      "bytes": 18014208,
+      "sha256": "23109a4cc93ab855b166da920274e1673fb961c8d174262e5410b34594973c19"
+    },
+    "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30.part": {
+      "bytes": 26517,
+      "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+    },
+    "2fa1fc9dfbc6a4b9f8631e294d699abf52aed8591a48b2cf2dcaaa25f280065d.part": {
+      "bytes": 50331648,
+      "sha256": "2fa1fc9dfbc6a4b9f8631e294d699abf52aed8591a48b2cf2dcaaa25f280065d"
+    },
+    "3cbfffea8909ee709bf59530e1f7c553cd7628a9e06f410d97140cdd32937ef7.part": {
+      "bytes": 50331648,
+      "sha256": "3cbfffea8909ee709bf59530e1f7c553cd7628a9e06f410d97140cdd32937ef7"
+    },
+    "482c862daa3f2c9a14d77f495ec5cc0a16d14e9609f915337793289a14173a1b.part": {
+      "bytes": 50331648,
+      "sha256": "482c862daa3f2c9a14d77f495ec5cc0a16d14e9609f915337793289a14173a1b"
+    },
+    "490fdf7c20006562e28aa3505fe2d8b31c1ba231393a15cd84d78fe76100f359.part": {
+      "bytes": 11682,
+      "sha256": "490fdf7c20006562e28aa3505fe2d8b31c1ba231393a15cd84d78fe76100f359"
+    },
+    "51b27c6fcf151ca30d9ce9e2881abde1c85c6e1db78c9a50ac536e7e445f02ce.part": {
+      "bytes": 279,
+      "sha256": "51b27c6fcf151ca30d9ce9e2881abde1c85c6e1db78c9a50ac536e7e445f02ce"
+    },
+    "5fc7ff5dd39538efce019e832d66dcfeda6a456c0421fe5b3b45cb7c97862711.part": {
+      "bytes": 50331648,
+      "sha256": "5fc7ff5dd39538efce019e832d66dcfeda6a456c0421fe5b3b45cb7c97862711"
+    },
+    "637181e3a55bf68c9fb66b8f576955968404d0aa843cd1f1dd2949f6dc142eb8.part": {
+      "bytes": 184594,
+      "sha256": "637181e3a55bf68c9fb66b8f576955968404d0aa843cd1f1dd2949f6dc142eb8"
+    },
+    "66d81d8612c3a76eeda9b3fc94e8c1fc6f6146cd777a4906339cee3e572c930a.part": {
+      "bytes": 17699216,
+      "sha256": "66d81d8612c3a76eeda9b3fc94e8c1fc6f6146cd777a4906339cee3e572c930a"
+    },
+    "6bebab23c1580ed750f4d280fa8c8d7398386b84daac1c2c6bd8a96a7e83097b.part": {
+      "bytes": 50331648,
+      "sha256": "6bebab23c1580ed750f4d280fa8c8d7398386b84daac1c2c6bd8a96a7e83097b"
+    },
+    "6c1db023ccdb7b5ec576a60e2f6ff938a2397fbf63911308662eb1366feaba44.part": {
+      "bytes": 54618,
+      "sha256": "6c1db023ccdb7b5ec576a60e2f6ff938a2397fbf63911308662eb1366feaba44"
+    },
+    "6d3fc2576fd316937d6820b65066d6912ae51e76f7c6911de5f4b9257f6a4f97.part": {
+      "bytes": 50331648,
+      "sha256": "6d3fc2576fd316937d6820b65066d6912ae51e76f7c6911de5f4b9257f6a4f97"
+    },
+    "84f5cf013de75b298b04b33f5195aa5bfc26d23efb34dcb8a41bbeb45932401c.part": {
+      "bytes": 27623,
+      "sha256": "84f5cf013de75b298b04b33f5195aa5bfc26d23efb34dcb8a41bbeb45932401c"
+    },
+    "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b.part": {
+      "bytes": 11705387,
+      "sha256": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b"
+    },
+    "8f626461f0469f924b4ec21147ff66e04b7a7ed039a919c30ae220e93710e5f3.part": {
+      "bytes": 276597,
+      "sha256": "8f626461f0469f924b4ec21147ff66e04b7a7ed039a919c30ae220e93710e5f3"
+    },
+    "9949092f14488530a6e4127f90ed748264c5b85d21f657ffff3f2738d2286ee3.part": {
+      "bytes": 147,
+      "sha256": "9949092f14488530a6e4127f90ed748264c5b85d21f657ffff3f2738d2286ee3"
+    },
+    "9be49b5cb5bd7ac5fa29e8d79019834a478307ac4f8911d46bc3bb8d2b2031d1.part": {
+      "bytes": 50331648,
+      "sha256": "9be49b5cb5bd7ac5fa29e8d79019834a478307ac4f8911d46bc3bb8d2b2031d1"
+    },
+    "afa72db529d85088d830337c622b7ea6292347136b57737ab141ec6d09812e06.part": {
+      "bytes": 24028,
+      "sha256": "afa72db529d85088d830337c622b7ea6292347136b57737ab141ec6d09812e06"
+    },
+    "afb8d248e345d343a45f74a5666f850d1920fb5a0006621a5a45e570687933bf.part": {
+      "bytes": 644,
+      "sha256": "afb8d248e345d343a45f74a5666f850d1920fb5a0006621a5a45e570687933bf"
+    },
+    "b6e58783b6ecba65fe5adb8a147893efbfe42aac6d7d6e8e2d739d2269fe088a.part": {
+      "bytes": 32803,
+      "sha256": "b6e58783b6ecba65fe5adb8a147893efbfe42aac6d7d6e8e2d739d2269fe088a"
+    },
+    "da0f8481151f2c1aea69ef264b5d2c3ed4265f9c11fafb2cd05046fdfdf327d3.part": {
+      "bytes": 50331648,
+      "sha256": "da0f8481151f2c1aea69ef264b5d2c3ed4265f9c11fafb2cd05046fdfdf327d3"
+    },
+    "dddb51141344eb20b833623355322f371ed5954b04df08127dfb6880ebb967d0.part": {
+      "bytes": 50331648,
+      "sha256": "dddb51141344eb20b833623355322f371ed5954b04df08127dfb6880ebb967d0"
+    },
+    "ecd798e41bccd3d5d98454696a2143270fd09267a76f456a39209445b9dfd180.part": {
+      "bytes": 790707,
+      "sha256": "ecd798e41bccd3d5d98454696a2143270fd09267a76f456a39209445b9dfd180"
+    },
+    "eede455471adef49225fdb77b7d573fc5ff4609a6bfb49b9b2463c29ac69d98b.part": {
+      "bytes": 50331648,
+      "sha256": "eede455471adef49225fdb77b7d573fc5ff4609a6bfb49b9b2463c29ac69d98b"
+    },
+    "f79c1e230524c635413036f4a1d87ed2ece66f84f0e9ac30b833c31b1a803ac5.part": {
+      "bytes": 11713254,
+      "sha256": "f79c1e230524c635413036f4a1d87ed2ece66f84f0e9ac30b833c31b1a803ac5"
+    },
+    "fcf886d497b96d110819d056efd00a5d32a56c912787a9e2fa3dc219db9edfcd.part": {
+      "bytes": 155227,
+      "sha256": "fcf886d497b96d110819d056efd00a5d32a56c912787a9e2fa3dc219db9edfcd"
+    },
+    "manifest.json": {
+      "bytes": 5464,
+      "sha256": "2f40f7d01d9da2d0eb0feb2016722befd82b91163c20a85b098726fc8b420063"
+    },
+    "codec-source-SHA256SUMS": {
+      "bytes": 361,
+      "sha256": "a0d19aef4557e7900f60e019f278665ba2f9e1add44ad32ca52be44140e97cd9"
+    },
+    "codec-source-emfiberthreads-1.3.tar.gz": {
+      "bytes": 7802,
+      "sha256": "0fe933d7742de3b3213608e0fb087a1ae0d060604d5835f7c9cdfcee0fc8cbcb"
+    },
+    "codec-source-ffmpeg-9.0.2.tar.xz": {
+      "bytes": 12040788,
+      "sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
+    },
+    "codec-source-libav-beach-config.json": {
+      "bytes": 96,
+      "sha256": "7192a2aaa994cab2eb469f2eec5d07a7ca3ab47df744b24b01712eadcb23083e"
+    },
+    "codec-source-libav.js-6.11.9.0.2.tar.xz": {
+      "bytes": 4267908,
+      "sha256": "dffedc0d61111cbef849f3eb11acc8772b7c5d890a78fac7ecd4676ef8f6abad"
+    }
+  },
+  "site": {
+    "index.html": "72fee0cd36fcf063f5eca8a808ea6af647862d427c15b05ad257381bd56ed9d1",
+    "media/disc-web-db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf.game": "db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf",
+    "media/extras-web-11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458.game": "11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458",
+    "releases/1.0.2/cosmi/link.json": "2051d724a5834a44944a312bc85a1ed41827c1b066c1ddf16ceca6b2efdd0a41",
+    "releases/1.0.2/cosmi/program.wasm.bin": "8368076144472961e00ae55768db9df075f1bd697654cb2e3514d26d68d158b8",
+    "releases/1.0.2/disc-movie-decoder.mjs": "925f12277c9c1a69e7a4bc4bea2a4b1dab1dcafbbe3fa07a658d23c1212348bd",
+    "releases/1.0.2/disc-movie-worker.mjs": "89296420a8a8ac730882b39f3e5fec62fe58e20300f541cb505e504035e6cbb2",
+    "releases/1.0.2/fetch-retry.js": "9140df37c21abf0c96f4103861fdad41dd3677beec875d84ba82d7813a6558d2",
+    "releases/1.0.2/index.html": "aca86ee30b6e4a71968604b71df563888f137e2c741f9f351e796e9aa3930468",
+    "releases/1.0.2/licenses/berrry-wine.txt": "bd001ff0dfcd13740ccdad6d3972c673d70042be601efe498d2bffe677ef1416",
+    "releases/1.0.2/link.json": "490fdf7c20006562e28aa3505fe2d8b31c1ba231393a15cd84d78fe76100f359",
+    "releases/1.0.2/media-stream-host.mjs": "c7daaa5c8f6360cedb1ae71906d99c9463a7aab1f7d278bd60194a39a19fe894",
+    "releases/1.0.2/media/catalog.json": "a0441d225fa099f3bbcd32bc57cedbeadaf7c35c9f33e1690876c151579e1a38",
+    "releases/1.0.2/movie-codec/COPYING.LGPLv2.1": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+    "releases/1.0.2/movie-codec/LICENSE-libav.js.md": "afb8d248e345d343a45f74a5666f850d1920fb5a0006621a5a45e570687933bf",
+    "releases/1.0.2/movie-codec/SHA256SUMS": "51b27c6fcf151ca30d9ce9e2881abde1c85c6e1db78c9a50ac536e7e445f02ce",
+    "releases/1.0.2/movie-codec/ffmpeg-config.txt": "9949092f14488530a6e4127f90ed748264c5b85d21f657ffff3f2738d2286ee3",
+    "releases/1.0.2/movie-codec/libav-6.11.9.0.2-beach.wasm.mjs": "8f626461f0469f924b4ec21147ff66e04b7a7ed039a919c30ae220e93710e5f3",
+    "releases/1.0.2/movie-codec/libav-6.11.9.0.2-beach.wasm.wasm": "ecd798e41bccd3d5d98454696a2143270fd09267a76f456a39209445b9dfd180",
+    "releases/1.0.2/movie-codec/libav-beach.mjs": "84f5cf013de75b298b04b33f5195aa5bfc26d23efb34dcb8a41bbeb45932401c",
+    "releases/1.0.2/program.wasm.bin": "945a5addaf1cc7f248e382d634cb38e5980f39a644ecd7504e290e32618fa252",
+    "releases/1.0.2/recompiled/amstream.mjs": "b95193be3a1e9708768f4dc8fc6d10bd966375769685e7f0320d2063294f6b94",
+    "releases/1.0.2/recompiled/d3d7-webgl.mjs": "77ee7fd330d87c266faf07c2c8b912a0b51a06ad2b13a2fe3ff1d36fa1635938",
+    "releases/1.0.2/recompiled/davilex-application.mjs": "f93ebae94d64adeaa679328b82ac7a4660a3f7c102addc218a2af3f89973ff6d",
+    "releases/1.0.2/recompiled/direct3d7-vertex-buffers.mjs": "35b7f383891f275ba662cad7e16ae4bf3d6e88e50463d72b0db055162342ba26",
+    "releases/1.0.2/recompiled/direct3d7.mjs": "ef0054a3100755e4cc6bf6c8780be67d243afde75b27289f7fda593b7229fdc5",
+    "releases/1.0.2/recompiled/directdraw-discovery.mjs": "4f7902836c4bd9fb7067a22d9de2305725e0aa5ae5f53ab5d4b325119909a26d",
+    "releases/1.0.2/recompiled/directdraw-present.mjs": "d8c31292f52d1d2b8145743498a402b00e53fb945ccb31c17629089b5d041b3d",
+    "releases/1.0.2/recompiled/directdraw-surfaces.mjs": "e49305488828c7ca2e7b351af10febeef31588f8137a18945382d953edf89609",
+    "releases/1.0.2/recompiled/directinput-discovery.mjs": "316c88f0f944b3e070254b3580fa4aaf438460085ac95c0c57e5a848a0597dd9",
+    "releases/1.0.2/recompiled/directinput-keyboard.mjs": "ac0275476ac14b7964367a2b6d05a9f5e2f5f5547e09c5b8959676786d3435dd",
+    "releases/1.0.2/recompiled/disc-install.mjs": "3303d8eef02caf38a83202b80cddeae01a8b00c7b671aab42a617cf33cf7687c",
+    "releases/1.0.2/recompiled/gpu-stream-output.mjs": "81a028a9ded026c5eb9414c2816cb36e094235222511957f4e88255590529d3f",
+    "releases/1.0.2/recompiled/guest-continuations.mjs": "3e89e0b2657fa021c9b1be5f76b9018efa663920e6e5fd1cbdf2c4c60d771d52",
+    "releases/1.0.2/recompiled/guest-machine.mjs": "2a87be796c032118a536ac5a59506c87e5470aaea9dd3cb34998d7830640691a",
+    "releases/1.0.2/recompiled/harbour-frame-pump.mjs": "02b4bd45a8925ed7fcfb3396866bbfe20c84dbaaa8616f015bdfb696cad513cf",
+    "releases/1.0.2/recompiled/harbour-windows.mjs": "6a3910e240be7f38c2f4e0dd40a2f57d8b402a14eee58f9f25f4c072245a97b4",
+    "releases/1.0.2/recompiled/miles-streams.mjs": "e87908fdd039e056f470eb650b12e565fb08049213566da631ef404e52bf7a1c",
+    "releases/1.0.2/recompiled/pack-range-cache.mjs": "5ef0b68a645f892abba9c2668086612b59d3a9f20ead6c04d2b7248023972ea2",
+    "releases/1.0.2/recompiled/performance-counter.mjs": "3f355c4f50d5574d013bf8584fc0aa4f66fb98642c97b3e29ae0de275d4db793",
+    "releases/1.0.2/recompiled/player-controls.css": "ea16ef84374531759dc80a167147670dabb960346046b58bb71f942ffcf1ffd5",
+    "releases/1.0.2/recompiled/player-controls.mjs": "b8810859a2b38ef60eb660768728c17e4ceb7b1c60ca23c5c3ba3aa753c9c13b",
+    "releases/1.0.2/recompiled/player-input.mjs": "1fb6c44d0b09b7b758c4c04257ba4201c51c34e73426466d6b544a46f88184ff",
+    "releases/1.0.2/recompiled/player-settings.css": "921b5f489adda66f4a222556651a87f5f32570dc358c54241bb35eaab3d8108d",
+    "releases/1.0.2/recompiled/player-settings.mjs": "fd01dcec4f8df68b07697301968217f95981348e7f47da8fdd4662915e6f2772",
+    "releases/1.0.2/recompiled/player-touch.mjs": "02f26ef03e4d68b111db65f15cc26662e77edb44595644847cdefc014a083a55",
+    "releases/1.0.2/recompiled/player.mjs": "156c1ae960f66f6618f2f2920faaaeabac867b63969a571da7623597cd670bc9",
+    "releases/1.0.2/recompiled/profile.mjs": "f9f4ce6a6878825697bbce552f2356d38bc2fa18051e6fe4616fd64aa4d239f6",
+    "releases/1.0.2/recompiled/scene-target.mjs": "ab97fc1dce4dd3b72455235722ae332caa32ad9f66d8b53dfbdd06b58e55280f",
+    "releases/1.0.2/recompiled/web-archive.mjs": "91d26f4d03dbe704c45b4f9ec913663d4ed6a4c3ea280f49e962b8d77d25d2a7",
+    "releases/1.0.2/recompiled/win32-client-area.mjs": "1755f9eb922bba1a75f752e1dc85c9e4d3ad217b6e0b8eea3024f3718ca97fc1",
+    "releases/1.0.2/recompiled/win32-files.mjs": "7eb50ec3648bf8ac2d5bc0e16c8b0a838339eccf8032227f3b162a886d28cf41",
+    "releases/1.0.2/recompiled/win32-heap.mjs": "734df30ccd4418288a5363fc423f9cc8e6cdabe9f00b98c3143acf889c53e968",
+    "releases/1.0.2/recompiled/win32-locale.mjs": "2e01af48f7be72fe93ac40225d06fb0cf3b6660f2f96185fd25048b6bdc19979",
+    "releases/1.0.2/recompiled/win32-messages.mjs": "3f2ffe030fd6fc3a415bb7b36830bc0fd9e7bd795359a84be1d1ba14c8178a0d",
+    "releases/1.0.2/recompiled/win32-modules.mjs": "89641a94e5d8ea8b362e83e22561a2affebe230395823267291585d35e53520f",
+    "releases/1.0.2/recompiled/win32-version.mjs": "218ac478f3b4e2a10b7e994494e9ca7c31c56990c0367755263d8250c048c593",
+    "releases/1.0.2/recompiled/win32-windows.mjs": "462442966d0ef5383a291304d6bc59bc14b59d28c59b3e52a4484ec1a1753c5d",
+    "releases/1.0.2/runtime/lib/byte-provider.js": "6c1db023ccdb7b5ec576a60e2f6ff938a2397fbf63911308662eb1366feaba44",
+    "releases/1.0.2/runtime/lib/filesystem.js": "637181e3a55bf68c9fb66b8f576955968404d0aa843cd1f1dd2949f6dc142eb8",
+    "releases/1.0.2/runtime/lib/iso9660.js": "afa72db529d85088d830337c622b7ea6292347136b57737ab141ec6d09812e06",
+    "releases/1.0.2/runtime/lib/zip-mount.js": "b6e58783b6ecba65fe5adb8a147893efbfe42aac6d7d6e8e2d739d2269fe088a"
+  },
+  "mirrors": {
+    "github": {
+      "repository": "https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer.git",
+      "release": "https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.2",
+      "source": {
+        "url": "https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/archive/refs/tags/v1.0.2.tar.gz",
+        "bytes": 59349059,
+        "sha256": "5bc65d09bbec94692faa5926cbfe75eda911a628efbed456443478829135613a"
+      },
+      "filesCompared": 594,
+      "downloadsVerified": 40,
+      "assetBytes": 2833483968,
+      "verifiedFromEarlierSignedOutInputs": 0,
+      "freshDownloads": 40
+    },
+    "gitlab": {
+      "repository": "https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer.git",
+      "release": "https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.2",
+      "source": {
+        "url": "https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/archive/v1.0.2/Beach-King-Stunt-Racer-v1.0.2.tar.gz",
+        "bytes": 59349387,
+        "sha256": "c12704010ac9947bf277262a24623f60b53a81241444278632720c3f7b1dbfbe"
+      },
+      "filesCompared": 594,
+      "downloadsVerified": 40,
+      "assetBytes": 2833483968,
+      "verifiedFromEarlierSignedOutInputs": 35,
+      "freshDownloads": 5
+    }
+  },
+  "independentBrowser": {
+    "version": "1.0.2",
+    "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+    "drive": {
+      "countdown": [
+        471,
+        466
+      ],
+      "displacement": 645.3732878599842,
+      "start": [
+        2768.773193359375,
+        362.9171447753906,
+        220.56204223632812
+      ],
+      "takeoff": [
+        2695.512451171875,
+        447.1939392089844,
+        220.16969299316406
+      ],
+      "flight": [
+        2512.67041015625,
+        657.5231323242188,
+        231.9002227783203
+      ],
+      "descended": [
+        2345.38330078125,
+        849.9957275390625,
+        219.10130310058594
+      ],
+      "arenaFrames": 223,
+      "peak": 0.6139460802078247,
+      "samples": 50,
+      "music": [
+        "data\\music\\music_sttropez_01.wav"
+      ]
+    },
+    "transport": {
+      "ranges": 60,
+      "payloadBytes": 140095118,
+      "exactSourceFiles": [
+        "recompiled/player.mjs",
+        "link.json",
+        "media/catalog.json",
+        "program.wasm.bin",
+        "movie-codec/libav-6.11.9.0.2-beach.wasm.wasm"
+      ],
+      "validators": [
+        "\"db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf\"",
+        "\"11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458\""
+      ]
+    },
+    "saved": {
+      "bytes": 2428,
+      "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+    },
+    "loaded": {
+      "bytes": 2428,
+      "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+    },
+    "clockSamples": [
+      {
+        "name": "ready",
+        "readings": [
+          "7:35",
+          "7:54",
+          "7:32",
+          "7:52",
+          "7:52",
+          "7:51"
+        ],
+        "ocr": "7:51"
+      },
+      {
+        "name": "after-jump",
+        "readings": [
+          "7:47",
+          "7:46"
+        ],
+        "ocr": "7:46"
+      }
+    ]
+  },
+  "independentGitLabDrive": {
+    "version": "1.0.2",
+    "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+    "drive": {
+      "countdown": [
+        471,
+        466
+      ],
+      "displacement": 598.9728010646005,
+      "start": [
+        2768.77099609375,
+        362.916748046875,
+        220.55577087402344
+      ],
+      "takeoff": [
+        2694.900146484375,
+        447.896240234375,
+        220.17013549804688
+      ],
+      "flight": [
+        2499.3408203125,
+        672.8525390625,
+        238.498779296875
+      ],
+      "descended": [
+        2375.822509765625,
+        814.9715576171875,
+        218.0353240966797
+      ],
+      "arenaFrames": 211,
+      "peak": 0.2493673861026764,
+      "samples": 52,
+      "music": [
+        "data\\music\\music_sttropez_01.wav"
+      ]
+    },
+    "transport": {
+      "ranges": 60,
+      "payloadBytes": 140095118,
+      "exactSourceFiles": [
+        "recompiled/player.mjs",
+        "link.json",
+        "media/catalog.json",
+        "program.wasm.bin",
+        "movie-codec/libav-6.11.9.0.2-beach.wasm.wasm"
+      ],
+      "validators": [
+        "\"db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf\"",
+        "\"11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458\""
+      ]
+    },
+    "clockSamples": [
+      {
+        "name": "ready",
+        "readings": [
+          "7:35",
+          "7:54",
+          "7:32",
+          "7:52",
+          "7:52",
+          "7:51"
+        ],
+        "ocr": "7:51"
+      },
+      {
+        "name": "after-jump",
+        "readings": [
+          "7:47",
+          "7:47",
+          "7:46"
+        ],
+        "ocr": "7:46"
+      }
+    ]
+  },
+  "offlineLinux": {
+    "channel": "a2",
+    "target": "linux-x64",
+    "electron": "45.3.2",
+    "releaseVersion": "1.0.2",
+    "manifest": "b3c67e189f77fdfe7e6ed533ab178a8dec4579125c415aec7c7f1d595b9bccd3",
+    "links": [
+      "lo"
+    ],
+    "routes": [],
+    "audioDbfs": {
+      "mean": -21.4,
+      "peak": -8.5
+    },
+    "reopenedScale": "0.75",
+    "checkpoints": [
+      "01-logo",
+      "02-intro",
+      "03-title",
+      "04-main",
+      "05-character",
+      "06-location",
+      "07-arena",
+      "08-loading",
+      "09-harbour",
+      "10-after-skip",
+      "11-grid",
+      "12-ready",
+      "13-drive",
+      "14-jump",
+      "15-land",
+      "16-pause",
+      "17-resume"
+    ]
+  },
+  "offlineWine": {
+    "passed": true,
+    "releaseVersion": "1.0.2",
+    "offline": true,
+    "gameplayPassed": true,
+    "manifestSha256": "5fec74bfaeefbcb88507e2d1972f41b698e11a69c8c48b4f60ce9c092b860dd8",
+    "archiveSha256": "54b675674602bfd3079905e381623d96481cd6d87b49dbe2c085816b5bc82cd7",
+    "archiveFilesCompared": 138,
+    "gameFilesChecked": 61,
+    "ordinaryCloseVerified": true,
+    "activation": {
+      "method": "keyboard-enter",
+      "witness": "original-logo"
+    },
+    "audio": {
+      "seconds": 5.206,
+      "rmsDb": -20.87,
+      "peakDb": -7.28
+    },
+    "clocks": [
+      "7:55",
+      "7:49"
+    ],
+    "checkpoints": [
+      "01-english-play-chooser",
+      "03-original-intro",
+      "04-original-title",
+      "05-campaign-highlight",
+      "06-choose-character",
+      "07-st-tropez-location",
+      "08-harbour-card",
+      "09-harbour-flythrough",
+      "10-live-harbour-before-throttle",
+      "12-original-pause-with-resume-highlight",
+      "13-resumed-original-harbour",
+      "14-original-pause-before-window-close"
+    ],
+    "resumeSeconds": {
+      "prior": 469,
+      "clock": 468
+    }
+  }
+}

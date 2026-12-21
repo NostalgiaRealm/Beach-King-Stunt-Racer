@@ -8,11 +8,17 @@ Use the [standalone export and hosting instructions](compiled-export.md#hosting)
 
 On December 21 the stable launcher switched from 1.0.1 to 1.0.2. The [delivery receipt](evidence/1.0.2/delivery.json) covers 61 files and two media ranges. A fresh touch-enabled Chromium session at 640×360 CSS pixels and DPR 2 started at the public chooser, reached Harbour with music, drove and jumped, moved from Jump to Stunt with throttle held, used the Super swipe, braked, paused and resumed. At this narrower width the transparent rim of the right stick crossed the tip of the crown. The center remained visible. The 800×360 Android layout left the crown clear. The retained 1.0.1 chooser and versioned payload are the rollback target.
 
+On the public site, a returning 1.0.1 profile loaded its previous save at 0.75× render scale in 1.0.2. A separate clean profile started with no prior progress. Both drove, jumped and landed in Harbour with music. Each saved through the original menu and loaded the same 2,428 bytes in a new browser process. The two runs completed 70 range responses with no errors. [Upgrade results](evidence/1.0.2/upgrade.json)
+
+The tab open during the live change reached Harbour and fetched 12 new ranges from the original media. The test stopped before driving because the observer lacked a function import. The complete old-tab drive and save check ran on a private HTTPS copy after that import was fixed.
+
 ## Private 1.0.2 checks
 
 The private Nginx server matched the 61 files in the delivery check and both media ranges against manifest SHA-256 `82795186b5b9dc568cc46b76f114fb03acf7debff4db9c26cc0ec6f0f66a387f`. Chromium reached Harbour, drove and jumped with music, and restored the original save after relaunch. It received 140,095,118 bytes in 60 ranges. A separate local rate-limit test passed through Save in 113 requests including HTTP 429 and 503 responses.
 
 The isolated HTTPS switch kept a 1.0.1 tab running while the stable launcher changed to 1.0.2. The old document advanced from turn 767 to 984. Normal Exit returned to the updated chooser. After an independent restart, Load read the same 2,428 bytes at 0.75× scale. SHA-256 was `25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e`. The initial observer stopped on a title confirmation label and then an OCR error reading Savegames. The corrected observer passed without a change to the player.
+
+In the follow-up, the same 1.0.1 document stayed active through the switch, drove and jumped with music, and fetched 44,692,544 bytes in 12 new ranges. The clock advanced from 7:51 to 7:46. The old player saved and exited to the 1.0.2 chooser. A new browser process loaded the matching 2,428-byte save and retained the 0.75× scale.
 
 ## Live 1.0.1 website
 

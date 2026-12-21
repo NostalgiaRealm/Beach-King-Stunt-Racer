@@ -63,6 +63,16 @@ Serve the rebuilt `site/` from a separate origin. Use a fresh browser profile to
 
 ## Public build results
 
+### Version 1.0.2
+
+On December 21, the public GitHub and GitLab tags both resolved to `9cdcd6a002db4e3f79fce6039afdba9dd6f911b5` (annotated tag `a0872db4ec02049dc5a62f420f203610739aac14`). Each host's generated source archive matched all 594 files in a fresh checkout. The [build record](evidence/1.0.2/public-builds.json) lists the separate archive hashes and the 40 release files totaling 2,833,483,968 bytes per host.
+
+The GitHub check downloaded all 40 files while signed out. The GitLab check verified all 40 registry digests and sizes, then downloaded the four desktop archives and their checksum file while signed out. It reused 35 unchanged input and codec files from the earlier signed-out GitLab download after rechecking each size and SHA-256 against 1.0.2.
+
+Each checkout rebuilt the browser export and all four desktop packages. Both exports matched the same 62 site files. File contents, permissions and link targets matched the release archives across 138 Windows entries, 137 Linux entries and 339 entries for each Mac architecture. Both source checkouts stayed clean. The [offline Linux and Windows checks](desktop-preview.md#release-102) used these same release files. Mac verification covered the archives only.
+
+Separate loopback sites served the two rebuilt exports to fresh Chromium profiles. Both games drove, jumped and landed in Harbour with music. The clock advanced from 7:51 to 7:46 on both runs. Each checked 60 partial responses carrying 140,095,118 bytes. The GitHub build also saved, exited and read the same 2,428-byte save in a new browser process with the 0.75× render scale intact.
+
 ### Version 1.0.1
 
 On December 21, the GitHub and GitLab releases both served annotated tag `v1.0.1` (tag object `bfd6d7f4fa517b522472711929f7f3945a2d005f`) at `d472345a72498eb668708605ae794e81e70db582`. The [download and build record](evidence/1.0.1/public-builds.json) lists each verified SHA-256. Each signed-out download supplied 40 release files totaling 2,833,461,951 bytes plus the tagged source archive. GitLab returned HTTP 429 after six files. Verification kept the six confirmed files, observed the full one-hour wait, and retrieved the other 34 files and generated source archive afterward. Each archive matched all 580 files in its own fresh checkout, including all 227 files of the original analysis. Both checkouts passed the research verification and remained clean.
