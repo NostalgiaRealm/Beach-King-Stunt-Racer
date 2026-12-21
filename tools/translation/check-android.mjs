@@ -16,6 +16,7 @@ const { values, positionals } = parseArgs({
         'wasm-sha256': { type: 'string' },
         'timeout-ms': { type: 'string', default: '240000' },
         'slow-cpu': { type: 'boolean' },
+        'load-check': { type: 'boolean' },
         warm: { type: 'boolean' },
         'device-captures': { type: 'boolean' },
         'use-blank-tab': { type: 'boolean' },
@@ -24,7 +25,7 @@ const { values, positionals } = parseArgs({
 });
 const usage = 'node tools/translation/check-android.mjs URL NEW_EVIDENCE_DIR --serial SERIAL --wasm-sha256 SHA256 '
     + '[--cdp http://127.0.0.1:9225] [--choice en|nl|de|fr|cosmi-en] [--timeout-ms 240000] '
-    + '[--device-captures] [--use-blank-tab] [--slow-cpu] [--warm]';
+    + '[--device-captures] [--use-blank-tab] [--slow-cpu] [--load-check] [--warm]';
 if (values.help) {
     console.log(usage);
     console.log('Use an isolated Android Chrome, an existing local stage and ADB forward/reverse ports.');
@@ -68,7 +69,7 @@ const selectors = {
 const result = {
     serial: values.serial, origin: address.origin, choice: values.choice, wasm: values['wasm-sha256'],
     states: [], requests: [], errors: [], touch: {}, rotations: [], cpuRate: values['slow-cpu'] ? 4 : 1,
-    milestones: {},
+    milestones: {}, loadCheck: Boolean(values['load-check']), warm: Boolean(values.warm),
 };
 let browser, page, cdp, rotation, failure;
 const mark = name => { result.milestones[name] = Math.round(performance.now()); };
@@ -230,10 +231,41 @@ function installObservers() {
         released: () => !document.querySelector('.bk-touch button[data-active]'),
     };
     window.__bkAndroidTouchEvents = [];
+    // Measure the first actual game frames in Android Chrome. Wall times in
+    // the runner include screenshots, ADB and waits for later animation frames.
+    const times = window.__bkLoadTimes = { selections: [] };
+    const stamp = () => {
+        const r = window.beachKingReport, g = r?.graphics;
+        if (r?.phase === 'error') return;
+        if (r?.phase === 'choice' && document.querySelector('main form button:enabled')) times.chooser ??= performance.now();
+        if (r?.movie?.includes('davilead') && g?.movieFrames) times.logo ??= performance.now();
+        if (window.__bkAndroidChecks.title(r)) times.title ??= performance.now();
+        if (r?.venue === 'harbour' && g?.arena) times.arena ??= performance.now();
+        if (active(r) && freshCar(r)) {
+            times.hud ??= performance.now();
+            if (times.gas && horizontal(times.startPosition, g.car) > 1) times.moved ??= performance.now();
+        }
+        if (!times.moved) requestAnimationFrame(stamp);
+    };
+    requestAnimationFrame(stamp);
+    addEventListener('submit', event => {
+        if (event.isTrusted && event.target.matches('main form')) times.play ??= performance.now();
+    }, { capture: true });
     for (const name of ['pointerdown', 'pointerup', 'pointercancel']) {
         addEventListener(name, event => {
             if (event.pointerType !== 'touch' || !event.isTrusted) return;
             const button = event.target.closest?.('button[data-key]');
+            if (name === 'pointerdown') {
+                const r = window.beachKingReport;
+                if (r?.movie?.includes('intro')) times.skipIntro ??= performance.now();
+                if (button?.dataset.key === 'ArrowUp' && active(r) && freshCar(r) && !times.gas) {
+                    times.gas = performance.now();
+                    times.startPosition = [...r.graphics.car];
+                }
+            }
+            if (name === 'pointerdown' && button?.dataset.key === 'Enter' && !times.arena) {
+                times.selections.push(performance.now());
+            }
             window.__bkAndroidTouchEvents.push({
                 type: name, pointer: event.pointerId, code: button?.dataset.key,
                 at: performance.now(), x: event.clientX, y: event.clientY,
@@ -387,6 +419,32 @@ async function runCheck() {
 
     await goToHarbour();
     await drive('portrait', 'right', 'touchEnd');
+    const times = result.browserTimes = await page.evaluate(() => window.__bkLoadTimes);
+    const selected = times.selections.at(-1);
+    assert(times.chooser <= times.play && times.play < times.logo && times.logo < times.title &&
+        times.title <= selected && selected < times.arena && times.arena <= times.hud,
+        'Expected Chrome to observe Play, the first logo, selection and both Harbour cameras in order');
+    result.loadingMs = {
+        chooser: Math.round(times.chooser), playToLogo: Math.round(times.logo - times.play),
+        selectionToArena: Math.round(times.arena - selected),
+        skipToTitle: Math.round(times.title - times.skipIntro),
+        gasToMovement: Math.round(times.moved - times.gas),
+    };
+    assert(times.skipIntro < times.title && times.hud <= times.gas && times.gas <= times.moved,
+        'Expected an intro skip followed by original menu, HUD and movement');
+    console.log('Chrome load times in ms', result.loadingMs);
+    if (!values['load-check']) await pauseRotateAndResume();
+    result.cacheHits = await page.evaluate(() => window.__bkAndroidCacheHits);
+    result.networkRanges = result.requests.filter(([, status, range]) => status === 206 && range).length;
+    if (values.warm) assert(result.cacheHits.length > 0, 'No matching cached disc response on reopening');
+    else assert(result.networkRanges > 0, 'No partial local disc response was observed on first launch');
+    assert(!result.errors.some(([scope]) => scope === 'page error' || scope === 'off-origin request'),
+        'Unexpected Android Chrome page error or off-origin fetch');
+    assert(result.states.some(snapshot => snapshot.graphics?.hud && snapshot.audioPeak > 0),
+        'The original mixer supplied no observable signal during driving');
+}
+
+async function pauseRotateAndResume() {
     await tap(selectors.brake, 620);
     await tap(selectors.back, 180);
     await until('paused', null, 22000);
@@ -420,14 +478,6 @@ async function runCheck() {
     await until('active', (await state()).graphics.frames, 15000);
     checkViewport(await capture('11-portrait-live-rotation', true), 'portrait');
     await layout('portrait', 'drive');
-    result.cacheHits = await page.evaluate(() => window.__bkAndroidCacheHits);
-    result.networkRanges = result.requests.filter(([, status, range]) => status === 206 && range).length;
-    if (values.warm) assert(result.cacheHits.length > 0, 'No matching cached disc response on reopening');
-    else assert(result.networkRanges > 0, 'No partial local disc response was observed on first launch');
-    assert(!result.errors.some(([scope]) => scope === 'page error' || scope === 'off-origin request'),
-        'Unexpected Android Chrome page error or off-origin fetch');
-    assert(result.states.some(snapshot => snapshot.graphics?.hud && snapshot.audioPeak > 0),
-        'The original mixer supplied no observable signal during driving');
 }
 
 try {

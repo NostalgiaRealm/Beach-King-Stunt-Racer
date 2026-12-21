@@ -13,6 +13,33 @@ Both HUD clocks advanced from [7:44](../work/translation/web-a2-tests/quiet-a2-v
 
 The [first host log](../work/translation/web-a2-tests/quiet-a2-v2-host.jsonl) and [repeat log](../work/translation/web-a2-tests/quiet-a2-v3-host.jsonl) show light background activity during the drives in the reserved slot. The [earlier 11.71 FPS sample](translation.md#measuring-harbour) had sustained competing work and a much shorter warm-up. Warm-up, input emulation, rasterization flags and load changed together, so those results cannot isolate the effect of any single change. Both builds used hardware WebGL.
 
+## Android Chrome load checks
+
+The [Android check](../tools/translation/check-android.mjs) used Chrome 134.0.6998.135 on a private Android 16 AVD, four vCPUs, 3 GiB guest RAM, SwANGLE, portrait 360×720 CSS at DPR 2 and a 720×1440 canvas under the address bar. The [proxy](../tools/translation/android-network-proxy.mjs) delayed each request by 140 ms and capped aggregate response data at 2 MiB/s. It covered the main page and the movie workers. The browser received a 4× CDP slowdown on the page target. Worker execution also shared the limited guest, with no separate per-worker throttle verified. The [host sampler](../work/translation/web-a2-tests/slow-android-8241-host.jsonl) recorded background activity including one or two busy external CPU threads early in the cold load. These observations describe the virtual device and connection.
+
+| December 21, unversioned test export | Chooser usable | Play to first logo | Skip intro to title | Select Harbour to first view | Gas to movement | HTTP responses | Response body bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Fresh origin](../work/translation/web-a2-tests/android-slow-cold1/result.json) | 1.69 s | 56.33 s | 5.48 s | 32.33 s | 0.53 s | [111](../work/translation/web-a2-tests/android-slow-cold1/traffic.jsonl) | 187,120,495 |
+| [New tab, same origin](../work/translation/web-a2-tests/android-slow-warm1/result.json) | 1.42 s | 3.30 s | 4.83 s | 8.61 s | 0.74 s | [52](../work/translation/web-a2-tests/android-slow-warm1/traffic.jsonl) | 0 |
+
+These intervals use the browser clock and exclude screenshot waits between inputs. The first run used 58 range responses carrying 173,495,642 bytes. Chrome reused all 58 on reopen and received 52 HTTP 304 responses. Both runs advanced the actual buggy using three simultaneous touches with a nonzero audio signal. The fresh run included a browser favicon lookup that returned 404. The first load fetched 55,622,815 bytes of game archive and 11,702,622 bytes of program code. Both original Harbour music tracks together accounted for 44,692,544 bytes.
+
+To reproduce, serve the unversioned player on port 8233 and use a previously unused proxy port. Forward the owned emulator's Chrome debugging socket to 9228 and reverse only the proxy port. Start the proxy in a separate terminal. Close it and remove both mappings after both tabs close.
+
+```bash
+node tools/translation/android-network-proxy.mjs 8241 8233 140 2097152
+```
+
+```bash
+for visit in cold warm; do
+  flags=()
+  if [ "$visit" = warm ]; then flags+=(--warm); fi
+  node tools/translation/check-android.mjs http://127.0.0.1:8241/ "work/android-$visit" \
+    --serial "$SERIAL" --cdp http://127.0.0.1:9228 --wasm-sha256 "$(jq -r .wasmSha256 "$STAGE/link.json")" \
+    --timeout-ms 350000 --device-captures --slow-cpu --load-check "${flags[@]}" || break
+done
+```
+
 ## Earlier interpreter preview in Chromium
 
 The test starts the original English game from the range-backed PC disc and its installed files. Chromium 145.0.7632.6 received the regular menu and driving inputs in a clean browser context at a 1080×840 viewport. The WebGL runs used the pinned Berrry source at `e03d9bee` with the lighting and DirectDraw origin fixes. The browser test substituted just the privately built `wine-assembly.wasm` over the same local preview. The baseline runtime SHA-256 is `543c1484dde8aa1d8b135cd96258cb20e1ed72e9b9a9f5d332596251be179c6e`. The batched runtime SHA-256 is `73151d7a999f1e88a57fb4eaa15825afbe911d300fdb03dc1658e1b862e19838`. [A/B harness](../work/reference/browser/performance/probe.cjs)
