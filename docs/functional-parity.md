@@ -2,6 +2,16 @@
 
 ## Compiled browser checks
 
+### Touch controls in 1.0.2
+
+In the compiled 1.0.1 player, four separate arrows could lose direction when a thumb crossed the gap between buttons. Steering while accelerating required separate presses. Gas and Brake duplicated the vertical axis. The new [controls](browser-controls.md#using-both-thumbs) use two captured contacts with independent horizontal and vertical directions. A2 Racer 4’s wheel supplies the absolute-position and sensitivity model. Beach King receives its original digital arrow and W/A/S/D inputs, with the same press and release thresholds as the controller. The left stick combines steering with gas, brake or reverse. The right stick combines roll and flip directions. Jump still takes effect on release. Sliding away from Super adds a direction with the same finger. The Menu arrows remain separate. Only the touch module and stylesheet changed in the compact game files.
+
+The [input test](../tools/translation/check-player-input.mjs) checked original DirectInput scan codes, diagonals, small movements, simultaneous keyboard and gamepad input, cancellation, focus, rotation and menu changes. The [layout test](../tools/translation/check-touch-layout.mjs) checked 96 layouts across four languages, two modes and twelve sizes. On the first landscape run the action column obscured the crown meter. Moving the buttons above the right stick cleared it in the [landscape retest](evidence/1.0.2/landscape.png). The [portrait retest](evidence/1.0.2/portrait.png) also shows both sticks and Jump held together.
+
+In [Android Chrome 134](evidence/1.0.2/android.json), European English reached Harbour from the chooser. A thumb held forward while the other released Jump and moved to a roll. The [Super swipe](evidence/1.0.2/super-swipe.png) held both Right Ctrl and a flip direction while driving. This verifies input delivery. A crown-qualified reward remains unverified. Lifting, cancelling, pausing and rotating cleared held directions. The first run of the final layout reused 58 cached ranges, failing the fresh-transfer assertion. The same export passed on a new loopback origin with 58 network ranges. The emulator verified mixer activity, not speaker output. No physical phone test was made.
+
+### Earlier release results
+
 The [public website](hosting.md#live-101-website) passed signed-out driving, a jump, music, Save, Exit, browser restart and Load on December 21. The private HTTPS update rehearsal covered a running tab and a returning profile across releases.
 
 **1.0.1 launcher.** The [keyboard regression](../tools/translation/check-chooser-focus.mjs) reproduced a hidden Tab stop on the covered canvas in 1.0.0. Chromium 145 and Firefox 146 both selected the edition control, Play, the edition control and Play with Tab, Tab, Shift+Tab and Tab in the patch. Enter started the original Davilex movie and moved focus to the game. The canvas remains inert while the chooser or its retry prompt is visible. A recursive comparison of the compact 1.0.0 and 1.0.1 exports found only the launcher HTML changed. The 1.0.0 gameplay and timing evidence below applies to the same compiled programs and renderer.

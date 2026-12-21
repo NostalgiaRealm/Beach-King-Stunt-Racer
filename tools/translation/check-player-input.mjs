@@ -145,25 +145,56 @@ assert.equal(scan(0xc8), 0);
 assert(!send('keydown', 'ArrowUp'));
 assert.equal(frames.size, 0);
 
+const captureOwners = new Map();
 class Element extends EventTarget {
     children = [];
-    dataset = {};
+    dataset = new Proxy({}, {
+        set(data, name, value) { data[name] = String(value); return true; },
+    });
     captures = new Set();
+    attributes = new Map();
+    style = { setProperty() {}, removeProperty() {} };
+    bounds = { left: 0, top: 0, width: 100, height: 100 };
 
     constructor(tag) { super(); this.tag = tag; }
-    append(element) { this.children.push(element); element.parentElement = this; }
+    append(...elements) {
+        for (const element of elements) {
+            this.children.push(element);
+            element.parentElement = this;
+        }
+    }
     remove() { this.parentElement.children = this.parentElement.children.filter(child => child !== this); }
-    setAttribute() {}
+    setAttribute(name, value) { this.attributes.set(name, String(value)); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
+    getBoundingClientRect() { return this.bounds; }
     contains(candidate) { return this === candidate || this.children.some(child => child.contains(candidate)); }
-    setPointerCapture(pointer) { this.captures.add(pointer); }
+    setPointerCapture(pointer) {
+        captureOwners.get(pointer)?.captures.delete(pointer);
+        captureOwners.set(pointer, this);
+        this.captures.add(pointer);
+    }
     hasPointerCapture(pointer) { return this.captures.has(pointer); }
-    releasePointerCapture(pointer) { this.captures.delete(pointer); }
+    releasePointerCapture(pointer) {
+        if (captureOwners.get(pointer) === this) captureOwners.delete(pointer);
+        this.captures.delete(pointer);
+    }
 
-    closest(selector) {
-        if ((selector === 'button[data-key]' && this.tag === 'button' && 'key' in this.dataset)
-            || (selector === '[data-driving]' && 'driving' in this.dataset)
-            || (selector === '.bk-touch-pad' && this.className?.split(' ').includes('bk-touch-pad'))) return this;
-        return this.parentElement?.closest(selector);
+    matches(selector) {
+        const parts = /^([a-z]+)?(?:\.([\w-]+))?(?:\[data-([\w-]+)(?:="([^"]+)")?\])?$/.exec(selector);
+        if (!parts) return false;
+        const [, tag, cls, attr, value] = parts;
+        const key = attr?.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+        return (!tag || this.tag === tag) && (!cls || this.className?.split(/\s+/).includes(cls))
+            && (!key || (key in this.dataset && (value === undefined || this.dataset[key] === value)));
+    }
+
+    closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector); }
+
+    querySelector(selector) {
+        for (const child of this.children) {
+            const match = child.matches(selector) ? child : child.querySelector(selector);
+            if (match) return match;
+        }
     }
 }
 
@@ -183,19 +214,54 @@ const [, overlay] = screen.children;
 assert.equal(overlay.hidden, true);
 style.dispatchEvent(new Event('load'));
 assert.equal(overlay.hidden, false);
-const [top, select, steering, drive] = overlay.children;
-const [stunts, pedals] = drive.children;
-const [gas, , jump] = pedals.children;
-assert.equal(gas.textContent, 'Gaz');
-assert.equal(select.children[0].textContent, 'Choisir');
+const top = overlay.querySelector('.bk-touch-top');
+const select = overlay.querySelector('.bk-touch-select').querySelector('button[data-key="Enter"]');
+const steering = overlay.querySelector('.bk-touch-steering');
+const menuLeft = steering.querySelector('button[data-dir="left"]');
+const menuRight = steering.querySelector('button[data-dir="right"]');
+const drive = overlay.querySelector('.bk-touch-stick[data-stick="drive"]');
+const tricks = overlay.querySelector('.bk-touch-stick[data-stick="tricks"]');
+const pedals = overlay.querySelector('.bk-touch-pedals');
+const [jump, superStunt, handbrake] = pedals.children;
+assert.deepEqual(pedals.children.map(element => element.dataset.key), ['Space', 'ControlRight', 'ShiftRight']);
+assert.equal(jump.textContent, 'Saut');
+assert.equal(select.textContent, 'Replacer');
+assert.equal(top.children[0].textContent, 'Pause');
+assert(drive && tricks && drive !== tricks);
+drive.bounds = { left: 20, top: 150, width: 100, height: 100 };
+tricks.bounds = { left: 280, top: 150, width: 100, height: 100 };
 
-function pointer(type, element, pointerId, isPrimary = false, listener = overlay) {
-    const event = Object.assign(new Event(type, { cancelable: true }), { button: 0, pointerType: 'touch', pointerId, isPrimary });
-    Object.defineProperty(event, 'target', { value: element });
-    listener.dispatchEvent(event);
+function pointer(type, element, pointerId, isPrimary = false, listener, position = {}) {
+    const captured = captureOwners.get(pointerId);
+    const recipient = type === 'pointerdown' ? element : captured ?? element;
+    const event = Object.assign(new Event(type, { cancelable: true }), {
+        button: type === 'pointermove' ? -1 : 0, pointerType: 'touch', pointerId, isPrimary, ...position,
+    });
+    Object.defineProperty(event, 'target', { value: recipient });
+    if (type === 'lostpointercapture') captured?.releasePointerCapture(pointerId);
+    if (listener) listener.dispatchEvent(event);
+    else {
+        for (let node = recipient; node && !event.cancelBubble; node = node.parentElement) node.dispatchEvent(event);
+    }
+    if (type === 'pointerup' || type === 'pointercancel') captured?.releasePointerCapture(pointerId);
     return event.defaultPrevented;
 }
 
+function stickPointer(type, stick, id, x = 0, y = 0, element = stick) {
+    const { left, top, width, height } = stick.getBoundingClientRect();
+    return pointer(type, element, id, false, undefined, { clientX: left + width / 2 + x, clientY: top + height / 2 + y });
+}
+
+function stickState(stick, x, y, active = true) {
+    assert.deepEqual([stick.dataset.x, stick.dataset.y, 'active' in stick.dataset], [String(x), String(y), active]);
+}
+
+function keysState(codes, pressed) {
+    for (const code of codes) assert.equal(scan(code), pressed ? 128 : 0, `DIK 0x${code.toString(16)}`);
+}
+
+stickState(drive, 0, 0, false);
+stickState(tricks, 0, 0, false);
 controls.pollGamepad();
 pad.buttons[7] = { value: 1 };
 pad.axes[2] = 0.7;
@@ -203,11 +269,27 @@ controls.pollGamepad();
 assert.equal(scan(0xc8), 128);
 assert.equal(scan(0x20), 128);
 assert(send('keydown', 'ArrowUp'));
-assert(pointer('pointerdown', gas, 1, true));
-assert(pointer('pointerdown', steering.children[2], 2));
+assert(stickPointer('pointerdown', drive, 2));
+assert(stickPointer('pointerdown', tricks, 4));
 assert(pointer('pointerdown', jump, 3));
-assert(pointer('pointerdown', stunts.children[0], 4));
-for (const key of [0xc8, 0xcb, 0x39, 0x11]) assert.equal(scan(key), 128);
+assert(captureOwners.has(2) && captureOwners.has(4), 'Each stick finger is captured independently');
+stickState(drive, 0, 0);
+stickState(tricks, 0, 0);
+stickPointer('pointermove', drive, 2, 4, -4);
+stickPointer('pointermove', tricks, 4, -4, 4);
+stickState(drive, 0, 0);
+stickState(tricks, 0, 0);
+keysState([0xcb, 0xcd, 0xd0, 0x11, 0x1e, 0x1f], false);
+stickPointer('pointermove', drive, 2, -40, -40);
+stickPointer('pointermove', tricks, 4, -40, 40);
+stickState(drive, -1, -1);
+stickState(tricks, -1, 1);
+keysState([0xc8, 0xcb, 0x39, 0x1f, 0x1e], true);
+stickPointer('pointerdown', drive, 22, 38, 0);
+assert(!captureOwners.has(22), 'A second finger cannot take over an already-held drive stick');
+stickPointer('pointermove', drive, 22, 38, 0);
+stickPointer('pointercancel', drive, 22, 38, 0);
+stickState(drive, -1, -1);
 pad.buttons[7] = null;
 pad.axes[2] = 0.38;
 controls.pollGamepad();
@@ -216,34 +298,125 @@ pad.axes[2] = 0.33;
 controls.pollGamepad();
 assert.equal(scan(0x20), 0);
 assert(send('keyup', 'ArrowUp'));
-assert.equal(scan(0xc8), 128, 'Another input source still owns throttle');
-pointer('pointerup', gas, 1);
+assert.equal(scan(0xc8), 128, 'The drive stick still owns throttle after gamepad and keyboard release');
+stickPointer('pointermove', tricks, 4, 4, 4);
+stickState(tricks, 0, 0);
+keysState([0x1f, 0x1e], false);
+assert(send('keydown', 'KeyD'));
+stickPointer('pointermove', tricks, 4, 40, -40, drive);
+stickState(tricks, 1, -1);
+stickState(drive, -1, -1);
+keysState([0x1f, 0x1e], false);
+keysState([0x11, 0x20], true);
 frame(now + 61);
-assert.equal(scan(0xc8), 0);
-hit = steering.children[3];
-pointer('pointermove', steering.children[2], 2);
-assert.equal(scan(0xcb), 0);
-assert.equal(scan(0xcd), 128);
-pointer('pointercancel', steering.children[3], 2);
-assert.equal(scan(0xcd), 0);
+stickPointer('pointerup', drive, 2);
+stickState(drive, 0, 0, false);
+stickState(tricks, 1, -1);
+keysState([0xc8, 0xcb], false);
+keysState([0x11, 0x20], true);
+assert(!captureOwners.has(2) && captureOwners.has(4));
+stickPointer('lostpointercapture', tricks, 4);
+stickState(tricks, 0, 0, false);
+assert.equal(scan(0x11), 0);
+assert.equal(scan(0x20), 128, 'Losing the trick finger leaves the keyboard owner in place');
+assert(send('keyup', 'KeyD'));
+assert.equal(scan(0x20), 0);
+
+assert(stickPointer('pointerdown', drive, 10, 30, 30));
+stickState(drive, 1, 1);
+keysState([0xcd, 0xd0], true);
+stickPointer('pointercancel', drive, 10);
+stickState(drive, 0, 0, false);
+keysState([0xcd, 0xd0], false);
+assert(stickPointer('pointerdown', drive, 11, 0, -40));
+assert(stickPointer('pointerdown', tricks, 12, 0, 40));
+target.dispatchEvent(new Event('orientationchange'));
+stickState(drive, 0, 0, false);
+stickState(tricks, 0, 0, false);
+keysState([0xc8, 0x1f, 0x39], false);
+assert(!captureOwners.size, 'Rotation clears all captured controls, including Jump');
+stickPointer('pointermove', drive, 11, 0, -40);
+stickPointer('pointermove', tricks, 12, 0, 40);
+keysState([0xc8, 0x1f], false);
+
+for (const [element, code] of [[superStunt, 0x9d], [handbrake, 0x36]]) {
+    assert(pointer('pointerdown', element, 13));
+    keysState([code], true);
+    pointer('pointercancel', element, 13);
+    keysState([code], false);
+}
+
+function superPointer(type, id, horizontalOffset = 0) {
+    return pointer(type, superStunt, id, false, undefined, { clientX: 410 + horizontalOffset, clientY: 260 });
+}
+
+assert(superPointer('pointerdown', 19));
+superPointer('pointermove', 19, 20);
+keysState([0x9d], true);
+keysState([0x20], false);
+stickState(tricks, 0, 0, false);
+superPointer('pointermove', 19, 60);
+stickState(tricks, 1, 0);
+keysState([0x9d, 0x20], true);
+frame(now + 61);
+superPointer('pointerup', 19, 60);
+stickState(tricks, 0, 0, false);
+keysState([0x9d, 0x20], false);
+
+assert(stickPointer('pointerdown', tricks, 20, -40, 0));
+assert(superPointer('pointerdown', 21));
+superPointer('pointermove', 21, 60);
+stickState(tricks, -1, 0);
+keysState([0x9d, 0x1e], true);
+keysState([0x20], false);
+superPointer('pointercancel', 21, 60);
+stickState(tricks, -1, 0);
+keysState([0x1e], true);
+keysState([0x9d], false);
+stickPointer('pointercancel', tricks, 20);
+stickState(tricks, 0, 0, false);
+keysState([0x1e], false);
 
 assert(pointer('pointerdown', top.children[0], 5));
 assert.equal(scan(0x01), 128, 'Back is the original Pause key');
+assert(stickPointer('pointerdown', drive, 14, 30, -30));
+assert(stickPointer('pointerdown', tricks, 15, -30, -30));
 controls.setMenuVisible(true);
 assert.equal(overlay.dataset.mode, 'menu');
-for (const key of [0x01, 0x39, 0x11]) assert.equal(scan(key), 0);
+assert.equal(select.textContent, 'Choisir');
+assert.equal(top.children[0].textContent, 'Retour');
+keysState([0x01, 0x39, 0x11, 0x1e, 0xc8, 0xcd], false);
+stickState(drive, 0, 0, false);
+stickState(tricks, 0, 0, false);
+assert(!captureOwners.size);
+assert(!stickPointer('pointerdown', drive, 14, 30, -30));
+assert(!stickPointer('pointerdown', tricks, 15, 30, -30));
 assert(!pointer('pointerdown', jump, 3));
-assert(pointer('pointerdown', select.children[0], 6));
+assert(pointer('pointerdown', menuLeft, 16));
+assert.equal(scan(0xcb), 128);
+hit = menuRight;
+pointer('pointermove', menuLeft, 16);
+assert.equal(scan(0xcb), 0);
+assert.equal(scan(0xcd), 128);
+pointer('pointercancel', menuRight, 16);
+assert.equal(scan(0xcd), 0);
+assert(pointer('pointerdown', select, 6));
 assert.equal(scan(0x1c), 128, 'Select is the original Enter action, including Resume');
-pointer('pointerup', select.children[0], 6);
+pointer('pointerup', select, 6);
 assert.equal(scan(0x1c), 128, 'Quick tap survives for a guest poll');
 frame(now + 61);
 assert.equal(scan(0x1c), 0);
 controls.setMenuVisible(false);
 
+assert(stickPointer('pointerdown', drive, 17, -40, 0));
+assert(stickPointer('pointerdown', tricks, 18, 40, 0));
 game.movies.active = {};
 controls.movieChanged();
 assert.equal(overlay.hidden, true);
+stickState(drive, 0, 0, false);
+stickState(tricks, 0, 0, false);
+keysState([0xcb, 0x20], false);
+assert(!captureOwners.size);
 controls.pollGamepad();
 pad.buttons[2] = { pressed: true };
 controls.pollGamepad();
@@ -326,4 +499,4 @@ target.document.head.children[0].dispatchEvent(new Event('load'));
 assert(!screen.children[1].hidden, 'Touch-first phones need controls immediately');
 phone();
 
-console.log('Player keyboard, mouse, gamepad, multi-touch, original DirectInput state, per-clip skip and focus cleanup passed.');
+console.log('Player keyboard, mouse, gamepad, independent touch sticks, original DirectInput state, per-clip skip and focus cleanup passed.');

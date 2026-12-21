@@ -60,11 +60,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const selectors = {
     select: '.bk-touch-select button[data-key="Enter"]',
     back: '.bk-touch-top button[data-key="Escape"]',
-    gas: '.bk-touch-pedals button[data-key="ArrowUp"]',
-    brake: '.bk-touch-pedals button[data-key="ArrowDown"]',
     jump: '.bk-touch-pedals button[data-key="Space"]',
-    right: '.bk-touch-steering button[data-dir="right"]',
-    left: '.bk-touch-steering button[data-dir="left"]',
+    drive: '.bk-touch-stick[data-stick="drive"]',
+    tricks: '.bk-touch-stick[data-stick="tricks"]',
 };
 const result = {
     serial: values.serial, origin: address.origin, choice: values.choice, wasm: values['wasm-sha256'],
@@ -148,6 +146,23 @@ async function point(selector) {
     }, undefined, { timeout: limit(8000) });
 }
 
+async function stickPoints(selector, id, positions) {
+    const locator = page.locator(selector);
+    await locator.waitFor({ state: 'visible', timeout: limit(9000) });
+    return locator.evaluate((element, { id, positions }) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return positions.map(([dx, dy]) => {
+            // Use real points within the circle, well outside its neutral zone.
+            const distance = Math.min(width, height) * 0.39 / (Math.hypot(dx, dy) || 1);
+            const hit = { x: x + width / 2 + dx * distance, y: y + height / 2 + dy * distance, id };
+            if (!element.contains(document.elementFromPoint(hit.x, hit.y))) {
+                throw new Error(`Touch stick ${element.dataset.stick} is occluded at ${dx},${dy}`);
+            }
+            return hit;
+        });
+    }, { id, positions }, { timeout: limit(8000) });
+}
+
 const touch = (type, touchPoints = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
 async function tap(selector, hold = 175) {
     const position = await point(selector);
@@ -162,23 +177,43 @@ async function rotate(angle) {
 }
 
 async function layout(orientation, mode) {
-    const buttons = await page.locator('.bk-touch').evaluate(controls => [...controls.querySelectorAll('button')]
-        .filter(button => button.getClientRects().length).map(button => {
-            const { x, y, width, height } = button.getBoundingClientRect();
-            return { key: button.dataset.key, text: button.textContent, x, y, width, height,
-                reachable: button.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
-        }), undefined, { timeout: limit(8000) });
-    const expected = mode === 'menu' ? 6 : 17;
-    assert.equal(buttons.length, expected, `Unexpected ${orientation} ${mode} touch layout`);
-    for (const [index, a] of buttons.entries()) {
+    const { buttons, sticks } = await page.locator('.bk-touch').evaluate(controls => {
+        const visible = selector => [...controls.querySelectorAll(selector)].filter(element => element.getClientRects().length);
+        const bounds = element => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height,
+                reachable: element.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+        };
+        return {
+            buttons: visible('button[data-key]').map(button => ({ key: button.dataset.key, text: button.textContent, ...bounds(button) })),
+            sticks: visible('.bk-touch-stick[data-stick]').map(stick => ({ name: stick.dataset.stick, ...bounds(stick) })),
+        };
+    }, undefined, { timeout: limit(8000) });
+    const expected = mode === 'menu' ? ['Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+        : ['Escape', 'Enter', 'F1', 'Home', 'Space', 'ControlRight', 'ShiftRight'];
+    assert.deepEqual(buttons.map(button => button.key).sort(), expected.sort(), `Unexpected ${orientation} ${mode} touch layout`);
+    assert.deepEqual(sticks.map(stick => stick.name).sort(), mode === 'menu' ? [] : ['drive', 'tricks']);
+    for (const stick of sticks) {
+        assert(stick.reachable && Math.abs(stick.width - stick.height) <= 2,
+            `Expected a reachable circular ${orientation} ${stick.name} stick`);
+    }
+    const targets = [...buttons, ...sticks.map(item => ({ ...item, text: item.name }))];
+    for (const [index, a] of targets.entries()) {
         assert(a.reachable, `Occluded ${orientation} ${mode} control: ${a.text}`);
-        for (const b of buttons.slice(index + 1)) {
+        for (const b of targets.slice(index + 1)) {
             const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
             const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
             assert(width <= 1 || height <= 1, `Overlapping ${orientation} controls: ${a.text}, ${b.text}`);
         }
     }
-    return buttons;
+    return { buttons, sticks };
+}
+
+const touchState = () => page.evaluate(() => window.__bkAndroidTouchState());
+
+async function expectSticks(drive, tricks, buttons = []) {
+    await until('sticks', { drive, tricks, buttons }, 9000);
+    return touchState();
 }
 
 function installObservers() {
@@ -207,6 +242,17 @@ function installObservers() {
     const freshCar = r => Array.isArray(r?.graphics?.car) && r.graphics.car.length === 3
         && r.graphics.car.every(Number.isFinite) && r.graphics.carFrame >= r.graphics.frames - 2;
     const horizontal = (left, right) => Math.hypot(left[0] - right[0], left[1] - right[1]);
+    function stick(name) {
+        const element = document.querySelector(`.bk-touch-stick[data-stick="${name}"]`);
+        return element && { active: element.hasAttribute('data-active'), x: Number(element.dataset.x), y: Number(element.dataset.y) };
+    }
+    function touchState() {
+        return { drive: stick('drive'), tricks: stick('tricks'),
+            buttons: [...document.querySelectorAll('.bk-touch button[data-active]')].map(button => button.dataset.key) };
+    }
+    const sameStick = (current, expected) => current && current.active === Boolean(expected)
+        && current.x === (expected?.[0] ?? 0) && current.y === (expected?.[1] ?? 0);
+    window.__bkAndroidTouchState = touchState;
     window.__bkAndroidChecks = {
         orientation: (_report, portrait) => document.hasFocus() && (portrait ? innerHeight > innerWidth : innerWidth > innerHeight),
         fullscreen: () => !!document.fullscreenElement && !document.querySelector('#beach-graphics-dialog').open,
@@ -228,7 +274,15 @@ function installObservers() {
             && r.graphics.frames > frames && horizontal(car, r.graphics.car) >= distance,
         paused: r => r?.venue === 'harbour' && r.graphics?.paused && !r.graphics?.hud
             && document.querySelector('.bk-touch')?.dataset.mode === 'menu',
-        released: () => !document.querySelector('.bk-touch button[data-active]'),
+        sticks: (_report, expected) => {
+            const current = touchState();
+            return sameStick(current.drive, expected.drive) && sameStick(current.tricks, expected.tricks)
+                && current.buttons.length === expected.buttons.length && expected.buttons.every(key => current.buttons.includes(key));
+        },
+        released: () => {
+            const current = touchState();
+            return sameStick(current.drive, null) && sameStick(current.tricks, null) && !current.buttons.length;
+        },
     };
     window.__bkAndroidTouchEvents = [];
     // Measure the first actual game frames in Android Chrome. Wall times in
@@ -243,6 +297,11 @@ function installObservers() {
         if (r?.venue === 'harbour' && g?.arena) times.arena ??= performance.now();
         if (active(r) && freshCar(r)) {
             times.hud ??= performance.now();
+            const drive = !times.gas && stick('drive');
+            if (drive?.active && drive.y === -1) {
+                times.gas = performance.now();
+                times.startPosition = [...g.car];
+            }
             if (times.gas && horizontal(times.startPosition, g.car) > 1) times.moved ??= performance.now();
         }
         if (!times.moved) requestAnimationFrame(stamp);
@@ -251,23 +310,25 @@ function installObservers() {
     addEventListener('submit', event => {
         if (event.isTrusted && event.target.matches('main form')) times.play ??= performance.now();
     }, { capture: true });
-    for (const name of ['pointerdown', 'pointerup', 'pointercancel']) {
+    const trackedSticks = new Map();
+    for (const name of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
         addEventListener(name, event => {
             if (event.pointerType !== 'touch' || !event.isTrusted) return;
             const button = event.target.closest?.('button[data-key]');
             if (name === 'pointerdown') {
                 const r = window.beachKingReport;
                 if (r?.movie?.includes('intro')) times.skipIntro ??= performance.now();
-                if (button?.dataset.key === 'ArrowUp' && active(r) && freshCar(r) && !times.gas) {
-                    times.gas = performance.now();
-                    times.startPosition = [...r.graphics.car];
-                }
+                const stickName = event.target.closest?.('.bk-touch-stick')?.dataset.stick;
+                if (stickName) trackedSticks.set(event.pointerId, stickName);
             }
             if (name === 'pointerdown' && button?.dataset.key === 'Enter' && !times.arena) {
                 times.selections.push(performance.now());
             }
+            const stick = trackedSticks.get(event.pointerId);
+            if (name === 'pointermove' && !stick) return;
+            if (name === 'pointerup' || name === 'pointercancel') trackedSticks.delete(event.pointerId);
             window.__bkAndroidTouchEvents.push({
-                type: name, pointer: event.pointerId, code: button?.dataset.key,
+                type: name, pointer: event.pointerId, code: button?.dataset.key, stick,
                 at: performance.now(), x: event.clientX, y: event.clientY,
             });
         }, { capture: true });
@@ -312,35 +373,96 @@ async function goToHarbour() {
 async function drive(orientation, steering, release) {
     const before = await capture(`06-${orientation}-before`);
     checkViewport(before, orientation);
-    const buttons = await layout(orientation, 'drive');
-    const receipt = result.touch[orientation] = { release, buttons, events: [] };
-    const set = await Promise.all(['gas', steering, 'jump'].map(code => point(selectors[code])));
-    const mark = await page.evaluate(() => window.__bkAndroidTouchEvents.length);
-    const touchPoints = set.map((position, index) => ({ ...position, id: index + 1 }));
-    await touch('touchStart', touchPoints.slice(0, 2));
+    const controls = await layout(orientation, 'drive');
+    const receipt = result.touch[orientation] = { release, ...controls, events: [] };
+    const x = steering === 'right' ? 1 : -1;
+    const driveAxes = [x, -1];
+    const trickAxes = [-x, -x];
+    const [[driveCenter, driveEdge], [trickCenter, trickEdge], jump] = await Promise.all([
+        stickPoints(selectors.drive, 1, [[0, 0], driveAxes]),
+        stickPoints(selectors.tricks, 2, [[0, 0], trickAxes]),
+        point(selectors.jump),
+    ]);
+    const from = await page.evaluate(() => window.__bkAndroidTouchEvents.length);
+    await touch('touchStart', [driveCenter, trickCenter]);
     try {
-        await sleep(limit(650));
-        await touch('touchStart', touchPoints);
-        const held = await page.locator('.bk-touch button[data-active]').evaluateAll(buttons => buttons.map(button => button.dataset.key));
-        receipt.held = held;
-        assert.deepEqual(new Set(held), new Set(['ArrowUp', steering === 'right' ? 'ArrowRight' : 'ArrowLeft', 'Space']));
-        await until('movement', { car: before.graphics.car, frames: before.graphics.frames, distance: 18 }, 6500);
+        receipt.center = await expectSticks([0, 0], [0, 0]);
+        await touch('touchMove', [driveEdge, trickEdge]);
+        receipt.diagonal = await expectSticks(driveAxes, trickAxes);
+        const beforeJump = await state();
+        await touch('touchStart', [driveEdge, trickEdge, { ...jump, id: 3 }]);
+        receipt.simultaneous = await expectSticks(driveAxes, trickAxes, ['Space']);
+        receipt.held = ['ArrowUp', x > 0 ? 'ArrowRight' : 'ArrowLeft',
+            ...(x > 0 ? ['KeyA', 'KeyW'] : ['KeyD', 'KeyS']), 'Space'];
+        await sleep(limit(350));
+        await until('active', beforeJump.graphics.frames + 2, 12000);
+        await until('movement', { car: before.graphics.car, frames: before.graphics.frames, distance: 18 }, 12000);
+        if (!values['load-check']) await capture('held-' + orientation);
     } finally {
         await touch(release);
-        receipt.events = await page.evaluate(from => window.__bkAndroidTouchEvents.slice(from), mark);
+        receipt.events = await page.evaluate(index => window.__bkAndroidTouchEvents.slice(index), from);
     }
-    await until('released', null, 4000);
+    await until('released', null, 9000);
+    receipt.neutral = await touchState();
     const after = await capture(`07-${orientation}-after`, true);
     checkViewport(after, orientation);
     const starts = receipt.events.filter(event => event.type === 'pointerdown');
-    assert.equal(new Set(starts.map(event => event.pointer)).size, 3, 'Expected three trusted Android Chrome touches');
-    assert.deepEqual(new Set(starts.map(event => event.code)), new Set(receipt.held));
-    assert.equal(new Set(receipt.events.filter(event => event.type === (release === 'touchEnd' ? 'pointerup' : 'pointercancel'))
-        .map(event => event.pointer)).size, 3, 'Expected every Android Chrome touch to finish');
+    const controlsDown = starts.map(event => event.stick ?? event.code);
+    assert.deepEqual(controlsDown.sort(), ['Space', 'drive', 'tricks'], 'Expected both sticks and Jump from trusted input');
+    const pointers = new Set(starts.map(event => event.pointer));
+    assert.equal(pointers.size, 3, 'Expected three trusted Android Chrome touches');
+    const moves = new Set(receipt.events.filter(event => event.type === 'pointermove').map(event => event.stick));
+    assert(moves.has('drive') && moves.has('tricks'), 'Both sticks must receive a trusted center-to-direction drag');
+    const finished = receipt.events.filter(event => event.type === (release === 'touchEnd' ? 'pointerup' : 'pointercancel'));
+    assert.deepEqual(new Set(finished.map(event => event.pointer)), pointers, 'Expected every Android Chrome touch to finish');
     assert(after.graphics.hud && after.graphics.arena && !after.graphics.paused);
     const distance = Math.hypot(after.graphics.car[0] - before.graphics.car[0], after.graphics.car[1] - before.graphics.car[1]);
     assert(distance >= 18, `The ${orientation} original buggy did not move enough`);
     receipt.distance = distance;
+}
+
+async function twoThumbActions() {
+    const [forward] = await stickPoints(selectors.drive, 1, [[0, -1]]);
+    const superStart = { ...await point('.bk-touch-pedals [data-key="ControlRight"]'), id: 2 };
+    const [roll] = await stickPoints(selectors.tricks, 3, [[1, 0]]);
+    const jump = { ...await point(selectors.jump), id: 2 };
+    await touch('touchStart', [forward, jump]);
+    try {
+        await expectSticks([0, -1], null, ['Space']);
+        await sleep(limit(300));
+        // Release just the right thumb and move it to the trick stick.
+        await touch('touchEnd', [jump]);
+        result.afterJump = await expectSticks([0, -1], null);
+        await touch('touchStart', [forward, roll]);
+        result.roll = await expectSticks([0, -1], [1, 0]);
+    } finally {
+        await touch('touchEnd');
+    }
+    await until('released', null, 9000);
+    await touch('touchStart', [forward, superStart]);
+    try {
+        await expectSticks([0, -1], null, ['ControlRight']);
+        await touch('touchMove', [forward, { ...superStart, y: superStart.y - 65 }]);
+        result.superSwipe = await expectSticks([0, -1], [0, -1], ['ControlRight']);
+        await capture('super-swipe');
+    } finally {
+        await touch('touchEnd');
+    }
+    await until('released', null, 9000);
+}
+
+async function brakeForPause() {
+    const [center, down] = await stickPoints(selectors.drive, 1, [[0, 0], [0, 1]]);
+    await touch('touchStart', [center]);
+    try {
+        await expectSticks([0, 0], null);
+        await touch('touchMove', [down]);
+        result.brake = await expectSticks([0, 1], null);
+        await sleep(limit(620));
+    } finally {
+        await touch('touchEnd');
+    }
+    await until('released', null, 9000);
 }
 
 async function prepareDevice() {
@@ -452,7 +574,7 @@ async function runCheck() {
 }
 
 async function pauseRotateAndResume() {
-    await tap(selectors.brake, 620);
+    await brakeForPause();
     await tap(selectors.back, 180);
     await until('paused', null, 22000);
     await tap('#beach-graphics-button');
@@ -461,7 +583,7 @@ async function pauseRotateAndResume() {
     await until('fitted', (await state()).graphics.frames, 15000);
     await until('paused', null, 14000);
     checkViewport(await capture('08-portrait-original-pause', true), 'portrait');
-    result.portraitPause = await layout('portrait', 'menu');
+    result.portraitPause = (await layout('portrait', 'menu')).buttons;
 
     await rotate(1);
     await until('fitted', (await state()).graphics.frames, 15000);
@@ -469,7 +591,7 @@ async function pauseRotateAndResume() {
     const paused = await capture('09-landscape-original-pause', true);
     checkViewport(paused, 'landscape');
     assert(paused.viewport.fullscreen, 'Android Chrome left fullscreen on rotation');
-    result.landscapePause = await layout('landscape', 'menu');
+    result.landscapePause = (await layout('landscape', 'menu')).buttons;
     await tap(selectors.select, 190);
     await until('active', paused.graphics.frames + 4, 24000);
     const resumed = await capture('10-landscape-original-resume');
@@ -480,7 +602,19 @@ async function pauseRotateAndResume() {
         result.resumeDistance = resumeDistance;
     }
     await drive('landscape', 'left', 'touchCancel');
-    await rotate(0);
+    await twoThumbActions();
+    const [center, edge] = await stickPoints(selectors.drive, 1, [[0, 0], [1, 0]]);
+    await touch('touchStart', [center]);
+    try {
+        await expectSticks([0, 0], null);
+        await touch('touchMove', [edge]);
+        result.rotationReset = { before: await expectSticks([1, 0], null) };
+        await rotate(0);
+        await until('released', null, 9000);
+        result.rotationReset.after = await touchState();
+    } finally {
+        await touch('touchCancel');
+    }
     await until('fitted', (await state()).graphics.frames, 15000);
     await until('active', (await state()).graphics.frames, 15000);
     checkViewport(await capture('11-portrait-live-rotation', true), 'portrait');

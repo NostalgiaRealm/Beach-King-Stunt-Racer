@@ -4,13 +4,15 @@
 
 The [original PC manual](https://oldgamesdownload.com/wp-content/uploads/Bikini_Beach_Stunt_Racer_Manual_Win_DE.pdf#page=12) credits William Deurwaarder as lead programmer, Ard Bonewald for product design and Lambert Wolterbeek Muller as senior producer. [Michigan State University Libraries](https://lib.msu.edu/rovi_game/961) lists Cosmi Corporation as publisher of the US PC edition.
 
-## [Play version 1.0.1 in your browser](https://games.nostalgiarealm.com/beachkingstuntracer/)
+## [Play version 1.0.2 in your browser](https://games.nostalgiarealm.com/beachkingstuntracer/)
 
-[Ready to Play](https://www.nostalgiarealm.com/ready-to-play/) · [GitHub downloads](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.1) · [GitLab downloads](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1) · [Release notes](docs/releases/1.0.1.md) · [Checksums](docs/evidence/1.0.1/SHA256SUMS.txt)
+[Ready to Play](https://www.nostalgiarealm.com/ready-to-play/) · [GitHub downloads](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.2) · [GitLab downloads](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.2) · [Release notes](docs/releases/1.0.2.md) · [Checksums](docs/evidence/1.0.2/SHA256SUMS.txt)
 
-Download a complete portable archive for Windows x64, Linux x64, Mac Intel or Mac Apple silicon. Extract the whole archive and launch the app. Choose an edition and press Play. With a keyboard, use Tab to reach Play and press Enter. The 1.0.1 launcher keeps focus on visible controls until the game starts. Both editions work offline. You can also [build and serve the browser game](docs/compiled-export.md) from the versioned inputs.
+Download a complete portable archive for Windows x64, Linux x64, Mac Intel or Mac Apple silicon. Extract the whole archive and launch the app. Choose an edition and press Play. With a keyboard, use Tab to reach Play and press Enter. Both editions work offline. You can also [build and serve the browser game](docs/compiled-export.md) from the versioned inputs.
 
-![A buggy jumps beside the yacht in St. Tropez Harbour](docs/evidence/1.0.0/harbour.png)
+On touchscreens, push **Drive** up for gas, down to brake or reverse, and sideways to steer. Hold and release **Jump** at takeoff. Move **Stunt** sideways to roll or vertically to flip. For a super stunt, slide your thumb from **Super** in the stunt direction.
+
+![The new touch sticks during a Harbour jump](docs/evidence/1.0.2/super-swipe.png)
 
 [Controls](docs/browser-controls.md) · [Desktop instructions](desktop/README.md) · [Build from source](docs/compiled-export.md#prepared-game-inputs) · [Hosting guide](docs/compiled-export.md#hosting) · [Verified public builds](docs/compiled-export.md#public-build-results)
 
@@ -18,7 +20,7 @@ Use **Options → Savegames → Save** before leaving. Return to the same editio
 
 ## What was tested
 
-**All five choices reached Harbour with controls and sound in Chromium.** The [browser checks](docs/functional-parity.md#compiled-browser-checks) also cover Firefox and WebKitGTK in European English. Android Chrome on a virtual device passed simultaneous touch input and full-screen rotation through [Pause](docs/evidence/1.0.1/landscape-pause.png) and [Resume](docs/evidence/1.0.1/landscape-resume.png). The [offline players](docs/desktop-preview.md#compiled-desktop-player) passed gameplay checks on Linux, Windows 10 and Wine. The [1.0.1 Harbour run](docs/browser-performance.md#release-101) averaged **44.75 FPS** on desktop Chromium at 8× CPU slowdown, 800×360 and DPR 2. Physical phone performance remains unmeasured.
+**All five choices reached Harbour with controls and sound in Chromium.** The [browser checks](docs/functional-parity.md#compiled-browser-checks) also cover Firefox and WebKitGTK in European English. Android Chrome on a virtual device passed simultaneous touch input and full-screen rotation through [Pause](docs/evidence/1.0.2/landscape-pause.png) and [Resume](docs/evidence/1.0.2/landscape-resume.png). The [offline players](docs/desktop-preview.md#compiled-desktop-player) passed gameplay checks on Linux, Windows 10 and Wine. The [1.0.2 Harbour run](docs/browser-performance.md#release-102) averaged **45.26 FPS** on desktop Chromium at 8× CPU slowdown, 800×360 and DPR 2. Physical phone performance remains unmeasured.
 
 **[Harbour cleared](docs/harbour-route.md#first-harbour-clear) with all seven diamonds and 121,150 points.** After a normal save, exit and restart in Chromium, the [Hall of Fame](docs/evidence/harbour/standings.png) retained fifth place. The saved music volume and [St. Tropez City unlock](docs/earned-progression.md#first-clear-and-reload) also survived. City loaded in Beach King, Highscore Run and Explore. Later arenas and the full campaign were outside the test scope. macOS verification covers archive contents only.
 
@@ -26,7 +28,7 @@ Open the cogwheel during play to change graphics or enter fullscreen. F9 hides o
 
 ## Technical references
 
-The earlier [interpreter preview](docs/full-parity.md) is retained for comparison. The released player uses the compiled programs and original data. The [live game](docs/hosting.md#live-101-website) passed a signed-out drive and a save across browser restarts. The [private HTTPS update rehearsal](docs/compiled-export.md#private-https-update-on-december-21) covers first launch, returning players and an open tab across a version change.
+The earlier [interpreter preview](docs/full-parity.md) is retained for comparison. The released player uses the compiled programs and original data. The [live game](docs/hosting.md#live-102-website) passed a signed-out two-stick drive, jump, Pause and Resume. The [private HTTPS update rehearsal](docs/hosting.md#private-102-checks) covers first launch, returning players and an open tab across a version change.
 
 - [PC media and executable index](original-game-decompiled/LLM_GUIDE.md)
 - [Build-time translation, startup checks and compiler coverage](docs/translation.md)

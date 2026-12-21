@@ -4,6 +4,16 @@
 
 Use the [standalone export and hosting instructions](compiled-export.md#hosting) for the A2 build. The server needs byte-range support, stable validators and the right MIME types, including `application/wasm`. Low limits on the game folder delay first play. The request limiter covers the program, codec and media downloads. The browser loads the initial HTML and module scripts, and the launcher offers Retry for required script and movie worker failures. [Startup recovery](compiled-export.md#startup-errors)
 
+## Live 1.0.2 website
+
+On December 21 the stable launcher switched from 1.0.1 to 1.0.2. The [delivery receipt](evidence/1.0.2/delivery.json) covers 61 files and two media ranges. A fresh touch-enabled Chromium session at 640×360 CSS pixels and DPR 2 started at the public chooser, reached Harbour with music, drove and jumped, moved from Jump to Stunt with throttle held, used the Super swipe, braked, paused and resumed. At this narrower width the transparent rim of the right stick crossed the tip of the crown. The center remained visible. The 800×360 Android layout left the crown clear. The retained 1.0.1 chooser and versioned payload are the rollback target.
+
+## Private 1.0.2 checks
+
+The private Nginx server matched the 61 files in the delivery check and both media ranges against manifest SHA-256 `82795186b5b9dc568cc46b76f114fb03acf7debff4db9c26cc0ec6f0f66a387f`. Chromium reached Harbour, drove and jumped with music, and restored the original save after relaunch. It received 140,095,118 bytes in 60 ranges. A separate local rate-limit test passed through Save in 113 requests including HTTP 429 and 503 responses.
+
+The isolated HTTPS switch kept a 1.0.1 tab running while the stable launcher changed to 1.0.2. The old document advanced from turn 767 to 984. Normal Exit returned to the updated chooser. After an independent restart, Load read the same 2,428 bytes at 0.75× scale. SHA-256 was `25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e`. The initial observer stopped on a title confirmation label and then an OCR error reading Savegames. The corrected observer passed without a change to the player.
+
 ## Live 1.0.1 website
 
 On December 21, [the public game](https://games.nostalgiarealm.com/beachkingstuntracer/) passed the [production checks](evidence/1.0.1/production.json). The first activation rolled back because Nginx used HTTP/1.1 chunked transfer for HTML and the verifier required a Content-Length header. The corrected verifier checks the complete decoded HTML length and SHA-256, rejects ambiguous framing and still requires explicit lengths for the other file types. After reactivation, both chooser URLs and all 59 versioned files matched, along with range and validator checks on both media packs.

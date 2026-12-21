@@ -1,0 +1,729 @@
+{
+  "chrome": "134.0.6998.135",
+  "choice": "en",
+  "passed": true,
+  "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+  "networkRanges": 58,
+  "errors": [],
+  "restoredRotation": [
+    "free"
+  ],
+  "resumeDistance": 0,
+  "rotations": [
+    {
+      "requested": 1,
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      }
+    },
+    {
+      "requested": 0,
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 360,
+        "cssHeight": 800,
+        "widthPixels": 720,
+        "heightPixels": 1600,
+        "angle": 0
+      }
+    }
+  ],
+  "touch": {
+    "portrait": {
+      "release": "touchEnd",
+      "buttons": [
+        {
+          "key": "Escape",
+          "text": "Pause",
+          "x": 8,
+          "y": 8,
+          "width": 50.1953125,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "F1",
+          "text": "Map",
+          "x": 63.1953125,
+          "y": 8,
+          "width": 44,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "Home",
+          "text": "Pipe",
+          "x": 112.1953125,
+          "y": 8,
+          "width": 44,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "Enter",
+          "text": "Reset",
+          "x": 250.6953125,
+          "y": 8,
+          "width": 47.3046875,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "Space",
+          "text": "Jump",
+          "x": 270.2421875,
+          "y": 477.046875,
+          "width": 76,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "ControlRight",
+          "text": "Super",
+          "x": 201.2421875,
+          "y": 477.046875,
+          "width": 62,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "ShiftRight",
+          "text": "Handbrake",
+          "x": 110.9921875,
+          "y": 477.046875,
+          "width": 83.25,
+          "height": 44,
+          "reachable": true
+        }
+      ],
+      "sticks": [
+        {
+          "name": "drive",
+          "x": 13.7578125,
+          "y": 531.046875,
+          "width": 151.1953125,
+          "height": 151.1953125,
+          "reachable": true
+        },
+        {
+          "name": "tricks",
+          "x": 195.046875,
+          "y": 531.046875,
+          "width": 151.1953125,
+          "height": 151.1953125,
+          "reachable": true
+        }
+      ],
+      "events": [
+        {
+          "type": "pointerdown",
+          "pointer": 11,
+          "stick": "drive",
+          "at": 45182.600000000006,
+          "x": 89.35546875,
+          "y": 606.64453125
+        },
+        {
+          "type": "pointerdown",
+          "pointer": 12,
+          "stick": "tricks",
+          "at": 45198.399999999994,
+          "x": 270.64453125,
+          "y": 606.64453125
+        },
+        {
+          "type": "pointermove",
+          "pointer": 12,
+          "stick": "tricks",
+          "at": 45511.100000000006,
+          "x": 228.94915771484375,
+          "y": 564.9491577148438
+        },
+        {
+          "type": "pointermove",
+          "pointer": 11,
+          "stick": "drive",
+          "at": 45511.3,
+          "x": 131.05084228515625,
+          "y": 564.9491577148438
+        },
+        {
+          "type": "pointerdown",
+          "pointer": 13,
+          "code": "Space",
+          "at": 46027.2,
+          "x": 308.2421875,
+          "y": 499.046875
+        },
+        {
+          "type": "pointerup",
+          "pointer": 11,
+          "stick": "drive",
+          "at": 49181.2,
+          "x": 131.05084228515625,
+          "y": 564.9491577148438
+        },
+        {
+          "type": "pointerup",
+          "pointer": 12,
+          "stick": "tricks",
+          "at": 49181.399999999994,
+          "x": 228.94915771484375,
+          "y": 564.9491577148438
+        },
+        {
+          "type": "pointerup",
+          "pointer": 13,
+          "at": 49181.5,
+          "x": 308.2421875,
+          "y": 499.046875
+        }
+      ],
+      "center": {
+        "drive": {
+          "active": true,
+          "x": 0,
+          "y": 0
+        },
+        "tricks": {
+          "active": true,
+          "x": 0,
+          "y": 0
+        },
+        "buttons": []
+      },
+      "diagonal": {
+        "drive": {
+          "active": true,
+          "x": 1,
+          "y": -1
+        },
+        "tricks": {
+          "active": true,
+          "x": -1,
+          "y": -1
+        },
+        "buttons": []
+      },
+      "simultaneous": {
+        "drive": {
+          "active": true,
+          "x": 1,
+          "y": -1
+        },
+        "tricks": {
+          "active": true,
+          "x": -1,
+          "y": -1
+        },
+        "buttons": [
+          "Space"
+        ]
+      },
+      "held": [
+        "ArrowUp",
+        "ArrowRight",
+        "KeyA",
+        "KeyW",
+        "Space"
+      ],
+      "neutral": {
+        "drive": {
+          "active": false,
+          "x": 0,
+          "y": 0
+        },
+        "tricks": {
+          "active": false,
+          "x": 0,
+          "y": 0
+        },
+        "buttons": []
+      },
+      "distance": 82.42106335552752
+    },
+    "landscape": {
+      "release": "touchCancel",
+      "buttons": [
+        {
+          "key": "Escape",
+          "text": "Pause",
+          "x": 8,
+          "y": 8,
+          "width": 50.1953125,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "F1",
+          "text": "Map",
+          "x": 63.1953125,
+          "y": 8,
+          "width": 44,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "Home",
+          "text": "Pipe",
+          "x": 112.1953125,
+          "y": 8,
+          "width": 44,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "Enter",
+          "text": "Reset",
+          "x": 690.6953125,
+          "y": 8,
+          "width": 47.3046875,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "Space",
+          "text": "Jump",
+          "x": 710.2421875,
+          "y": 137.4453125,
+          "width": 76,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "ControlRight",
+          "text": "Super",
+          "x": 641.2421875,
+          "y": 137.4453125,
+          "width": 62,
+          "height": 44,
+          "reachable": true
+        },
+        {
+          "key": "ShiftRight",
+          "text": "Handbrake",
+          "x": 550.9921875,
+          "y": 137.4453125,
+          "width": 83.25,
+          "height": 44,
+          "reachable": true
+        }
+      ],
+      "sticks": [
+        {
+          "name": "drive",
+          "x": 13.7578125,
+          "y": 191.4453125,
+          "width": 154.796875,
+          "height": 154.796875,
+          "reachable": true
+        },
+        {
+          "name": "tricks",
+          "x": 631.4453125,
+          "y": 191.4453125,
+          "width": 154.796875,
+          "height": 154.796875,
+          "reachable": true
+        }
+      ],
+      "events": [
+        {
+          "type": "pointerdown",
+          "pointer": 19,
+          "stick": "drive",
+          "at": 76657,
+          "x": 91.15625,
+          "y": 268.84375
+        },
+        {
+          "type": "pointerdown",
+          "pointer": 20,
+          "stick": "tricks",
+          "at": 76657.4,
+          "x": 708.84375,
+          "y": 268.84375
+        },
+        {
+          "type": "pointermove",
+          "pointer": 20,
+          "stick": "tricks",
+          "at": 77246,
+          "x": 751.5323486328125,
+          "y": 311.5323486328125
+        },
+        {
+          "type": "pointermove",
+          "pointer": 19,
+          "stick": "drive",
+          "at": 77246.1,
+          "x": 48.4676628112793,
+          "y": 226.15516662597656
+        },
+        {
+          "type": "pointerdown",
+          "pointer": 21,
+          "code": "Space",
+          "at": 78162.6,
+          "x": 748.2421875,
+          "y": 159.4453125
+        },
+        {
+          "type": "pointercancel",
+          "pointer": 19,
+          "stick": "drive",
+          "at": 83155.8,
+          "x": 48.4676628112793,
+          "y": 226.15516662597656
+        },
+        {
+          "type": "pointercancel",
+          "pointer": 20,
+          "stick": "tricks",
+          "at": 83156,
+          "x": 751.5323486328125,
+          "y": 311.5323486328125
+        },
+        {
+          "type": "pointercancel",
+          "pointer": 21,
+          "at": 83156,
+          "x": 748.2421875,
+          "y": 159.4453125
+        }
+      ],
+      "center": {
+        "drive": {
+          "active": true,
+          "x": 0,
+          "y": 0
+        },
+        "tricks": {
+          "active": true,
+          "x": 0,
+          "y": 0
+        },
+        "buttons": []
+      },
+      "diagonal": {
+        "drive": {
+          "active": true,
+          "x": -1,
+          "y": -1
+        },
+        "tricks": {
+          "active": true,
+          "x": 1,
+          "y": 1
+        },
+        "buttons": []
+      },
+      "simultaneous": {
+        "drive": {
+          "active": true,
+          "x": -1,
+          "y": -1
+        },
+        "tricks": {
+          "active": true,
+          "x": 1,
+          "y": 1
+        },
+        "buttons": [
+          "Space"
+        ]
+      },
+      "held": [
+        "ArrowUp",
+        "ArrowLeft",
+        "KeyD",
+        "KeyS",
+        "Space"
+      ],
+      "neutral": {
+        "drive": {
+          "active": false,
+          "x": 0,
+          "y": 0
+        },
+        "tricks": {
+          "active": false,
+          "x": 0,
+          "y": 0
+        },
+        "buttons": []
+      },
+      "distance": 47.23125087513058
+    }
+  },
+  "afterJump": {
+    "drive": {
+      "active": true,
+      "x": 0,
+      "y": -1
+    },
+    "tricks": {
+      "active": false,
+      "x": 0,
+      "y": 0
+    },
+    "buttons": []
+  },
+  "roll": {
+    "drive": {
+      "active": true,
+      "x": 0,
+      "y": -1
+    },
+    "tricks": {
+      "active": true,
+      "x": 1,
+      "y": 0
+    },
+    "buttons": []
+  },
+  "superSwipe": {
+    "drive": {
+      "active": true,
+      "x": 0,
+      "y": -1
+    },
+    "tricks": {
+      "active": true,
+      "x": 0,
+      "y": -1
+    },
+    "buttons": [
+      "ControlRight"
+    ]
+  },
+  "brake": {
+    "drive": {
+      "active": true,
+      "x": 0,
+      "y": 1
+    },
+    "tricks": {
+      "active": false,
+      "x": 0,
+      "y": 0
+    },
+    "buttons": []
+  },
+  "rotationReset": {
+    "before": {
+      "drive": {
+        "active": true,
+        "x": 1,
+        "y": 0
+      },
+      "tricks": {
+        "active": false,
+        "x": 0,
+        "y": 0
+      },
+      "buttons": []
+    },
+    "after": {
+      "drive": {
+        "active": false,
+        "x": 0,
+        "y": 0
+      },
+      "tricks": {
+        "active": false,
+        "x": 0,
+        "y": 0
+      },
+      "buttons": []
+    }
+  },
+  "screens": [
+    {
+      "name": "held-portrait",
+      "mode": "drive",
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "car": [
+        2759.169189453125,
+        380.33856201171875,
+        218.42726135253906
+      ],
+      "arenaFrames": 92,
+      "audioPeak": 0.1931827962398529
+    },
+    {
+      "name": "08-portrait-original-pause",
+      "mode": "menu",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 360,
+        "cssHeight": 800,
+        "widthPixels": 720,
+        "heightPixels": 1600,
+        "angle": 0
+      },
+      "car": [
+        2868.9267578125,
+        431.00897216796875,
+        220.3436737060547
+      ],
+      "arenaFrames": 183,
+      "audioPeak": 0.07946691662073135
+    },
+    {
+      "name": "09-landscape-original-pause",
+      "mode": "menu",
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "car": [
+        2868.9267578125,
+        431.00897216796875,
+        220.3436737060547
+      ],
+      "arenaFrames": 221,
+      "audioPeak": 0.11769940704107285
+    },
+    {
+      "name": "10-landscape-original-resume",
+      "mode": "drive",
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "car": [
+        2868.9267578125,
+        431.00897216796875,
+        220.3436737060547
+      ],
+      "arenaFrames": 261,
+      "audioPeak": 0.07044105231761932
+    },
+    {
+      "name": "held-landscape",
+      "mode": "drive",
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "car": [
+        2874.095703125,
+        440.5279235839844,
+        219.70957946777344
+      ],
+      "arenaFrames": 323,
+      "audioPeak": 0.18071714043617249
+    },
+    {
+      "name": "super-swipe",
+      "mode": "drive",
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "car": [
+        2690.768310546875,
+        499.3728332519531,
+        246.59043884277344
+      ],
+      "arenaFrames": 394,
+      "audioPeak": 0.07685549557209015
+    },
+    {
+      "name": "11-portrait-live-rotation",
+      "mode": "drive",
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 360,
+        "cssHeight": 800,
+        "widthPixels": 720,
+        "heightPixels": 1600,
+        "angle": 0
+      },
+      "car": [
+        2700.590576171875,
+        495.7634582519531,
+        241.75437927246094
+      ],
+      "arenaFrames": 429,
+      "audioPeak": 0.2544819116592407
+    }
+  ],
+  "priorWarmAttempt": {
+    "networkRanges": 0,
+    "cacheHits": 58,
+    "errors": [],
+    "reason": "The previous run used the same origin as the first prototype. It exercised the gestures and rotation but failed the uncached network assertion. A new origin was used for the successful run above.",
+    "superSwipe": {
+      "drive": {
+        "active": true,
+        "x": 0,
+        "y": -1
+      },
+      "tricks": {
+        "active": true,
+        "x": 0,
+        "y": -1
+      },
+      "buttons": [
+        "ControlRight"
+      ]
+    }
+  }
+}

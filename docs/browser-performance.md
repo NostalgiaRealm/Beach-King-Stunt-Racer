@@ -2,6 +2,10 @@
 
 ## Compiled Harbour on December 21
 
+### Release 1.0.2
+
+The [December 21 Harbour drive](evidence/1.0.2/drive.json) reached **45.26 FPS** with the new touch controls visible. Chromium 145.0.7632.6 rendered 430 new game frames across 430 animation callbacks and 429 distinct buggy positions in 9.5015 seconds. The route used the standard keyboard replay at 800×360 CSS pixels, DPR 2, Auto 1× and MSAA off on the Radeon RX 6700 XT through ANGLE Vulkan. After 12 seconds of warmup, the 8× CPU slowdown measured 8.50× on the calibration workload. Median frame time was 20.6 ms and the 95th percentile was 29.0 ms. Minimum guest heap headroom was 210,981,632 bytes, with no failed allocations. Sampled host occupancy peaked at 2.07 of 32 logical CPUs including the test. This is a desktop performance result. The Android emulator separately tested the gestures.
+
 ### Release 1.0.1
 
 At 07:51:45 CET the [1.0.1 drive](evidence/1.0.1/drive.json) averaged **44.75 FPS** with 425 new visible game frames, 425 animation callbacks and 425 distinct buggy positions over 9.4977 seconds. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan. The 800×360 touch viewport at DPR 2 produced a 1600×720 framebuffer at Auto 1× with MSAA off. CDP requested 8× CPU slowdown, with a calibration ratio of 8.40× and 12 seconds of warmup. Frame intervals were 21.3 ms median and 28.6 ms at the 95th percentile. The guest retained at least 210,983,904 bytes of heap headroom with zero allocation failures. Peak sampled host occupancy was 1.55 of 32 logical CPUs including the test. This measures a throttled desktop, with physical phone performance still unknown.

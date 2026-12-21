@@ -4,6 +4,10 @@
     z-index: 2;
     pointer-events: none;
     user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    --bk-stick: clamp(112px, min(42vw, 43vh), 182px);
+    --bk-inset: clamp(2px, 1.6vmin, 16px);
     --bk-cell: clamp(44px, min(12vw, 18vh), 52px);
     --bk-gap: 5px;
     --bk-left: max(8px, env(safe-area-inset-left));
@@ -12,20 +16,12 @@
     --bk-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
-.bk-touch[hidden], .bk-touch[data-mode="menu"] [data-driving] { display: none; }
-.bk-touch-top, .bk-touch-select, .bk-touch-steering, .bk-touch-right { position: absolute; }
+.bk-touch[hidden], .bk-touch[data-mode="menu"] [data-driving], .bk-touch[data-mode="drive"] [data-menu] { display: none; }
+.bk-touch-top, .bk-touch-select, .bk-touch-steering, .bk-touch-pedals { position: absolute; }
 .bk-touch-top, .bk-touch-select { top: var(--bk-top); }
 .bk-touch-top { left: var(--bk-left); display: flex; gap: var(--bk-gap); }
 .bk-touch-select { right: calc(var(--bk-right) + var(--beach-king-gear-clearance, 54px)); }
 .bk-touch-steering { left: var(--bk-left); bottom: var(--bk-bottom); }
-.bk-touch-right {
-    right: var(--bk-right);
-    bottom: var(--bk-bottom);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: var(--bk-gap);
-}
 
 .bk-touch button {
     pointer-events: auto;
@@ -49,24 +45,100 @@
 .bk-touch-pad [data-dir="down"] { grid-area: 3 / 2; }
 .bk-touch-pad [data-dir="left"] { grid-area: 2 / 1; }
 .bk-touch-pad [data-dir="right"] { grid-area: 2 / 3; }
-.bk-touch-pad-label {
+.bk-touch-stick {
+    position: absolute;
+    bottom: calc(var(--bk-bottom) + var(--bk-inset));
+    width: var(--bk-stick);
+    height: var(--bk-stick);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: 50%;
+    background: radial-gradient(circle, #07142185 0 47%, #06111f60 48% 65%, #051120b5 66% 68%, #ffffffa6 69% 70%, transparent 71%);
+    box-shadow: 0 2px 6px #0004, inset 0 0 0 1px #0006;
+}
+.bk-touch-stick[data-stick="drive"] {
+    left: calc(var(--bk-left) + var(--bk-inset));
+    --accent: #8deaff;
+}
+.bk-touch-stick[data-stick="tricks"] {
+    right: calc(var(--bk-right) + var(--bk-inset));
+    --accent: #ffd465;
+}
+.bk-touch-stick > * { pointer-events: none; }
+.bk-touch-thumb {
+    position: absolute;
+    inset: 29%;
+    border-radius: 50%;
     display: grid;
-    grid-area: 2 / 2;
     place-items: center;
-    color: #fff;
-    font: 600 11px/1 system-ui, sans-serif;
-    text-shadow: 0 1px 3px #000;
+    background: linear-gradient(#233e54e0, #0b192bea);
+    box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 5px #ffffff1a, 0 3px 6px #0006;
+    color: white;
+    font: 700 clamp(10px, calc(var(--bk-stick) * 0.083), 14px)/1 system-ui, sans-serif;
+    translate: var(--thumb-x, 0%) var(--thumb-y, 0%);
+    transition: translate 85ms ease-out;
+}
+.bk-touch-stick[data-active] .bk-touch-thumb {
+    transition: none;
+    background: var(--accent);
+    color: #081b30;
+    box-shadow: inset 0 0 0 2px #fff9, 0 2px 8px #0008;
+}
+.bk-touch-mark {
+    position: absolute;
+    width: 6%;
+    height: 6%;
+    border: solid white;
+    border-width: 3px 3px 0 0;
+    translate: -50% -50%;
+    filter: drop-shadow(0 1px 2px #0009);
+}
+.bk-touch-mark[data-dir="up"] { left: 50%; top: 14%; rotate: -45deg; }
+.bk-touch-mark[data-dir="down"] { left: 50%; top: 86%; rotate: 135deg; }
+.bk-touch-mark[data-dir="left"] { left: 14%; top: 50%; rotate: -135deg; }
+.bk-touch-mark[data-dir="right"] { left: 86%; top: 50%; rotate: 45deg; }
+.bk-touch-stick[data-y="-1"] [data-dir="up"], .bk-touch-stick[data-y="1"] [data-dir="down"],
+.bk-touch-stick[data-x="-1"] [data-dir="left"], .bk-touch-stick[data-x="1"] [data-dir="right"] {
+    border-color: var(--accent);
 }
 
-.bk-touch-pedals { display: grid; grid-template-columns: repeat(2, minmax(62px, auto)); gap: var(--bk-gap); }
-.bk-touch-pedals [data-key="ShiftRight"] { grid-column: span 2; }
+.bk-touch-pedals {
+    right: calc(var(--bk-right) + var(--bk-inset));
+    bottom: calc(var(--bk-bottom) + var(--bk-inset) + var(--bk-stick) + 10px);
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 7px;
+}
+.bk-touch-pedals button {
+    min-width: 62px;
+    border-radius: 24px;
+    padding-inline: 9px;
+    border-color: #fff9;
+}
+.bk-touch-pedals [data-key="Space"] {
+    min-width: 76px;
+    border: 2px solid #ffd465;
+}
+.bk-touch-pedals button[data-active] { background: #ffd465; }
 
-@media (orientation: landscape) and (min-width: 480px) {
-    .bk-touch-right { flex-direction: row; }
+/* Leave the crown to the left of the stunt stick visible. Keep the row
+   compact on short phones so it does not extend into the driving line. */
+@media (orientation: landscape) and (max-aspect-ratio: 21/10) {
+    .bk-touch { --bk-stick: clamp(112px, 33vh, 174px); }
+    .bk-touch-stick:not([data-active]) { opacity: 0.82; }
+}
+@media (orientation: landscape) and (max-width: 680px) {
+    .bk-touch-pedals { gap: 4px; }
+    .bk-touch-pedals button { min-width: 52px; padding-inline: 5px; font-size: 12px; }
+    .bk-touch-pedals [data-key="Space"] { min-width: 60px; }
 }
 
 @media (max-width: 359px) {
     .bk-touch-top, .bk-touch { --bk-gap: 3px; }
     .bk-touch-top button, .bk-touch-select button { padding-inline: 4px; font-size: 12px; }
     .bk-touch-select { right: calc(var(--bk-right) + var(--beach-king-gear-clearance, 48px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bk-touch-thumb { transition: none; }
 }

@@ -1,6 +1,6 @@
 # Browser controls
 
-## Compiled player 1.0.1
+## Compiled player 1.0.2
 
 In the launcher, use Tab and Shift+Tab to move between the edition selector and Play. Use the arrow keys to change the selection. Press Enter on Play. The game receives keyboard focus after startup. If an initial file fails to load, use Retry when available.
 
@@ -8,20 +8,28 @@ Use the keyboard, the on-screen touch controls or a controller your browser reco
 
 | Action | Keyboard | Touch | Standard gamepad (PlayStation/Xbox) |
 | --- | --- | --- | --- |
-| Steer or spin in the air | Left/Right | Steering pad left/right | Left stick or D-pad left/right |
-| Accelerate, brake or reverse | Up/Down | Gas/Brake | R2/RT to accelerate, L2/LT to brake or reverse |
+| Steer or spin in the air | Left/Right | Left stick left/right | Left stick or D-pad left/right |
+| Accelerate, brake or reverse | Up/Down | Left stick up/down | R2/RT to accelerate, L2/LT to brake or reverse |
 | Jump | Hold Space, then release | Hold Jump, then release | Hold Cross/A, then release |
 | Handbrake | Right Shift | Handbrake | L1/LB |
-| Barrel roll or flip | A/D to roll, W/S to flip forward/back | Stunt pad left/right to roll, up/down to flip | Right stick left/right to roll, up/down to flip |
-| Super or special stunt | Right Ctrl, with a stunt direction for super | Super, with a stunt direction for super | R1/RB, with a right-stick direction for super |
-| Navigate or choose a menu item | Arrows and Enter | Steering pad and Select | Left stick or D-pad and Circle/B |
-| Reset the buggy during play | Enter | Select | Circle/B |
-| Pause, go back or leave the flythrough | Escape | Back | Square/X or Options/Menu |
+| Barrel roll or flip | A/D to roll, W/S to flip forward/back | Right stick left/right to roll, up/down to flip | Right stick left/right to roll, up/down to flip |
+| Super or special stunt | Right Ctrl, with a stunt direction for super | Drag from Super for a super stunt, or press it alone for a special | R1/RB, with a right-stick direction for super |
+| Navigate or choose a menu item | Arrows and Enter | Menu arrows and Select | Left stick or D-pad and Circle/B |
+| Reset the buggy during play | Enter | Reset | Circle/B |
+| Pause, go back or leave the flythrough | Escape | Pause in play, Back in menus | Square/X or Options/Menu |
 | Skip one startup movie | E | Tap the game | Square/X or Options/Menu |
 | Open the map | F1 | Map | Triangle/Y |
 | Leave a quarter pipe while airborne | Home | Pipe | L3/left stick click |
 
-Open the **Graphics** cogwheel for fullscreen, resolution, render scale and MSAA. F9 toggles the cogwheel. On a touchscreen, tap the three dots to bring it back. Share/View opens or closes Graphics on a standard controller. Original crown and jump requirements still apply to stunts. [Original PC controls and stunt checklist](pc-play-checklist.md)
+### Using both thumbs
+
+Push the blue **Drive** stick up for gas and pull it down to brake or reverse. Move diagonally to turn while accelerating. Hold **Jump** with your right thumb and release it at takeoff. With your left thumb still on Drive, move the gold **Stunt** stick sideways for a roll or vertically for a flip. Let the stick return to center to stop rotating.
+
+For a super stunt, hold **Super** and slide that same thumb in the stunt direction. Holding Super and using the other stick separately also works. The game still decides when the crown and jump qualify. Lift either thumb to release its own controls. Pause and rotation clear held inputs.
+
+### Graphics and fullscreen
+
+Open the **Graphics** cogwheel for fullscreen, resolution, render scale and MSAA. F9 toggles the cogwheel. On a touchscreen, tap the three dots to bring it back. Share/View opens or closes Graphics on a standard controller. [Original PC controls and stunt checklist](pc-play-checklist.md)
 
 ### Stationary mouse look
 

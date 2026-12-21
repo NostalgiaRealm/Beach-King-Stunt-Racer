@@ -2,6 +2,14 @@
 
 ## Compiled desktop player
 
+### Release 1.0.2
+
+All four [archive checksums](evidence/1.0.2/SHA256SUMS.txt) passed. Every extracted tree matched its Electron 45.3.2 package including symlinks. Both Mac architectures received archive checks only. The offline Linux build passed Harbour driving, jumping, landing, Pause and Resume with only loopback available. Audio peaked at −8.5 dBFS and launch two retained 0.75× render scale.
+
+In a fresh offline Wine prefix, the untouched Windows x64 ZIP matched all 138 entries. The chooser was visible before input. Four Tabs and Enter started the original logo. Harbour accepted throttle, Pause and Resume, with the clock advancing from 7:49 to 7:48 after Resume. The 5.206-second stereo recording peaked at −7.28 dBFS. The app closed normally.
+
+In an isolated, offline Windows 10 guest, all 138 copied files matched. Two Tabs and Enter started the English game. The Harbour clock went from 7:56 to 7:52 under throttle, then from 7:48 to 7:45 after Pause and Resume. Stereo gameplay peaked at −9.10 dBFS. Quit Arena and Exit returned to the launcher. Closing it ended the game process.
+
 ### Release 1.0.1
 
 All four [archive checksums](evidence/1.0.1/SHA256SUMS.txt) passed. Every extracted tree matched its Electron 45.3.2 package, including symlinks. Both macOS targets received archive checks only. The offline Linux x64 build ran with only the loopback interface and passed driving, jumping, landing, Pause and Resume. Audio peaked at −6.2 dBFS. The next launch retained 0.75× render scale.
