@@ -1,8 +1,28 @@
 """Beach King's adapter to A2 Racer 4's original whole-program compiler."""
 import csv
 import json
+import struct
 from a2_continuations import admit_qhull
 from davilex_lift import PE_EDITIONS, require, sha256
+
+
+def declare_collision_return(compiler):
+    # This virtual call returns an x87 scalar. Both consumers are in successor
+    # blocks, beyond A2's block-local indirect-return inference. The original
+    # routine at slot +0x14 doubles and scales ST(0) before RET 8.
+    image = compiler.img
+    start = 0x47A750 - image.base
+    table = 0x622A40 - image.base
+    require(sha256(image.mem[start:start + 0x330]) ==
+            '60dd2c240b50eb0c06fe13ebf8b24ab7346b647050dde5ba49723ddb0956c7d2',
+            'Unexpected collision response body')
+    require(struct.unpack_from('<I', image.mem, table + 8)[0] == 0x47A750
+            and struct.unpack_from('<I', image.mem, table + 0x14)[0] == 0x47AA80,
+            'Unexpected original collision vtable')
+    caller = compiler.funcs[0x47A750]
+    require(any(i.addr == 0x47AA17 and i.mn == 'call'
+                for block in caller.blocks.values() for i in block.insns), 'Collision scalar call omitted')
+    caller.icall_ret.add(0x47AA17)
 
 
 def inventory_identity(inventory, edition, image_sha):
@@ -129,6 +149,7 @@ def discover(compiler, registers, reviewed):
         compiler.real_entries.update(candidates)
         compiler.discover()
     compiler.extra_callbacks = sorted(extra)
+    declare_collision_return(compiler)
     require(reviewed.keys() <= compiler.funcs.keys(), 'Original verified functions omitted by bulk compiler')
     require(all(compiler.img.text_lo <= addr < compiler.img.text_hi for addr in compiler.funcs),
             'Discovered a function outside the original text section')

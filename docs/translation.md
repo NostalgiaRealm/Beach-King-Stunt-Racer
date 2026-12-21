@@ -36,6 +36,23 @@ node tools/translation/check-linked-movies.mjs "$out" work/web-preview --menu > 
 
 In the [natural logo run](../work/translation/davilex-a2-movie-sqrt/test-natural.json) the original player reached end of stream, started the intro and accepted Escape. In the [second run](../work/translation/davilex-a2-movie-sqrt/test-both.json) separate presses skipped each clip. Both reached 19 indexed draws and a Flip with 12 distinct menu upload hashes. Texture hashes and index data agreed. Five of the 19 vertex hashes differed between the two runs with different timing. The checks record draw submissions only. Visible browser output, audio-device playback, Harbour, play and Pause layout, the 8× frame rate and other editions still require live checks.
 
+### Rooftop collision
+
+The original call at `0x47AA17` dispatches through slot +0x14 in the table at `0x622A40`. Its target `0x47AA80` returns one scalar in ST(0). A2 infers such returns within a basic block. In this routine the two consuming paths begin after a branch. One applies the scaled vector and the other discards the value. The [Beach King adapter](../tools/translation/a2_bulk.py) checks the original code hash and table slots and declares this single call's return to the unmodified compiler. Both branches remain original code. The [linker](../tools/translation/link_davilex.py) requires all three methods to compile with the expected return type.
+
+The December 21 corrected modules each compile 10,089 procedures with zero unresolved direct calls. Davilex SHA-256 is `1f17898a53418cc673d3772e5257cc512939b269a41d0fe7d667dee6c6f8fe15` and Cosmi is `9b741c0a186704a94fcd45e6b41862ff1400d376111d6d20a3ffdd5138cc70c2`. Respectively 31 and 28 other discovered addresses retain explicit traps. The earlier hashes and counts below identify the preceding development builds.
+
+Use the full bulk build directory for the chosen edition. The standalone player omits its call graph. Set `original` to that edition's pinned PC executable and `build` to its compiled directory. The reference script uses Python with Unicorn for a test-only execution of the original routines.
+
+```bash
+mkdir -p work/translation/contact-recheck
+"$PYTHON" -B tools/translation/check-collision-reference.py --executable "$original" \
+  > work/translation/contact-recheck/oracle.json
+node tools/translation/check-collision.mjs "$build" work/translation/contact-recheck/oracle.json
+```
+
+The previous module [reproduced the exact trap](../work/translation/contact-fixture/davilex-prior.log). [Davilex](../work/translation/contact-fixture/davilex-wasm.json) and [Cosmi](../work/translation/contact-fixture/cosmi-wasm.json) matched positive, negative and zero scalars and both exits on a controlled triangle. The apply case changed the Z accumulator from 1.25 to 3.75. The other case preserved the object state. These checks cover one collision path.
+
 ### Browser gameplay
 
 The December 21 Davilex build has SHA-256 `252a9c67e5cfde83cbebe7339551fe3244b1211de087f3ab414bad7b00e56c0f`. It compiles 10,088 procedures, with 454 extra callback candidates and 32 explicit traps on unsupported entries. The original C runtime installs `0x566E74` through an absolute slot. Discovery now matches immediate writes to those slots with indirect calls. The [Qhull adapter](../tools/translation/a2_continuations.py) keeps the original collision builder's recovery when it encounters coplanar geometry. The compiled CRT performs cleanup and the [guard](../web/recompiled/guest-continuations.mjs) validates the jump buffer, restores the registers and resumes the original code at `0x5F3626`.

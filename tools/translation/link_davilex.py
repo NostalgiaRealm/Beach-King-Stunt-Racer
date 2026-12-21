@@ -426,6 +426,10 @@ def link(reference, executable, specification, trace=(), inventory=None):
     if trace:
         metadata["tracedEntries"] = sorted(compiler.trace_set)
     if inventory:
+        require(not {0x472D20, 0x47A750, 0x47AA80}.difference(procedure_indices)
+                and not {0x472D20, 0x47A750, 0x47AA80}.intersection(unsupported)
+                and compiler.funcs[0x47AA80].fpu_out == 1,
+                "Harbour collision path must compile with the original virtual x87 result")
         metadata["qhullContinuation"] = qhull_continuation
         metadata["lifterFiles"]["replacements.py"] = sha256((tools / "replacements.py").read_bytes())
         metadata["bulk"] = {"inventorySha256": sha256(image.inventory.read_bytes()),
