@@ -1,6 +1,19 @@
 # Browser performance
 
-## Original Harbour in Chromium
+## Compiled Harbour on December 21
+
+The compiled Davilex English program exceeded the **30 FPS average** target on two fresh launches. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan, with a mobile viewport of 800×360, touch enabled, DPR 2, Auto 1× at 1600×720 and MSAA Off. Both runs applied 8× CDP CPU slowdown for 12 seconds before the drive and kept it active during measurement. Each used the same original keyboard inputs for a ski, brake, jump and turn. The original HUD showed 750 banked points in each case.
+
+| Private build sample | Time | New scenes | Animation callbacks | Unique buggy positions | Visible game FPS | Median / p95 interval |
+|---|---:|---:|---:|---:|---:|---:|
+| [First drive](../work/translation/web-a2-tests/quiet-a2-v2/timings.json) | 9.5175 s | 359 | 359 | 359 | 37.72 | 25.7 / 33.2 ms |
+| [Independent repeat](../work/translation/web-a2-tests/quiet-a2-v3/timings.json) | 9.5934 s | 357 | 357 | 356 | 37.21 | 26.7 / 38.7 ms |
+
+Both HUD clocks advanced from [7:44](../work/translation/web-a2-tests/quiet-a2-v2/bench-before.png) to [7:34](../work/translation/web-a2-tests/quiet-a2-v2/bench-after.png) and from [7:44](../work/translation/web-a2-tests/quiet-a2-v3/bench-before.png) to [7:34](../work/translation/web-a2-tests/quiet-a2-v3/bench-after.png). Captures bracket the measurement and the HUD resolves whole seconds. The repeat also ran the same integer calculation on the page thread outside the drive. Median duration rose from 5.1 to 41.8 ms, a factor of 8.20. Both samples had zero heap allocation failures and at least 210,984,880 of 243,269,632 heap bytes free throughout. Some frames took longer than 33.3 ms. These are averages on a throttled desktop, with browser animation callbacks as the display observation. Physical phone performance remains unmeasured.
+
+The [first host log](../work/translation/web-a2-tests/quiet-a2-v2-host.jsonl) and [repeat log](../work/translation/web-a2-tests/quiet-a2-v3-host.jsonl) show light background activity during the drives in the reserved slot. The [earlier 11.71 FPS sample](translation.md#measuring-harbour) had sustained competing work and a much shorter warm-up. Warm-up, input emulation, rasterization flags and load changed together, so those results cannot isolate the effect of any single change. Both builds used hardware WebGL.
+
+## Earlier interpreter preview in Chromium
 
 The test starts the original English game from the range-backed PC disc and its installed files. Chromium 145.0.7632.6 received the regular menu and driving inputs in a clean browser context at a 1080×840 viewport. The WebGL runs used the pinned Berrry source at `e03d9bee` with the lighting and DirectDraw origin fixes. The browser test substituted just the privately built `wine-assembly.wasm` over the same local preview. The baseline runtime SHA-256 is `543c1484dde8aa1d8b135cd96258cb20e1ed72e9b9a9f5d332596251be179c6e`. The batched runtime SHA-256 is `73151d7a999f1e88a57fb4eaa15825afbe911d300fdb03dc1658e1b862e19838`. [A/B harness](../work/reference/browser/performance/probe.cjs)
 

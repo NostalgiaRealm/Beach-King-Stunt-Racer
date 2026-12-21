@@ -20,6 +20,7 @@ if (!linux) assert(['localhost', '127.0.0.1'].includes(address.hostname));
 address.searchParams.set('diagnostics', '1');
 await mkdir(directory);
 const args = ['--use-angle=vulkan', '--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE', '--ignore-gpu-blocklist'];
+if (sampling) args.push('--enable-gpu-rasterization');
 // The distribution Firefox exposes WebDriver BiDi. The Playwright version uses
 // its own patched Firefox by default, so keep these two runs distinguishable.
 const launch = installed ? engine === 'firefox'
@@ -60,7 +61,7 @@ try {
     const width = Number(process.env.BK_TEST_WIDTH ?? 640);
     const height = Number(process.env.BK_TEST_HEIGHT ?? 480);
     page = await browser.newPage(sampling
-        ? { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2 }
+        ? { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
         : { viewport: { width, height }, deviceScaleFactor: Number(process.env.BK_DPR ?? 1) });
     page.on('console', message => {
         if (evidence.console.length < 50) evidence.console.push([message.type(), message.text().slice(0,600)]);
@@ -193,8 +194,8 @@ try {
             // The original menu builds up over several scene draws. Wait for
             // its animation before sending Resume, even on a slow GPU.
             await page.waitForFunction(start => window.beachKingReport.phase === 'error'
-                || (window.beachKingReport.graphics.paused && window.beachKingReport.graphics.frames >= start + 40),
-                frames, { timeout: 11000 });
+                || (window.beachKingReport.graphics.paused && window.beachKingReport.graphics.frames >= start + 95),
+                frames, { timeout: 16000 });
             assert((await capture('16-pause')).graphics.paused);
             if (route === 'display') {
                 const { checkDisplay } = await import('./check-display.mjs');
