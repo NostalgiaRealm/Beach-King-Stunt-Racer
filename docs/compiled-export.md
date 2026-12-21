@@ -63,6 +63,14 @@ Serve the rebuilt `site/` from a separate origin. Use a fresh browser profile to
 
 ## Public build results
 
+### Version 1.0.1
+
+On December 21, the GitHub and GitLab releases both served annotated tag `v1.0.1` (tag object `bfd6d7f4fa517b522472711929f7f3945a2d005f`) at `d472345a72498eb668708605ae794e81e70db582`. The [download and build record](evidence/1.0.1/public-builds.json) lists each verified SHA-256. Each signed-out download supplied 40 release files totaling 2,833,461,951 bytes plus the tagged source archive. GitLab returned HTTP 429 after six files. Verification kept the six confirmed files, observed the full one-hour wait, and retrieved the other 34 files and generated source archive afterward. Each archive matched all 580 files in its own fresh checkout, including all 227 files of the original analysis. Both checkouts passed the research verification and remained clean.
+
+Independent builds on the same host used the corresponding public inputs from each mirror. Both matched all 62 site files and every packaged desktop file, permission and link checked by the verifier. That covers 138 Windows entries, 137 Linux entries and 339 entries for each Mac architecture. Before the download window reopened, the GitLab checkout was also built offline with identical input parts retrieved during the prior release. Its output matched the build completed with fresh 1.0.1 downloads. Separate loopback sites played the original European English game in fresh Chromium profiles. Both drove and jumped with music and checked 60 partial responses carrying 140,095,118 bytes. On the GitHub build, Save, Exit, browser restart and Load returned the same 2,428 bytes with the same digest and retained the 0.75× render scale.
+
+The [Linux and Wine checks](desktop-preview.md#release-101) used the independent GitHub build. The Windows 10 guest test used the identical extracted release files. Both Mac targets received archive checks only.
+
 ### Version 1.0.0
 
 On December 21 both hosts served annotated tag `v1.0.0` (tag object `a9d237af24ab774e468222b26cf6aabd37534616`) at commit `efde74ccee9390e4e2b47510d53e09cbb0843891`. Two independent signed-out downloads verified all 40 release files per host, 2,833,461,785 bytes per set. Both generated archives matched all 567 files of their respective fresh checkouts, including the complete 227-file original analysis tree. GitHub and GitLab use different archive wrappers. The [verification record](evidence/1.0.0/public-builds.json) lists their separate checksums.

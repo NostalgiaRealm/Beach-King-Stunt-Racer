@@ -1,0 +1,20 @@
+{
+  "listing": "https://www.nostalgiarealm.com/ready-to-play/",
+  "image": "https://www.nostalgiarealm.com/wp-content/uploads/2026/11/beach-king-stunt-racer-harbour.png",
+  "sha256": "dc6235a48ad416d255195616a0a7ca51903d672f2b09558ae668542b6aa59b84",
+  "links": [
+    "https://games.nostalgiarealm.com/beachkingstuntracer/",
+    "https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.1",
+    "https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1"
+  ],
+  "priorLinksPreserved": 21,
+  "playerBase": "https://games.nostalgiarealm.com/beachkingstuntracer/releases/1.0.1/",
+  "launcherChoices": [
+    "English",
+    "Nederlands",
+    "Deutsch",
+    "Français",
+    "English (US) — Bikini Beach Stunt Racer"
+  ],
+  "alt": "A red stunt buggy jumps along the palm-lined St. Tropez Harbour quay beside a yacht."
+}

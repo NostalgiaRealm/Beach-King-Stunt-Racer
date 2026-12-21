@@ -6,7 +6,7 @@ The [original PC manual](https://oldgamesdownload.com/wp-content/uploads/Bikini_
 
 ## [Play version 1.0.1 in your browser](https://games.nostalgiarealm.com/beachkingstuntracer/)
 
-[GitHub downloads](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.1) · [GitLab downloads](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1) · [Release notes](docs/releases/1.0.1.md) · [Checksums](docs/evidence/1.0.1/SHA256SUMS.txt)
+[Ready to Play](https://www.nostalgiarealm.com/ready-to-play/) · [GitHub downloads](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.1) · [GitLab downloads](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1) · [Release notes](docs/releases/1.0.1.md) · [Checksums](docs/evidence/1.0.1/SHA256SUMS.txt)
 
 Download a complete portable archive for Windows x64, Linux x64, Mac Intel or Mac Apple silicon. Extract the whole archive and launch the app. Choose an edition and press Play. With a keyboard, use Tab to reach Play and press Enter. The 1.0.1 launcher keeps focus on visible controls until the game starts. Both editions work offline. You can also [build and serve the browser game](docs/compiled-export.md) from the versioned inputs.
 

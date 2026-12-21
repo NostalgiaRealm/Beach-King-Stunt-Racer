@@ -10,6 +10,8 @@ In an offline Windows 10 guest, SHA-256 verification matched all 138 copied file
 
 The same ZIP under Wine 11.23 Staging accepted four Tabs followed by Enter on a cold launch and a separate reopen. Both started the original logo without mouse input. The first test stopped on a stale highlight. The retest checked the actual effect of Enter because the Wine focus outline can lag one keypress. The drive advanced from 7:55 to 7:49 with 5.202 seconds of sound peaking at −8.63 dBFS. Automated text recognition missed the timer on Resume. The [retained frame](evidence/1.0.1/wine-resume.png) shows live Harbour at 7:38 with the pause menu gone.
 
+**Rebuild from the public GitHub tag.** The offline [verification record](evidence/1.0.1/public-builds.json) binds the Linux and Windows manifests to their exact downloads. Linux retained the 0.75× setting and recorded sound at −7.6 dBFS peak. Wine accepted four Tabs and Enter, drove through Harbour with audio at −8.01 dBFS peak, paused and resumed with the clock advancing from 7:49 to 7:47. The two clock readings and the absence of the pause menu passed automatically. The process exited normally.
+
 ### Release 1.0.0
 
 The [four checksums](evidence/1.0.0/SHA256SUMS.txt) verified on December 21. Each extracted tree matched its assembled package, including symlinks. The [package checks](../work/translation/web-a2-tests/release3-verify.log) found Electron 45.3.2 and identical application and game payloads for all four targets. The macOS Intel and Apple silicon checks cover packaging and archive contents only.
