@@ -38,6 +38,7 @@
 #beach-graphics-dialog input { inline-size: 100%; margin: 0; min-height: 36px; accent-color: #ffdb58; }
 #beach-graphics-dialog output { font-variant-numeric: tabular-nums; }
 #beach-graphics-dialog p { margin: 0; font-size: 14px; }
+#beach-graphics-dialog .bk-graphics-limit { color: #ffdb58; }
 #beach-graphics-dialog button, #beach-graphics-dialog select { min-block-size: 44px; padding: 6px 10px; }
 #beach-graphics-dialog select { color: #fff; background: #25364a; }
 #beach-graphics-dialog button { min-inline-size: 44px; border: 1px solid #637886; color: #fff; background: #25364a; }

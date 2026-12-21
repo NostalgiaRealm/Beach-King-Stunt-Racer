@@ -26,11 +26,16 @@ export async function checkDisplay(page, capture) {
     assert(!await gear.evaluate(button => button.hasAttribute('data-gear-hidden')));
     await gear.click();
     await dialog.waitFor();
+    await page.keyboard.press('F9');
+    assert(await dialog.isVisible());
+    await page.keyboard.press('F9');
+    assert(await dialog.isVisible());
     await slider.press('Home');
     for (let step=1; step<=20; step++) {
         if (step > 1) await slider.press('ArrowRight');
         const v = await read();
         assert.equal(await slider.inputValue(), String(step/4));
+        assert.equal(v.effectiveScale, step/4);
         assert.deepEqual([v.width, v.height, v.samples],
             [Math.round(v.screenWidth*step/4), Math.round(v.screenHeight*step/4), 0]);
     }
@@ -46,9 +51,25 @@ export async function checkDisplay(page, capture) {
     for (const mode of ['640 × 480','1280 × 720','1920 × 1080','2560 × 1440','auto']) {
         await preset.selectOption(mode);
         const v = await read();
-        const limit = mode === 'auto' ? 1 : Math.min(...mode.split(' × ').map((number,i) => +number / [v.screenWidth,v.screenHeight][i]));
-        assert.deepEqual([v.width, v.height], [Math.round(v.screenWidth*limit), Math.round(v.screenHeight*limit)]);
+        const height = mode === 'auto' ? v.screenHeight : Number(mode.split(' × ')[1]);
+        assert.deepEqual([v.width, v.height], [Math.round(v.screenWidth*height/v.screenHeight), height]);
+        if (height === 480) await capture('16-preset');
     }
+    await preset.selectOption('2560 × 1440');
+    await samples.selectOption('8');
+    await slider.press('End');
+    const limited = await read();
+    assert.equal(limited.fallback, 'limit');
+    assert(limited.samples < 8 || limited.effectiveScale < 5);
+    await dialog.locator('.bk-graphics-limit').waitFor();
+    await capture('16-limit');
+    await slider.press('Home');
+    for (let step=1;step<4;step++) await slider.press('ArrowRight');
+    await samples.selectOption('0');
+    await preset.selectOption('auto');
+    const reset = await read();
+    assert.equal(reset.fallback, '');
+    await dialog.locator('.bk-graphics-limit').waitFor({state:'hidden'});
     await slider.press('ArrowLeft');
     await samples.selectOption('4');
     await read();

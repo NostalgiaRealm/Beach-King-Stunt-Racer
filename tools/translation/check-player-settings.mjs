@@ -67,14 +67,14 @@ function fixture(storage, language = 'fr') {
     const settings = createPlayerSettings({ canvas, language, onChange: value => changes.push(value), getEffective: () => effective });
     const [, gear, dialog] = body.children;
     const [heading, form] = dialog.children;
-    const [resolutionLabel, sliderLabel, aaLabel, actualSize, actualAA, status, actions] = form.children;
+    const [resolutionLabel, sliderLabel, aaLabel, actualSize, actualAA, limit, status, actions] = form.children;
     const [resolution] = resolutionLabel.children;
     const [slider, output] = sliderLabel.children;
     const [samples] = aaLabel.children;
     const [fullscreen] = actions.children;
     head.children[0].dispatchEvent(new Event('load'));
     return { document, window, root, canvas, gear, dialog, heading, resolution, slider, output, samples,
-        actualSize, actualAA, status, fullscreen, fullscreenCalls, changes, settings, effective(value) { effective = value; } };
+        actualSize, actualAA, limit, status, fullscreen, fullscreenCalls, changes, settings, effective(value) { effective = value; } };
 }
 
 function fire(target, type, properties = {}) {
@@ -104,6 +104,15 @@ current.effective({ width: 720, height: 1600, samples: 0 });
 assert(settings.handleGamepad(null));
 assert.match(actualSize.textContent, /720 × 1600/);
 assert.equal(actualAA.textContent, 'MSAA actuel Désactivé');
+assert(current.limit.hidden);
+current.effective({ width: 720, height: 1600, samples: 0, effectiveScale: 0.75, fallback: 'limit' });
+settings.refresh();
+assert.match(actualSize.textContent, /0,75×/);
+assert(!current.limit.hidden);
+assert.match(current.limit.textContent, /combinaison/);
+current.effective({ width: 720, height: 1600, samples: 0, effectiveScale: 0.75, fallback: 'allocation' });
+settings.refresh();
+assert.match(current.limit.textContent, /graphique/);
 
 for (let index = 1; index <= 20; index++) {
     slider.value = String(index / 4);
@@ -124,13 +133,15 @@ assert.deepEqual(changes.at(-1), { scale: 5, samples: 8, resolution: null });
 assert.equal(actualAA.textContent, 'MSAA actuel Désactivé', 'Effective fallback is separate from the requested value');
 
 assert(fire(window, 'keydown', { code: 'F9', repeat: false }));
-assert(!dialog.open);
-assert.equal(document.activeElement, canvas);
+assert(dialog.open);
+assert.equal(document.activeElement, slider);
 assert.equal(storage.get(prefix + 'hidden'), '1');
 assert(fire(window, 'keydown', { code: 'F9', repeat: true }));
 assert(fire(window, 'keydown', { code: 'F9', repeat: false }));
 assert.equal(storage.get(prefix + 'hidden'), '1');
 assert(fire(window, 'keyup', { code: 'F9' }));
+settings.close();
+assert.equal(document.activeElement, canvas);
 
 function pad(...slots) {
     const buttons = Array(16).fill(null);

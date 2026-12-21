@@ -12,19 +12,9 @@ function fit(width, height, maxWidth, maxHeight, maxPixels = Infinity) {
     return [Math.max(1, Math.floor(width * ratio)), Math.max(1, Math.floor(height * ratio))];
 }
 
-function requestedSize(width, height, scale, resolution, limits) {
-    if (resolution) {
-        const [long, short] = [Math.max(resolution.width, resolution.height), Math.min(resolution.width, resolution.height)];
-        const fitScale = width >= height ? Math.min(long / width, short / height) : Math.min(short / width, long / height);
-        width = Math.max(1, Math.round(width * fitScale));
-        height = Math.max(1, Math.round(height * fitScale));
-    }
-    return fit(Math.round(width * scale), Math.round(height * scale), limits.width, limits.height, MAX_SCENE_BYTES / 8);
-}
-
 /** World color/depth storage and a GPU-only handoff to the native HUD framebuffer. */
 export function createSceneTarget(gl) {
-    const stats = { width: 0, height: 0, samples: 0 };
+    const stats = { width: 0, height: 0, samples: 0, effectiveScale: 0, fallback: '' };
     let request = { scale: 1, samples: 0, resolution: null };
     let limits;
     let key;
@@ -51,7 +41,7 @@ export function createSceneTarget(gl) {
     }
 
     function deviceLimits() {
-        const maximum = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+        const maximum = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE));
         const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
         const color = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA8, gl.SAMPLES);
         const depth = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, gl.SAMPLES);
@@ -116,26 +106,46 @@ export function createSceneTarget(gl) {
         }
     }
 
-    function createTarget(nativeWidth, nativeHeight) {
+    function chooseTarget(nativeWidth, nativeHeight) {
         const { scale, samples, resolution } = request;
-        // WebGL2 cannot blit into a multisampled drawing buffer. Render to that buffer directly.
-        if (limits.defaultSamples || (scale === 1 && !samples && !resolution)) return null;
-        const [width, height] = requestedSize(nativeWidth, nativeHeight, scale, resolution, limits);
-        const binding = gl.getParameter(gl.RENDERBUFFER_BINDING);
-        try {
-            for (const reduction of [1, 0.75, 0.5]) {
-                const w = Math.max(1, Math.floor(width * reduction));
-                const h = Math.max(1, Math.floor(height * reduction));
-                for (const count of limits.counts) {
-                    if (gl.isContextLost()) return null;
-                    if (count > samples || w * h * bytesPerPixel(count) > MAX_SCENE_BYTES) continue;
-                    if (!count && w === nativeWidth && h === nativeHeight) return null;
-                    if (!countError('before allocation')) return null;
-                    const created = allocate(w, h, count);
-                    if (created) return created;
+        // Presets specify vertical resolution. Keep the viewport aspect in both orientations.
+        const baseHeight = resolution?.height ?? nativeHeight;
+        const requestedHeight = Math.max(1, Math.round(baseHeight * scale));
+        const requestedWidth = Math.max(1, Math.round(nativeWidth * baseHeight * scale / nativeHeight));
+        const [width, height] = fit(requestedWidth, requestedHeight, limits.width, limits.height, MAX_SCENE_BYTES / 8);
+        const count = limits.counts.find(n => n <= samples && width * height * bytesPerPixel(n) <= MAX_SCENE_BYTES);
+        let next = null;
+        let failed = false;
+        // WebGL2 cannot blit into a multisampled drawing buffer.
+        if (!limits.defaultSamples && (count || width !== nativeWidth || height !== nativeHeight)) {
+            if (target?.width === width && target.height === height && target.samples === count) {
+                next = target;
+            } else {
+                next = tryTarget(width, height, count);
+                failed = !next;
+                // Keep working storage until its replacement is complete. On resize, fall
+                // back to the native buffer if the old scene has a different aspect.
+                if (failed && target && Math.abs(target.width - target.height * nativeWidth / nativeHeight) <= 1) {
+                    next = target;
                 }
             }
-            return null;
+        }
+        if (!available()) return false;
+        if (next !== target) release(target);
+        target = next;
+        stats.width = next?.width ?? nativeWidth;
+        stats.height = next?.height ?? nativeHeight;
+        stats.samples = next?.samples ?? limits.defaultSamples;
+        const exactSize = stats.width === requestedWidth && stats.height === requestedHeight;
+        stats.effectiveScale = exactSize ? scale : stats.height / baseHeight;
+        stats.fallback = failed ? 'allocation' : !exactSize || stats.samples !== samples ? 'limit' : '';
+        return true;
+    }
+
+    function tryTarget(width, height, samples) {
+        const binding = gl.getParameter(gl.RENDERBUFFER_BINDING);
+        try {
+            return countError('before allocation') ? allocate(width, height, samples) : null;
         } finally {
             gl.bindRenderbuffer(gl.RENDERBUFFER, binding);
         }
@@ -145,7 +155,8 @@ export function createSceneTarget(gl) {
         // The context already owns deletion of its invalidated objects.
         target = key = limits = undefined;
         pending = false;
-        stats.width = stats.height = stats.samples = 0;
+        stats.width = stats.height = stats.samples = stats.effectiveScale = 0;
+        stats.fallback = '';
     }
 
     function available() {
@@ -169,19 +180,11 @@ export function createSceneTarget(gl) {
         const nextKey = `${width}/${height}/${scale}/${samples}/${resolution?.width ?? 0}/${resolution?.height ?? 0}`;
         if (nextKey !== key) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            release(target);
-            target = undefined;
-            key = undefined;
             if (!countError('before activation')) return false;
             limits ??= deviceLimits();
-            if (!limits) return false;
-            target = createTarget(width, height);
-            if (!available()) return false;
+            if (!limits || !chooseTarget(width, height)) return false;
             key = nextKey;
         }
-        stats.width = target?.width ?? width;
-        stats.height = target?.height ?? height;
-        stats.samples = target?.samples ?? limits.defaultSamples;
         pending = true;
         gl.bindFramebuffer(gl.FRAMEBUFFER, target?.scene ?? null);
         gl.viewport(0, 0, stats.width, stats.height);

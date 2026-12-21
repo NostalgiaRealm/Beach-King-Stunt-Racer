@@ -12,6 +12,16 @@ const LABELS = {
         'Aktuelle Renderauflösung', 'Aktuelles MSAA', 'Vollbild', 'Vollbild beenden', 'Schließen',
         'Vollbild ist nicht verfügbar', 'Tippe auf Vollbild oder wähle die Schaltfläche und drücke die Eingabetaste.'],
 };
+const LIMITS = {
+    en: ['This combination exceeds the graphics limits of this device. The active settings are shown above.',
+        'There was not enough graphics memory for this change. The active settings are shown above.'],
+    nl: ['Dit apparaat ondersteunt deze combinatie niet. De actieve instellingen staan hierboven.',
+        'Er was onvoldoende grafisch geheugen voor deze wijziging. De actieve instellingen staan hierboven.'],
+    fr: ['Cet appareil ne prend pas en charge cette combinaison. Les réglages actifs sont indiqués ci-dessus.',
+        'Mémoire graphique insuffisante pour ce changement. Les réglages actifs sont indiqués ci-dessus.'],
+    de: ['Dieses Gerät unterstützt diese Kombination nicht. Die aktiven Einstellungen stehen oben.',
+        'Für diese Änderung reichte der Grafikspeicher nicht aus. Die aktiven Einstellungen stehen oben.'],
+};
 const KEYS = { scale: 'beach-king.graphics.scale', samples: 'beach-king.graphics.msaa',
     resolution: 'beach-king.graphics.resolution', hidden: 'beach-king.graphics.hidden' };
 const RESOLUTIONS = new Map([
@@ -101,13 +111,18 @@ export function createPlayerSettings({ canvas, language = 'en', onChange, getEff
 
     const form = element('form');
     form.method = 'dialog';
-    const resolution = select([...RESOLUTIONS.keys()].map(value => [value, value === 'auto' ? autoLabel : value]));
+    // Keep the original option values so existing profiles restore their selection.
+    const resolution = select([...RESOLUTIONS].map(([value, size]) => [value, size ? `${size.height}p` : autoLabel]));
     const slider = element('input');
     Object.assign(slider, { type: 'range', min: '0.25', max: '5', step: '0.25' });
     const output = element('output');
     const samples = select(SAMPLES.map(count => [count, count ? `${count}×` : off]));
     const actualSize = element('p');
     const actualAA = element('p');
+    const limit = element('p');
+    limit.setAttribute('role', 'status');
+    limit.className = 'bk-graphics-limit';
+    limit.hidden = true;
     const status = element('p');
     status.setAttribute('role', 'status');
     status.hidden = true;
@@ -119,7 +134,7 @@ export function createPlayerSettings({ canvas, language = 'en', onChange, getEff
     actions.className = 'bk-settings-actions';
     actions.append(fullscreen, closeButton);
     form.append(label(resolutionLabel, resolution), label(scaleLabel, slider, output), label('MSAA', samples),
-        actualSize, actualAA, status, actions);
+        actualSize, actualAA, limit, status, actions);
     dialog.append(heading, form);
 
     function renderGear() {
@@ -145,7 +160,11 @@ export function createPlayerSettings({ canvas, language = 'en', onChange, getEff
         const effective = getEffective?.();
         const sized = Number.isSafeInteger(effective?.width) && effective.width > 0
             && Number.isSafeInteger(effective.height) && effective.height > 0;
-        const size = sized ? `${currentSize} ${effective.width} × ${effective.height}` : '';
+        const scale = effective?.effectiveScale > 0 ? ` (${number.format(effective.effectiveScale)}×)` : '';
+        const size = sized ? `${currentSize} ${effective.width} × ${effective.height}${scale}` : '';
+        const message = sized && effective.fallback ? LIMITS[locale][effective.fallback === 'allocation' ? 1 : 0] : '';
+        if (limit.textContent !== message) limit.textContent = message;
+        if (limit.hidden !== !message) limit.hidden = !message;
         const aa = Number.isInteger(effective?.samples) && effective.samples >= 0
             ? `${currentAA} ${effective.samples ? `${effective.samples}×` : off}` : '';
         if (actualSize.textContent !== size) actualSize.textContent = size;
@@ -241,10 +260,7 @@ export function createPlayerSettings({ canvas, language = 'en', onChange, getEff
         if (event.code !== 'F9') return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (!f9Held && !event.repeat) {
-            close();
-            setHidden(!hidden);
-        }
+        if (!f9Held && !event.repeat) setHidden(!hidden);
         f9Held = true;
     }
 
