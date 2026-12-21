@@ -73,21 +73,18 @@ def main():
         archive = os.environ.get("A2_COMPILER_ARCHIVE")
         if checkout and archive:
             parser.error("Choose either A2_RACER_4 or A2_COMPILER_ARCHIVE")
-    if not args.upstream and not checkout and not archive:
-        sibling = ROOT.parent / "A2 Racer 4"
-        if (sibling / ".git").exists() and subprocess.run(
-            ["git", "-C", str(sibling), "cat-file", "-e", f"{REVISION}^{{commit}}"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        ).returncode == 0:
-            checkout = sibling
-
     try:
         if checkout:
             modules = from_checkout(checkout)
         elif archive:
             modules = from_archive(archive)
-        else:
+        elif args.upstream:
             modules = from_upstream()
+        else:
+            # The private build and a fresh public checkout must use the same
+            # five verified modules without requiring another local repository.
+            packaged = ROOT / "tools/translation/a2-compiler"
+            modules = {name: verify(name, (packaged / name).read_bytes()) for name in FILES}
     except (OSError, KeyError, ValueError, tarfile.TarError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Could not stage A2 {REVISION}: {error}\n"
                     "See docs/a2-compiler.md for the exact official pin and verified offline sources.\n")

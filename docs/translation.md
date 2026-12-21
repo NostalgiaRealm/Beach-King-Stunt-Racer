@@ -4,7 +4,7 @@
 
 The current build uses [A2 Racer 4](https://github.com/NostalgiaRealm/A2-Racer-4) at `54abd211306a87c1f1a49c9bcc632fa8cef68e65`. [The adapter](../tools/translation/a2_bulk.py) runs A2's PE loader, compiler, function discovery, x87 and flag analyses, lifter and Wasm writer directly. The five compiler file hashes are recorded in `link.json`. The inputs are the original Davilex disc executable, [the Ghidra inventory](../original-game-decompiled/LLM_GUIDE.md#davilex-compiler-inventory) and the [reviewed entry ranges](../tools/translation/davilex-harbour-link.json). Keep the A2 installation unmodified. The earlier RedCat build below is useful for focused comparisons.
 
-Run from the Beach King project root with Python and Capstone, Node, WABT and a staged Davilex disc in `work/web-preview`. Use a new directory for the output. The [build script](../tools/translation/build-davilex.sh) uses the [verified compiler bootstrap](a2-compiler.md) to stage exactly five source files, independent of changes in the A2 working tree. The Node check uses only the staging area's filesystem, ISO reader and media.
+For the [two release translations](a2-compiler.md#release-100-reproducibility), use the included executables, Python with Capstone and WABT. The additional startup trace below uses Node and a staged Davilex disc in `work/web-preview`. Use a new directory for the output. The [build script](../tools/translation/build-davilex.sh) uses the [verified compiler bootstrap](a2-compiler.md) to stage exactly five source files, independent of changes in the A2 working tree. The Node check uses only the staging area's filesystem, ISO reader and media.
 
 ```bash
 set -e

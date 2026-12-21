@@ -7,7 +7,7 @@ if [[ $# -lt 2 ]]; then
 fi
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 python=${PYTHON:-python3}
-executable=${COSMI_EXECUTABLE:-"$root/work/reference/bikini-beach/media/Bikini Beach Stunt Racer.exe"}
+executable=${COSMI_EXECUTABLE:-"$root/original-game-decompiled/analysis/cosmi/Bikini Beach Stunt Racer.exe"}
 output=$1
 inventory=$2
 shift 2
