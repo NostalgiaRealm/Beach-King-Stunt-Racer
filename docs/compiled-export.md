@@ -7,13 +7,19 @@ The browser export and offline packages share one build directory. Use Python 3.
 From the project root, choose a new output directory. In this example `player-inputs` contains the parts for the same revision.
 
 ```bash
-python3 -B tools/player-inputs.py build player-inputs work/browser-export
+digest=$(cut -d' ' -f1 desktop/player-inputs.sha256)
+python3 -B tools/player-inputs.py check player-inputs --manifest-sha256 "$digest"
+python3 -B tools/player-inputs.py build player-inputs work/browser-export --manifest-sha256 "$digest"
 node tools/serve-preview.mjs work/browser-export 8091
 ```
 
 Open [the local player](http://127.0.0.1:8091/). Select an edition, press Play and use E once per intro. Enter advances through the original English menus. In Harbour, skip the flyover with Escape, wait for the countdown, accelerate with Up and hold Space before releasing it to jump. Escape pauses. Save from Options → Savegames, exit and use the same browser profile and origin to reopen. The [desktop assembler](../desktop/README.md) takes the same `work/browser-export` as its `--stage` argument.
 
-The builder restores the two compiled modules and their link metadata, four filesystem libraries, movie codec and notices, catalog and two filtered media packs. It validates each part and assembled file by SHA-256, builds from the checked-out player source, checks both modules and reconstructs the projected US disc digest. Repeating the original [x86 translation](translation.md#davilex-bulk-build-and-startup) is a separate developer workflow.
+The [source pin](../desktop/player-inputs.sha256) must come from the same source revision as the player. Keep only the manifest and the listed parts in the input directory. The read-only check rejects missing, extra or linked files and validates every part and assembled file by SHA-256. Add `--against work/browser-export` to compare the prepared inputs with an existing build.
+
+The builder restores the two compiled modules and their link metadata, four filesystem libraries, movie codec and notices, catalog and two filtered media packs. It builds from the checked-out player source, checks both modules and reconstructs the projected US disc digest. Repeating the original [x86 translation](translation.md#davilex-bulk-build-and-startup) is a separate developer workflow.
+
+On December 21, the private build with the [rooftop collision fix](translation.md#rooftop-collision) [verified 29 parts](../work/translation/restore-p4.Me2tXj/check.json) and reassembled 18 files totaling 614,377,287 bytes. Recursive comparisons found no byte or file differences in either the full player or its compact web export. Signed-out downloads and builds from the public tags are still pending.
 
 For maintainers, use `python3 -B tools/player-inputs.py pack REVIEWED_STAGE NEW_INPUT_DIRECTORY` on the filtered two-edition stage. The packer only admits its fixed list of runtime files. It writes parts of at most 48 MiB with a per-file manifest. Keep that manifest pinned to the same tag as the player. Preserve the existing rights and notices on each input. A working profile, guest disk and full installer disc are outside this input list.
 
