@@ -84,7 +84,8 @@ export class Direct3D7Host {
     #devices = new Map();
     #vertexBuffers = new Map();
     #findVertexBuffer;
-    #indexSnapshots = new WeakMap();
+    #drawViews = new WeakMap();
+    #stateCopies = new Array(2048);
     #absoluteMemory;
 
     constructor(memory, drawIndexed, { clear, findVertexBuffer } = {}) {
@@ -211,9 +212,9 @@ export class Direct3D7Host {
         const address = memory.getUint32(esp + 12, true);
         if (!device || !address || address + MATRIX_BYTES > memory.byteLength) return E_INVALIDARG;
         // Compare original float bits and leave earlier snapshots independent of guest writes.
-        if (!unchangedSnapshot(memory, address, MATRIX_BYTES, device.transforms.get(transform))) {
-            device.transforms.set(transform, new Uint8Array(memory.buffer, address, MATRIX_BYTES).slice());
-        }
+        const previous = device.transforms.get(transform);
+        const next = this.#copyState(memory, address, MATRIX_BYTES, previous);
+        if (next !== previous) device.transforms.set(transform, next);
         if (transform === 3) identifyProjection(device, memory, esp);
         return S_OK;
     }
@@ -238,10 +239,23 @@ export class Direct3D7Host {
         const address = memory.getUint32(esp + 8, true);
         // D3DMATERIAL7 has four RGBA vectors followed by specular power.
         if (!device || !address || address + MATERIAL_BYTES > memory.byteLength) return E_INVALIDARG;
-        if (!unchangedSnapshot(memory, address, MATERIAL_BYTES, device.material)) {
-            device.material = new Uint8Array(memory.buffer, address, MATERIAL_BYTES).slice();
-        }
+        device.material = this.#copyState(memory, address, MATERIAL_BYTES, device.material);
         return S_OK;
+    }
+
+    #copyState(memory, address, bytes, previous) {
+        if (unchangedSnapshot(memory, address, bytes, previous)) return previous;
+        // Static meshes cycle through the same transforms and materials every frame.
+        // The first row and translation only select a slot. Always compare every
+        // word before reuse, including signed zeros and the material power.
+        const key = memory.getUint32(address, true) ^ Math.imul(memory.getUint32(address + 4, true), 31)
+            ^ memory.getUint32(address + 48, true) ^ Math.imul(memory.getUint32(address + 52, true), 17);
+        const slot = Math.imul(key, 0x9e3779b1) >>> 21;
+        const stored = this.#stateCopies[slot];
+        if (stored !== previous && unchangedSnapshot(memory, address, bytes, stored)) return stored;
+        const copy = new Uint8Array(memory.buffer, address, bytes).slice();
+        this.#stateCopies[slot] = copy;
+        return copy;
     }
 
     setViewport(esp) {
@@ -318,18 +332,29 @@ export class Direct3D7Host {
         const indexBytes = indexCount * 2;
         if (indexAddress === 0 || indexAddress + indexBytes > buffer.byteLength ||
             (start + vertexCount) * stride > byteLength) return E_INVALIDARG;
-        const indices = new DataView(buffer, indexAddress, indexBytes);
+        let views = this.#drawViews.get(vertexBuffer);
+        if (!views || views.indices.buffer !== buffer) {
+            views = { indices: new DataView(buffer, indexAddress, indexBytes), vertices: null, stamp: null };
+            this.#drawViews.set(vertexBuffer, views);
+        } else if (views.indices.byteOffset !== indexAddress || views.indices.byteLength !== indexBytes) {
+            views.indices = new DataView(buffer, indexAddress, indexBytes);
+        }
+        const indices = views.indices;
         // D3D7 supplies a raw index pointer which the application can rewrite
         // without warning. Reuse an upload only if the bytes still agree.
-        let snapshot = this.#indexSnapshots.get(vertexBuffer);
+        let snapshot = views.stamp;
         if (!snapshot || snapshot.vertexCount !== vertexCount || !identicalIndices(indices, snapshot.bytes)) {
             for (let index = 0; index < indexBytes; index += 2) {
                 if (indices.getUint16(index, true) >= vertexCount) return E_INVALIDARG;
             }
             snapshot = { vertexCount, bytes: new DataView(buffer.slice(indexAddress, indexAddress + indexBytes)) };
-            this.#indexSnapshots.set(vertexBuffer, snapshot);
+            views.stamp = snapshot;
         }
-        const vertices = new DataView(buffer, address + start * stride, vertexCount * stride);
+        const offset = address + start * stride, size = vertexCount * stride;
+        if (!views.vertices || views.vertices.byteOffset !== offset || views.vertices.byteLength !== size) {
+            views.vertices = new DataView(buffer, offset, size);
+        }
+        const vertices = views.vertices;
 
         // The backend consumes these views synchronously. Deferred queues take a copy.
         if (!this.#drawIndexed) return E_NOTIMPL;

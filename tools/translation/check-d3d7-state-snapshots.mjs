@@ -112,6 +112,24 @@ assert.equal(d3d.setMaterial(esp), S_OK);
 assert.notEqual(state.material, originalMaterial);
 assert.deepEqual(raw(originalMaterial), materialWords);
 assert.equal(snapshotFloats(state.material)[16], 1);
+// The final word collides in the same slot. A different first word selects
+// another slot. Neither case may overwrite a previously submitted material.
+const powerOne = state.material;
+words(materialAddress, [0x80000001]);
+assert.equal(d3d.setMaterial(esp), S_OK);
+assert.notEqual(state.material, powerOne);
+words(materialAddress, [0x80000000]);
+assert.equal(d3d.setMaterial(esp), S_OK);
+assert.equal(state.material, powerOne);
+assert.deepEqual(raw(originalMaterial), materialWords);
+// Revisit the other slot, then request the earlier power while the conflicting
+// powerOne still occupies its slot. A hit based on the hash alone would fail.
+words(materialAddress, [0x80000001]);
+assert.equal(d3d.setMaterial(esp), S_OK);
+words(materialAddress, materialWords);
+assert.equal(d3d.setMaterial(esp), S_OK);
+assert.deepEqual(raw(state.material), materialWords);
+assert.equal(snapshotFloats(powerOne)[16], 1);
 stack(0, memory.byteLength - 67);
 assert.equal(d3d.setMaterial(esp), E_INVALIDARG);
 
@@ -149,6 +167,40 @@ assert.equal(d3d.drawIndexedPrimitiveVB(esp), E_INVALIDARG);
 stack(0, 4, vb, 2, 3, indices, 3, 0);
 assert.equal(d3d.drawIndexedPrimitiveVB(esp), E_INVALIDARG);
 assert.equal(draws.length, 1);
+stack(0x5d3bf1, 4, vb, 1, 3, indices, 3, 0x10);
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), S_OK);
+assert.equal(draws[1].vertices, draws[0].vertices);
+assert.equal(draws[1].indices, draws[0].indices);
+assert.equal(draws[1].indexStamp, draws[0].indexStamp);
+memory.setUint16(indices + 2, 1, true);
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), S_OK);
+assert.notEqual(draws[2].indexStamp, draws[1].indexStamp);
+assert.equal(draws[1].indexStamp.bytes.getUint16(2, true), 2);
+memory.setUint16(indices + 2, 3, true);
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), E_INVALIDARG);
+memory.setUint16(indices + 2, 2, true);
+memory = supplied = new DataView(memory.buffer.slice(0));
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), S_OK);
+assert.equal(draws[3].indices.buffer, memory.buffer);
+assert.equal(draws[3].vertices.buffer, memory.buffer);
+assert.notEqual(draws[3].indexStamp, draws[2].indexStamp);
+// Reuse a vertex buffer with a different, unaligned index list in the same memory.
+const next = indices + 13;
+[0, 2, 1, 0, 2].forEach((value, i) => memory.setUint16(next + i * 2, value, true));
+stack(0x5d3bf1, 4, vb, 1, 3, next, 3, 0x10);
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), S_OK);
+assert.equal(draws[4].indices.byteOffset, next);
+assert.equal(draws[4].indexStamp, draws[3].indexStamp);
+stack(0x5d3bf1, 4, vb, 1, 3, next, 5, 0x10);
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), S_OK);
+assert.equal(draws[5].indices.byteLength, 10);
+assert.notEqual(draws[5].indexStamp, draws[4].indexStamp);
+memory.setUint16(next + 8, 3, true);
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), E_INVALIDARG);
+memory.setUint16(next + 8, 1, true);
+assert.equal(d3d.drawIndexedPrimitiveVB(esp), S_OK);
+assert.notEqual(draws[6].indexStamp, draws[5].indexStamp);
+assert.equal(draws[5].indexStamp.bytes.getUint16(8, true), 2);
 assert.throws(() => d3d.drawIndexedPrimitiveVB(memory.byteLength - 35), RangeError);
 
 console.log('Direct3D7 exact transform/material snapshots, camera provenance, memory bounds and draw stack passed.');
