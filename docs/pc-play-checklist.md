@@ -1,6 +1,6 @@
 # PC gameplay reference checklist
 
-**2026-12-20. The manual and archives establish the checklist below. See [functional parity](functional-parity.md) for the observed English Harbour objective, controls, stunt inputs and save operations.**
+**2026-12-21.** The compiled Davilex English game passed [the Harbour clear](harbour-route.md#first-harbour-clear), [save and restart](earned-progression.md#first-clear-and-reload), and the [timeout and retry](functional-parity.md#compiled-browser-checks). City opened in all three modes. The full inventory below includes optional coverage beyond the [release scope](../AGENTS.md#testing-scope).
 
 ## Reference and scope
 

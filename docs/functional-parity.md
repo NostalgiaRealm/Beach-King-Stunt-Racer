@@ -2,7 +2,9 @@
 
 ## Compiled browser checks
 
-The scoped checks on the playable [A2 build](translation.md#browser-gameplay) started on December 21. The private Davilex English build ran from a fresh profile in each case.
+The scoped checks on the playable [A2 build](translation.md#browser-gameplay) started on December 21. The first Harbour clear started on a fresh profile. Its reload used that same profile on a new browser process.
+
+- **[First clear and reload](earned-progression.md#first-clear-and-reload).** The compact player earned all seven diamonds and 121,150 points. Save, Exit, reopen and Load retained fifth place, music volume and the City unlock. City accepted a drive and jump in Beach King, started in Highscore Run and banked a 1,050-point ski in Explore. The two runs retained at least 204,371,136 bytes of guest heap headroom.
 
 - **Seven pickups and a special stunt.** In [one English Harbour round](harbour-route.md#all-seven-diamonds-in-one-round) the compiled game awarded all seven diamonds, showed Surf’s Up! on the dock ramp and [finished at 89,200](../work/translation/web-a2-tests/guide7/menu-002.png). The [session](../work/translation/web-a2-tests/guide7/report.json) reached Results without a page error. The score was short of the required 120,000.
 
@@ -47,7 +49,7 @@ The scoped checks on the playable [A2 build](translation.md#browser-gameplay) st
 
 - The [simulated request limit](hosting.md#compiled-player) verified cold, background and Harbour recovery through a separate original Save. The [offline Linux checks](desktop-preview.md#compiled-desktop-player) covered the two English programs, driving, audio, graphics settings, Pause and Resume.
 
-- Davilex English ran down the actual eight-minute Harbour clock in a fresh Chromium profile. [Results](../work/translation/web-a2-tests/natural1/harbour-failure-results.png) required 120,000 points and all seven diamonds. Enter advanced to [Restart Arena](../work/translation/web-a2-tests/natural1/harbour-failure-restart.png), and a second Enter reopened the [lighthouse flythrough](../work/translation/web-a2-tests/natural1/harbour-failure-welcome.png). Escape returned to [Start at 7:55](../work/translation/web-a2-tests/natural1/harbour-failure-reset-hud.png). [F1 Info](../work/translation/web-a2-tests/natural1/harbour-failure-reset-info.png) showed zero points and 0/7 diamonds. The [receipt](../work/translation/web-a2-tests/natural1/report.json) records 32,867,552 bytes peak heap occupancy, at least 210,402,080 bytes free and zero allocation failures through the retry. This run began and ended with no pickups. Earning a clear and reloading that progress remain open.
+- Davilex English ran down the actual eight-minute Harbour clock in a fresh Chromium profile. [Results](../work/translation/web-a2-tests/natural1/harbour-failure-results.png) required 120,000 points and all seven diamonds. Enter advanced to [Restart Arena](../work/translation/web-a2-tests/natural1/harbour-failure-restart.png), and a second Enter reopened the [lighthouse flythrough](../work/translation/web-a2-tests/natural1/harbour-failure-welcome.png). Escape returned to [Start at 7:55](../work/translation/web-a2-tests/natural1/harbour-failure-reset-hud.png). [F1 Info](../work/translation/web-a2-tests/natural1/harbour-failure-reset-info.png) showed zero points and 0/7 diamonds. The [receipt](../work/translation/web-a2-tests/natural1/report.json) records 32,867,552 bytes peak heap occupancy, at least 210,402,080 bytes free and zero allocation failures through the retry. This run began and ended with no pickups.
 
 These are functional development checks. Release acceptance remains open under [the project guide](../AGENTS.md#testing-scope).
 

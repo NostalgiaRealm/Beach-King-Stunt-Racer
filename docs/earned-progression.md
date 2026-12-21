@@ -1,6 +1,19 @@
 # Earned PC campaign checkpoints
 
-**2026-12-20. English Davilex St. Tropez Harbour. One diamond and 1,750 banked points verified in a clean Beach King run. The first arena unlock and the completed campaign remain pending.**
+## First clear and reload
+
+On December 21 a new Chromium 145 profile ran the compiled Davilex English game in Beach King mode. [The route](harbour-route.md#first-harbour-clear) used keyboard events and F1 to plan each section. The game created its own default save. No save import, memory edit or timer patch was used.
+
+1. With [two seconds left](evidence/harbour/clear.png) the original game announced the next arena. [Results](evidence/harbour/results.png) showed all seven diamonds and 121,150 points, rank 5. Entering **BKS** wrote a score. Main Menu → Options → Sound changed Music Volume from five tenths to two. Confirm, Savegames → Save and Exit Beach King returned to the chooser. The browser and its server then closed.
+2. Restarting on the same origin and profile read the saved file on boot. Options → Savegames → Load read it again. The last write and both reads were 2,428 bytes each with SHA-256 `e0395bbfaf03ba83a62c1d80c85cb37c383714d9c3bd439bc9cfc83235022878`. [Save events](../work/translation/web-a2-tests/guide8a/menus.jsonl) · [Reload events](../work/translation/web-a2-tests/guide8a-reopen/menus.jsonl)
+3. The [reopened sound panel](../work/translation/web-a2-tests/guide8a-reopen/menu-003.png) matched the [changed music level](../work/translation/web-a2-tests/guide8a/menu-009.png). [Harbour](../work/translation/web-a2-tests/guide8a-reopen/menu-006.png) retained 121,150 and the [Hall of Fame](evidence/harbour/standings.png) listed BKS fifth. The next selection was [City](evidence/harbour/city.png), with the third arena still locked.
+4. In City the [Beach King objective](../work/translation/web-a2-tests/guide8a-reopen/practice-000-info.png) required 220,000 points and seven diamonds. The buggy drove and jumped with audio, paused and quit back to the menu. [Highscore Run](../work/translation/web-a2-tests/guide8a-reopen/menu-019.png) started at 11:00 with 400,000 as the high score. In Explore a [Left Ski](../work/translation/web-a2-tests/guide8a-reopen/practice-003-hud.png) showed 840 before landing and [1,050](evidence/harbour/explore.png) after settlement. These are brief City checks. The campaign beyond Harbour was not completed.
+
+The [clear](../work/translation/web-a2-tests/guide8a/report.json) and [restart](../work/translation/web-a2-tests/guide8a-reopen/report.json) recorded zero page errors and zero guest heap allocation failures. Peak heap occupancy was 38,898,496 bytes during the clear and 37,677,024 on restart, out of 243,269,632. These figures exclude GPU and browser memory.
+
+## Original English Wine reference, December 20
+
+One diamond and 1,750 banked points were verified from a clean profile on the original PC program. The clear above was performed in the compiled browser game.
 
 The original executable SHA-256 was `734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573`. The run used Fedora Wine 11.23 Staging, the 800×600 Wine desktop, builtin DirectDraw, and a private Xvfb screen. The installed English profile was copied into `work/reference/earned-harbour/` under the source profile's lock, excluding its existing `Data/Common/savegame.usr`. The copied profile began with no save file. The game created its default save on first launch. The normal extracted CD was mounted read-only. No diagnostic save or mods were loaded.
 
@@ -19,7 +32,7 @@ The F1 Info view showed **1,750 points and 1/7 diamonds** before leaving. Pause 
 
 Options → Savegames → Save opened and wrote `Data/Common/savegame.usr`. The 2,428-byte save matched the default hash `25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e`. I exited via Exit Beach King, waited for the launcher to exit, started the same profile in a new Wine and Xvfb session and chose Options → Savegames → Load. The file watcher saw `OPEN`, `ACCESS`, and `CLOSE_NOWRITE`, and the saved hash matched after Load. The reopened Harbour card still showed zero and two locked arenas. The test verifies the ordinary save and load path for this incomplete run. Earned-unlock restoration still requires a successful arena clear. [Save selection](../work/reference/earned-harbour/evidence/70-save-selected.png) · [Save write events](../work/reference/earned-harbour/evidence/save-events.txt) · [Load read events](../work/reference/earned-harbour/evidence/reload-events.txt) · [Reopened arena card](../work/reference/earned-harbour/evidence/80-card-after-reopen.png)
 
-## Remaining route
+## Original route research
 
 The game's F1 cameras expose the rest of the Harbour plan. **The Roof** shows a rooftop target. **Beach House** shows higher targets near the lighthouse-side path. **Beach** shows a diamond on the raised wooden platform. **Square** shows a lower courtyard or road target, and **Waterfall** shows a diamond in the waterfall pool. **Market** supplied the confirmed pickup. The map can show the same objective from more than one view. Verify each of the seven in the HUD as it is collected. [Beach view](../work/reference/earned-harbour/evidence/map-3.png) · [Beach House view](../work/reference/earned-harbour/evidence/map-4.png) · [Square view](../work/reference/earned-harbour/evidence/map-5.png) · [Waterfall view](../work/reference/earned-harbour/evidence/map-6.png) · [Roof view](../work/reference/earned-harbour/evidence/map-7.png)
 
