@@ -7,7 +7,10 @@ const CLEAR_RECT_BYTES = 16;
 const RENDER_STATE_SLOTS = 512;
 const MAX_TEXTURE_STAGES = 8;
 const MAX_TEXTURE_STAGE_STATE = 24;
+const MATRIX_BYTES = 64;
+const MATERIAL_BYTES = 68;
 const TEXCOORD_COMPONENTS = [2, 3, 4, 1];
+const snapshotViews = new WeakMap();
 
 // Original Davilex return addresses after calling the NetImmerse camera.
 const cameras = new Map([
@@ -16,18 +19,44 @@ const cameras = new Map([
     [0x4c4456, 'auxiliary'], [0x617f4c, 'auxiliary'],
 ]);
 
-function identifyProjection(device, stack, esp) {
-    const site = stack.getUint32(0, true);
+function identifyProjection(device, memory, esp) {
+    const site = memory.getUint32(esp, true);
     if (site === 0x5d15fa) {
         device.savedCameras.push(device.camera);
         device.camera = 'screen';
     } else if (site === 0x5d166e) {
         device.camera = device.savedCameras.pop() ?? 'unknown';
     } else {
-        const caller = site === 0x5d0559 && esp + 280 <= stack.buffer.byteLength
-            ? new DataView(stack.buffer, esp + 276, 4).getUint32(0, true) : 0;
+        const caller = site === 0x5d0559 && esp + 280 <= memory.byteLength
+            ? memory.getUint32(esp + 276, true) : 0;
         device.camera = cameras.get(caller) ?? 'unknown';
     }
+}
+
+function viewsOf(bytes) {
+    let views = snapshotViews.get(bytes);
+    if (!views) {
+        views = {};
+        snapshotViews.set(bytes, views);
+    }
+    return views;
+}
+
+/** Stable float view for the renderer. The original guest bytes remain available separately. */
+export function snapshotFloats(bytes) {
+    const views = viewsOf(bytes);
+    views.floats ??= new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+    return views.floats;
+}
+
+function unchangedSnapshot(memory, address, bytes, previous) {
+    if (!previous || previous.byteLength !== bytes) return false;
+    const views = viewsOf(previous);
+    views.words ??= new DataView(previous.buffer, previous.byteOffset, bytes);
+    for (let offset = 0; offset < bytes; offset += 4) {
+        if (memory.getUint32(address + offset, true) !== views.words.getUint32(offset, true)) return false;
+    }
+    return true;
 }
 
 export function vertexStride(fvf) {
@@ -56,6 +85,7 @@ export class Direct3D7Host {
     #vertexBuffers = new Map();
     #findVertexBuffer;
     #indexSnapshots = new WeakMap();
+    #absoluteMemory;
 
     constructor(memory, drawIndexed, { clear, findVertexBuffer } = {}) {
         this.#memory = memory;
@@ -123,32 +153,35 @@ export class Direct3D7Host {
     }
 
     setRenderState(esp) {
-        const stack = this.#stack(esp, 4);
-        const device = this.#devices.get(stack.getUint32(4, true));
-        const type = stack.getUint32(8, true);
+        esp >>>= 0;
+        const memory = this.#callMemory(esp, 4);
+        const device = this.#devices.get(memory.getUint32(esp + 4, true));
+        const type = memory.getUint32(esp + 8, true);
         if (!device || type === 0 || type >= RENDER_STATE_SLOTS) return E_INVALIDARG;
-        device.renderStates.set(type, stack.getUint32(12, true));
+        device.renderStates.set(type, memory.getUint32(esp + 12, true));
         return S_OK;
     }
 
     setTextureStageState(esp) {
-        const stack = this.#stack(esp, 5);
-        const device = this.#devices.get(stack.getUint32(4, true));
-        const stage = stack.getUint32(8, true);
-        const type = stack.getUint32(12, true);
+        esp >>>= 0;
+        const memory = this.#callMemory(esp, 5);
+        const device = this.#devices.get(memory.getUint32(esp + 4, true));
+        const stage = memory.getUint32(esp + 8, true);
+        const type = memory.getUint32(esp + 12, true);
         if (!device || stage >= MAX_TEXTURE_STAGES || type === 0 || type > MAX_TEXTURE_STAGE_STATE) {
             return E_INVALIDARG;
         }
-        device.stages[stage].set(type, stack.getUint32(16, true));
+        device.stages[stage].set(type, memory.getUint32(esp + 16, true));
         return S_OK;
     }
 
     setTexture(esp) {
-        const stack = this.#stack(esp, 4);
-        const device = this.#devices.get(stack.getUint32(4, true));
-        const stage = stack.getUint32(8, true);
+        esp >>>= 0;
+        const memory = this.#callMemory(esp, 4);
+        const device = this.#devices.get(memory.getUint32(esp + 4, true));
+        const stage = memory.getUint32(esp + 8, true);
         if (!device || stage >= MAX_TEXTURE_STAGES) return E_INVALIDARG;
-        device.textures[stage] = stack.getUint32(12, true);
+        device.textures[stage] = memory.getUint32(esp + 12, true);
         return S_OK;
     }
 
@@ -171,36 +204,43 @@ export class Direct3D7Host {
     }
 
     setTransform(esp) {
-        const stack = this.#stack(esp, 4);
-        const device = this.#devices.get(stack.getUint32(4, true));
-        const transform = stack.getUint32(8, true);
-        const address = stack.getUint32(12, true);
-        if (!device || !address || address + 64 > stack.buffer.byteLength) return E_INVALIDARG;
-        // Retain original float bits, including signed zeros in the game matrices.
-        device.transforms.set(transform, new Uint8Array(stack.buffer, address, 64).slice());
-        if (transform === 3) identifyProjection(device, stack, esp);
+        esp >>>= 0;
+        const memory = this.#callMemory(esp, 4);
+        const device = this.#devices.get(memory.getUint32(esp + 4, true));
+        const transform = memory.getUint32(esp + 8, true);
+        const address = memory.getUint32(esp + 12, true);
+        if (!device || !address || address + MATRIX_BYTES > memory.byteLength) return E_INVALIDARG;
+        // Compare original float bits and leave earlier snapshots independent of guest writes.
+        if (!unchangedSnapshot(memory, address, MATRIX_BYTES, device.transforms.get(transform))) {
+            device.transforms.set(transform, new Uint8Array(memory.buffer, address, MATRIX_BYTES).slice());
+        }
+        if (transform === 3) identifyProjection(device, memory, esp);
         return S_OK;
     }
 
     getTransform(esp) {
-        const stack = this.#stack(esp, 4);
-        const device = this.#devices.get(stack.getUint32(4, true));
-        const transform = stack.getUint32(8, true);
-        const address = stack.getUint32(12, true);
-        if (!device || !address || address + 64 > stack.buffer.byteLength) return E_INVALIDARG;
+        esp >>>= 0;
+        const memory = this.#callMemory(esp, 4);
+        const device = this.#devices.get(memory.getUint32(esp + 4, true));
+        const transform = memory.getUint32(esp + 8, true);
+        const address = memory.getUint32(esp + 12, true);
+        if (!device || !address || address + MATRIX_BYTES > memory.byteLength) return E_INVALIDARG;
         const matrix = device.transforms.get(transform);
         if (!matrix) return E_INVALIDARG;
-        new Uint8Array(stack.buffer, address, 64).set(matrix);
+        new Uint8Array(memory.buffer, address, MATRIX_BYTES).set(matrix);
         return S_OK;
     }
 
     setMaterial(esp) {
-        const stack = this.#stack(esp, 3);
-        const device = this.#devices.get(stack.getUint32(4, true));
-        const address = stack.getUint32(8, true);
+        esp >>>= 0;
+        const memory = this.#callMemory(esp, 3);
+        const device = this.#devices.get(memory.getUint32(esp + 4, true));
+        const address = memory.getUint32(esp + 8, true);
         // D3DMATERIAL7 has four RGBA vectors followed by specular power.
-        if (!device || !address || address + 68 > stack.buffer.byteLength) return E_INVALIDARG;
-        device.material = new Uint8Array(stack.buffer, address, 68).slice();
+        if (!device || !address || address + MATERIAL_BYTES > memory.byteLength) return E_INVALIDARG;
+        if (!unchangedSnapshot(memory, address, MATERIAL_BYTES, device.material)) {
+            device.material = new Uint8Array(memory.buffer, address, MATERIAL_BYTES).slice();
+        }
         return S_OK;
     }
 
@@ -259,21 +299,22 @@ export class Direct3D7Host {
     }
 
     drawIndexedPrimitiveVB(esp) {
-        const stack = this.#stack(esp, 9);
-        const provenance = stack.getUint32(0, true);
-        const device = this.#devices.get(stack.getUint32(4, true));
-        const primitive = stack.getUint32(8, true);
-        const receiver = stack.getUint32(12, true);
+        esp >>>= 0;
+        const memory = this.#callMemory(esp, 9);
+        const provenance = memory.getUint32(esp, true);
+        const device = this.#devices.get(memory.getUint32(esp + 4, true));
+        const primitive = memory.getUint32(esp + 8, true);
+        const receiver = memory.getUint32(esp + 12, true);
         const vertexBuffer = this.#findVertexBuffer?.(receiver) ?? this.#vertexBuffers.get(receiver);
-        const start = stack.getUint32(16, true);
-        const vertexCount = stack.getUint32(20, true);
-        const indexAddress = stack.getUint32(24, true);
-        const indexCount = stack.getUint32(28, true);
-        const flags = stack.getUint32(32, true);
+        const start = memory.getUint32(esp + 16, true);
+        const vertexCount = memory.getUint32(esp + 20, true);
+        const indexAddress = memory.getUint32(esp + 24, true);
+        const indexCount = memory.getUint32(esp + 28, true);
+        const flags = memory.getUint32(esp + 32, true);
         if (!device || !vertexBuffer || primitive < 1 || primitive > 6) return E_INVALIDARG;
         if (vertexCount === 0 || indexCount === 0) return S_OK;
         const { address, byteLength, fvf, stride } = vertexBuffer;
-        const buffer = stack.buffer;
+        const buffer = memory.buffer;
         const indexBytes = indexCount * 2;
         if (indexAddress === 0 || indexAddress + indexBytes > buffer.byteLength ||
             (start + vertexCount) * stride > byteLength) return E_INVALIDARG;
@@ -298,6 +339,16 @@ export class Direct3D7Host {
 
     #stack(esp, words) {
         return new DataView(this.#memory().buffer, esp >>> 0, words * 4);
+    }
+
+    #callMemory(esp, words) {
+        const memory = this.#memory();
+        const { buffer } = memory;
+        if (esp + words * 4 > buffer.byteLength) throw new RangeError('Direct3D 7 call stack is outside guest memory');
+        if (memory.byteOffset === 0 && memory.byteLength === buffer.byteLength) return memory;
+        // Guest addresses remain absolute even if a fixture supplies a window on the memory.
+        if (this.#absoluteMemory?.buffer !== buffer) this.#absoluteMemory = new DataView(buffer);
+        return this.#absoluteMemory;
     }
 }
 

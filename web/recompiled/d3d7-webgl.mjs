@@ -1,4 +1,5 @@
 import { createSceneTarget } from './scene-target.mjs';
+import { snapshotFloats } from './direct3d7.mjs';
 
 // Direct3D 7's matrices are row-major, with positions multiplied on the left.
 // Uploading those bytes to GLSL as columns transposes each matrix.
@@ -152,7 +153,7 @@ function asFloat(value) {
     return floatBits.getFloat32(0, true);
 }
 function matrix(data) {
-    return data ? new Float32Array(data.buffer, data.byteOffset, 16) : IDENTITY;
+    return data ? snapshotFloats(data) : IDENTITY;
 }
 function color(gl, location, value) {
     gl.uniform4f(location, (value >> 16 & 255) / 255, (value >> 8 & 255) / 255, (value & 255) / 255, (value >>> 24) / 255);
@@ -221,6 +222,9 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     let activeView, activeProjection, activeWorld, activeTexMatrix;
     let colorOp = -1, alphaOp = -1, alphaTest = -1, alphaRef = -1;
     let factor, lighting = -1, coords = -1, fog = false, aspect;
+    let fogStart, fogEnd, fogColor;
+    let activeMaterial, activeAmbient, activeLitMaterial;
+    let activeTexture = white;
     let culling, blending, depthFunction, depthWrite;
     const lightData = new Float32Array(8 * 24);
     let lightRevision = -1, lightDevice;
@@ -281,13 +285,14 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         if (!cached) return;
         if (value) cached.revision = -1;
         else {
+            if (activeTexture === cached.texture) activeTexture = null;
             gl.deleteTexture(cached.texture);
             textures.delete(handle);
         }
     }
     function bindTexture(handle, stream = false) {
         if (!handle) {
-            gl.bindTexture(gl.TEXTURE_2D, white);
+            if (activeTexture !== white) gl.bindTexture(gl.TEXTURE_2D, activeTexture = white);
             return;
         }
         let cached = textures.get(handle);
@@ -295,7 +300,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
             cached = { revision: -1, texture: gl.createTexture() };
             textures.set(handle, cached);
         }
-        gl.bindTexture(gl.TEXTURE_2D, cached.texture);
+        if (activeTexture !== cached.texture) gl.bindTexture(gl.TEXTURE_2D, activeTexture = cached.texture);
         if (!stream && cached.revision >= 0) return cached;
         const source = getTexture(handle);
         if (!source) throw new Error('Invalid original texture ' + handle.toString(16));
@@ -417,17 +422,28 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         if (lit !== lighting) gl.uniform1i(u.lighting, lighting = lit);
         if (lit && device.material) {
             // Start with emissive and global ambient. Alpha comes from diffuse.
-            const m = new Float32Array(device.material.buffer, device.material.byteOffset, 16);
             const ambient = rs.get(139) ?? 0;
             bindLights(device, u);
-            if (device.enabledLights.size) {
-                gl.uniform3f(u.materialDiffuse, m[0], m[1], m[2]);
-                gl.uniform3f(u.materialAmbient, m[4], m[5], m[6]);
+            // These are independent sets of uniforms. A material can first
+            // appear with no active lights and then be used by a lit object.
+            const needsLighting = device.enabledLights.size && activeLitMaterial !== device.material;
+            if (needsLighting || activeMaterial !== device.material || activeAmbient !== ambient) {
+                const m = snapshotFloats(device.material);
+                if (needsLighting) {
+                    gl.uniform3f(u.materialDiffuse, m[0], m[1], m[2]);
+                    gl.uniform3f(u.materialAmbient, m[4], m[5], m[6]);
+                    activeLitMaterial = device.material;
+                }
+                gl.uniform4f(u.material, Math.min(1, m[12] + m[4] * (ambient >> 16 & 255) / 255),
+                    Math.min(1, m[13] + m[5] * (ambient >> 8 & 255) / 255),
+                    Math.min(1, m[14] + m[6] * (ambient & 255) / 255), m[3]);
+                activeMaterial = device.material;
+                activeAmbient = ambient;
             }
-            gl.uniform4f(u.material, Math.min(1, m[12] + m[4] * (ambient >> 16 & 255) / 255),
-                Math.min(1, m[13] + m[5] * (ambient >> 8 & 255) / 255),
-                Math.min(1, m[14] + m[6] * (ambient & 255) / 255), m[3]);
-        } else if (lit) gl.uniform4f(u.material, 0, 0, 0, 1);
+        } else if (lit && activeMaterial !== null) {
+            gl.uniform4f(u.material, 0, 0, 0, 1);
+            activeMaterial = null;
+        }
         const rgb = (stage.get(1) ?? 4) | ((stage.get(2) ?? 2) << 8) | ((stage.get(3) ?? 1) << 16);
         const alpha = (stage.get(4) ?? 2) | ((stage.get(5) ?? 2) << 8) | ((stage.get(6) ?? 1) << 16);
         if (rgb !== colorOp) {
@@ -445,9 +461,12 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         if (test !== alphaTest) gl.uniform1i(u.alphaTest, alphaTest = test);
         if (reference !== alphaRef) gl.uniform1f(u.alphaRef, alphaRef = reference);
         if (rs.get(28)) {
+            const start = rs.get(36), end = rs.get(37), shade = rs.get(34) || 0;
+            if (!fog || start !== fogStart || end !== fogEnd) {
+                gl.uniform2f(u.fogRange, asFloat(fogStart = start), asFloat(fogEnd = end));
+            }
+            if (shade !== fogColor) color(gl, u.fogColor, fogColor = shade);
             fog = true;
-            gl.uniform2f(u.fogRange, asFloat(rs.get(36)), asFloat(rs.get(37)));
-            color(gl, u.fogColor, rs.get(34) || 0);
         } else if (fog) {
             fog = false;
             gl.uniform2f(u.fogRange, 0, 0);
