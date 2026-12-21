@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { join, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -28,9 +28,33 @@ const launch = installed ? engine === 'firefox'
     : { channel: 'chrome', headless: false }
     : { headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) };
 const evidence = { engine, route, installed, console: [], errors: [], states: [], requests: [] };
+// Give the guided Harbour test a disposable persistent profile. A later
+// invocation can reopen this exact origin after the original Save and Exit.
+const width = Number(process.env.BK_TEST_WIDTH ?? 640);
+const height = Number(process.env.BK_TEST_HEIGHT ?? 480);
+const desktopView = { viewport: { width, height }, deviceScaleFactor: Number(process.env.BK_DPR ?? 1) };
+const reopen = process.env.BK_GUIDE_REOPEN;
+if (reopen) assert.equal(route, 'guided');
+let guided;
+if (route === 'guided') {
+    assert.equal(engine, 'chromium');
+    assert(!installed && (process.env.BK_LANGUAGE || 'en') === 'en');
+    const root = await realpath('work/translation');
+    const parent = await realpath(reopen || directory);
+    assert(parent.startsWith(root + sep), 'Use a private evidence directory');
+    const profile = join(parent, 'guided-profile');
+    if (reopen) {
+        assert.equal(await realpath(profile), profile);
+        const prior = JSON.parse(await readFile(join(parent, 'report.json'), 'utf8'));
+        assert(prior.passed && prior.route === 'guided' && prior.guidedOrigin === address.href);
+        evidence.previousRun = parent;
+    }
+    evidence.guidedOrigin = address.href;
+    guided = await playwright.chromium.launchPersistentContext(profile, { ...launch, ...desktopView });
+}
 const browser = linux
     ? await (await import('../../desktop/check-linux.mjs')).linuxPlayer({ playwright, portable: url, directory, evidence })
-    : await playwright[engine].launch(launch);
+    : guided ? guided.browser() : await playwright[engine].launch(launch);
 evidence.version = browser.version();
 let page;
 let comparison;
@@ -45,7 +69,7 @@ async function capture(name) {
     await page.screenshot({path:join(directory, name + '.png'),timeout:6000});
     console.log(name, state.phase, state.movie, state.graphics?.frames, state.graphics?.draws, state.audioPeak);
     if (state.error) throw new Error(state.error);
-    assert.equal(state.glError, 0);
+    if (state.phase !== 'choice' || !guided) assert.equal(state.glError, 0);
     return item;
 }
 
@@ -58,11 +82,9 @@ async function press(code) {
     await page.keyboard.up(code);
 }
 try {
-    const width = Number(process.env.BK_TEST_WIDTH ?? 640);
-    const height = Number(process.env.BK_TEST_HEIGHT ?? 480);
-    page = await browser.newPage(sampling
+    page = guided ? guided.pages()[0] : await browser.newPage(sampling
         ? { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
-        : { viewport: { width, height }, deviceScaleFactor: Number(process.env.BK_DPR ?? 1) });
+        : desktopView);
     page.on('console', message => {
         if (evidence.console.length < 50) evidence.console.push([message.type(), message.text().slice(0,600)]);
     });
@@ -105,7 +127,7 @@ try {
                 || window.beachKingReport.graphics.arenaFrames > 5);
             await sleep(index === 4 ? 2400 : index === 5 ? 350 : 1600);
             await capture(label);
-            if (route === label.slice(3)) break;
+            if (route === label.slice(3) || reopen) break;
         }
         if (['harbour', 'drive', 'ski'].includes(route)) {
             assert(evidence.states.at(-1).graphics.arena, 'Expected the original Harbour world projection');
@@ -123,12 +145,14 @@ try {
             const { createInterface } = await import('node:readline/promises');
             const { runHarbourRoute } = await import('./harbour-route.mjs');
             const terminal = createInterface({ input: process.stdin, output: process.stdout });
-            await press('Escape');
-            await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
-            await sleep(6000);
             try {
+                if (!reopen) {
+                    await press('Escape');
+                    await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
+                    await sleep(6000);
+                }
                 evidence[route === 'guided' ? 'practice' : 'retry'] = await runHarbourRoute({
-                    page, capture, route, expectedWasm:title.wasm, failureTimeoutMs:590000, terminal, directory,
+                    page, capture, route, expectedWasm:title.wasm, failureTimeoutMs:590000, terminal, directory, restored:Boolean(reopen),
                     async confirm({ name, description }) {
                         const answer = await terminal.question(name + ' ' + description + '\nConfirm y or JSON readings > ');
                         return answer === 'y' ? true : { accepted:true, ...JSON.parse(answer) };
@@ -224,5 +248,5 @@ try {
     process.exitCode = 1;
 } finally {
     await writeFile(join(directory, 'report.json'), JSON.stringify(evidence, null, 2));
-    await browser.close();
+    await (guided || browser).close();
 }

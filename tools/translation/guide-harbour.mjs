@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { originalBuggyPose } from './harbour-pose.mjs';
+import { steerHarbour } from './harbour-steer.mjs';
 
 // Each token specifies the complete held chord and duration in ms. Consecutive
 // chords preserve shared keys, e.g. u790 ud90 u50 ua125 u235 ud110 u200 b415.
@@ -26,14 +27,16 @@ export function parseChords(line) {
     return { keys, settle: ms - (keys.at(-1)?.[0] ?? 0) };
 }
 
-export async function guideHarbour({ terminal, directory, capture, page }, play) {
+export async function guideHarbour({ terminal, directory, capture, page, restored, signal }, play) {
     const attempts = [];
+    let manual = restored === true;
+    let screens = 0;
+    const menuKeys = new Set(['Escape', 'Enter', 'F1', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'Space']);
     const file = join(directory, 'practice.jsonl');
     const observe = async command => {
         const prefix = 'practice-' + String(attempts.length).padStart(3, '0');
         const state = await capture(prefix + '-hud');
         let pose = originalBuggyPose(state.graphics);
-        if (!state.graphics.hud) throw new Error('Review the last visible screen before resuming');
         const trajectory = await page.evaluate(() => {
             const log = window.bkPractice;
             if (!log) return [];
@@ -41,8 +44,9 @@ export async function guideHarbour({ terminal, directory, capture, page }, play)
             delete window.bkPractice;
             return log.rows;
         });
-        await play.tap('F1', 1050);
-        let info = await capture(prefix + '-info');
+        if (state.graphics.hud) await play.tap('F1', 1050);
+        else await play.pause(1050);
+        let info = await capture(prefix + (state.graphics.hud ? '-info' : '-transition'));
         // A drop into the harbour can swallow F1. Retry once only after the
         // original game draws the upright buggy back above the water.
         const drop = trajectory.some(row => row[4] < 0);
@@ -62,8 +66,8 @@ export async function guideHarbour({ terminal, directory, capture, page }, play)
             info = await capture(prefix + '-recovery-info');
             recovered = true;
         }
-        assert(info.graphics.paused && !info.graphics.hud && info.graphics.menu, 'F1 did not open the original map');
-        const item = { prefix, command, pose, recovered, inputEnd: play.inputs.length };
+        manual = !(info.graphics.paused && !info.graphics.hud && info.graphics.menu);
+        const item = { prefix, command, pose, recovered, manual, inputEnd: play.inputs.length };
         if (trajectory.length) {
             await appendFile(join(directory, 'trajectory.jsonl'), JSON.stringify({ prefix, trajectory }) + '\n');
         }
@@ -71,13 +75,42 @@ export async function guideHarbour({ terminal, directory, capture, page }, play)
         attempts.push(item);
         console.log(prefix, pose ? [...pose.position, pose.heading, pose.upZ].map(v => v.toFixed(2)).join(' ') : 'no current body draw');
     };
-    await play.waitForScene('hud');
-    await observe('start');
+    if (!manual) {
+        await play.waitForScene('hud');
+        await observe('start');
+    }
     for (;;) {
-        const command = (await terminal.question('Harbour chords, or q to finish > ')).trim();
-        if (command === 'q') return { attempts };
-        let request;
-        try { request = parseChords(command); }
+        const command = (await terminal.question(manual ? 'Menu (! key, rejoin or q) > ' : 'Harbour chords, ! key or q > ')).trim();
+        if (command === 'q') return { attempts, screens };
+        if (command.startsWith('!')) {
+            const keys = command.slice(1).trim().split(/\s+/).filter(Boolean);
+            if (keys.length > 6 || keys.some(k => !menuKeys.has(k))) {
+                console.log('Use up to six menu keys', ...menuKeys);
+                continue;
+            }
+            manual = true;
+            for (const key of keys) await play.tap(key, 1150);
+            const label = 'menu-' + String(++screens).padStart(3, '0');
+            const state = await capture(label);
+            await appendFile(join(directory, 'menus.jsonl'), JSON.stringify({ label, keys, saveIO: state.saveIO }) + '\n');
+            continue;
+        }
+        if (manual) {
+            if (command === 'rejoin' && await page.evaluate(() => window.beachKingReport?.graphics?.hud)) {
+                await observe('rejoin');
+            }
+            continue;
+        }
+        let request, path;
+        const drive = /^(forward|reverse)\s+(.+)$/.exec(command);
+        try {
+            if (drive) {
+                const pairs = drive[2].trim().split(/\s+/);
+                assert(pairs.length <= 8 && pairs.every(pair => /^-?\d{1,5},-?\d{1,5}$/.test(pair)),
+                    'Use up to eight checkpoints, for example forward 2210,55 1880,-40');
+                path = pairs.map(pair => pair.split(',').map(Number));
+            } else request = parseChords(command);
+        }
         catch (error) { console.log(error.message); continue; }
         await play.tap('Escape', 0);
         await play.waitForScene('hud');
@@ -98,8 +131,14 @@ export async function guideHarbour({ terminal, directory, capture, page }, play)
             };
             observe();
         });
-        if (request.keys.length) await play.burst(request.keys);
-        await play.pause(request.settle);
+        if (path) {
+            const result = await steerHarbour(page, path, { reverse: drive[1] === 'reverse', signal });
+            await appendFile(join(directory, 'steering.jsonl'), JSON.stringify({ step: attempts.length, result }) + '\n');
+            console.log(result.status, result.reason ?? 'Reached the requested road position');
+        } else {
+            if (request.keys.length) await play.burst(request.keys);
+            await play.pause(request.settle);
+        }
         await observe(command);
     }
 }

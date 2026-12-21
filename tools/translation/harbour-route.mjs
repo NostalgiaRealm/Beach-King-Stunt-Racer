@@ -348,7 +348,7 @@ export async function runHarbourRoute(options) {
     assert(['square-waterfall', 'left-ski', 'natural-retry', 'save-reopen', 'guided'].includes(route), 'Choose one explicit Harbour route');
     assert(typeof capture === 'function' && typeof confirm === 'function', 'Original screen capture and review are required');
     signal?.throwIfAborted();
-    await checkPlayer(page, expectedWasm, false);
+    await checkPlayer(page, expectedWasm, route === 'guided' && options.restored === true);
     const play = runner(page, capture, confirm, signal);
     const receipt = { route, originalPE: PE, expectedWasm, inputs: play.inputs, checks: play.checks };
     try {
