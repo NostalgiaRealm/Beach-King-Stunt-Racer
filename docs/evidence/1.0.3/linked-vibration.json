@@ -1,0 +1,352 @@
+[
+  {
+    "edition": "davilex",
+    "pe": "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573",
+    "sha256": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+    "tests": [
+      {
+        "name": "Bonus",
+        "ms": 200,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 200,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.4
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Bonus",
+        "ms": 400,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 400,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.4
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Collision",
+        "ms": 100,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 100,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 1
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 75,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.7499980926513672
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 25,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.2500009536743164
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Collision",
+        "ms": 300,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 300,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 1
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 225,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.7500012516975403
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 75,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.2500009536743164
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Collision",
+        "ms": 500,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 500,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 1
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 375,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.75
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 125,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.25
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "GoodLanding",
+        "ms": 500,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 500,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.6
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 375,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.44999999999999996
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 125,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.15
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "BadLanding",
+        "ms": 600,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 600,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.8
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 450,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.5999997138977051
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 150,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.20000011920928956
+          },
+          "reset"
+        ]
+      }
+    ]
+  },
+  {
+    "edition": "cosmi",
+    "pe": "a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f",
+    "sha256": "f79c1e230524c635413036f4a1d87ed2ece66f84f0e9ac30b833c31b1a803ac5",
+    "tests": [
+      {
+        "name": "Bonus",
+        "ms": 200,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 200,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.4
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Bonus",
+        "ms": 400,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 400,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.4
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Collision",
+        "ms": 100,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 100,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 1
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 75,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.7499980926513672
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 25,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.2500009536743164
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Collision",
+        "ms": 300,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 300,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 1
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 225,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.7500012516975403
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 75,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.2500009536743164
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "Collision",
+        "ms": 500,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 500,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 1
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 375,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.75
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 125,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.25
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "GoodLanding",
+        "ms": 500,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 500,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.6
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 375,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.44999999999999996
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 125,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.15
+          },
+          "reset"
+        ]
+      },
+      {
+        "name": "BadLanding",
+        "ms": 600,
+        "commands": [
+          {
+            "type": "dual-rumble",
+            "duration": 600,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.8
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 450,
+            "startDelay": 0,
+            "weakMagnitude": 1,
+            "strongMagnitude": 0.5999997138977051
+          },
+          {
+            "type": "dual-rumble",
+            "duration": 150,
+            "startDelay": 0,
+            "weakMagnitude": 0,
+            "strongMagnitude": 0.20000011920928956
+          },
+          "reset"
+        ]
+      }
+    ]
+  }
+]

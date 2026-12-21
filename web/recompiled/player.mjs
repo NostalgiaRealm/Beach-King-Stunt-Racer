@@ -1,6 +1,7 @@
 import { createDavilexApplication } from './davilex-application.mjs';
 import { createD3D7Renderer } from './d3d7-webgl.mjs';
 import { mountBeachKingDisc } from './disc-install.mjs';
+import { createPlayerVibration } from './player-vibration.mjs';
 import { bindPlayerInput } from './player-input.mjs';
 import { openDavilexProfile } from './profile.mjs';
 import { createPlayerSettings } from './player-settings.mjs';
@@ -23,7 +24,7 @@ if (diagnostics) {
     report.audioReads = { samples: 0, music: [], failed: [] };
     window.beachKingReport = report;
 }
-let audioContext, install, game, renderer, disposeInput, profile, settings;
+let audioContext, install, game, renderer, disposeInput, profile, settings, vibration;
 let animation, active = false;
 let effects, track, waiting, progressText;
 let restoring = false, renderOptions, launchRequest;
@@ -65,6 +66,7 @@ function advance() {
             profile.flush().then(() => location.reload(), fail);
             return;
         }
+        vibration.update(renderer.stats);
         // The game's file service and Miles imports are synchronous. Between
         // original loading frames, wait for the data needed by the next turn.
         if (track || (effects && renderer.stats.loading)) {
@@ -232,10 +234,12 @@ async function play(choice, signal) {
         onCursorVisibility(visible) { canvas.style.cursor = visible ? 'auto' : 'none'; },
     });
     if (diagnostics) report.heap = () => game.heap.stats();
+    vibration = createPlayerVibration(game);
     settings = createPlayerSettings({
+        onVibrationChange: vibration.setEnabled,
         canvas, language, onChange: options => renderer.configure(renderOptions = options), getEffective: () => renderer.stats,
     });
-    disposeInput = bindPlayerInput(game, window, { canvas, language, handleGamepad: settings.handleGamepad });
+    disposeInput = bindPlayerInput(game, window, { canvas, language, vibration, handleGamepad: settings.handleGamepad });
     report.phase = 'opening';
     for (const path of install.moviePaths) await game.movies.prepare(path);
     signal.throwIfAborted();
@@ -253,7 +257,7 @@ async function play(choice, signal) {
 
 function launch() {
     if (!['choice', 'error'].includes(report.phase)) return;
-    audioContext = install = game = renderer = disposeInput = profile = settings = undefined;
+    audioContext = install = game = renderer = disposeInput = profile = settings = vibration = undefined;
     effects = track = waiting = progressText = renderOptions = undefined;
     restoring = false;
     delete report.error;

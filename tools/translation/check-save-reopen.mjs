@@ -59,8 +59,9 @@ async function launch(reopen) {
     assert.equal(title.saveRestored, reopen);
     if (!reopen) {
         await page.locator('#beach-graphics-button').click();
-        await page.locator('#beach-graphics-dialog input').press('ArrowLeft');
+        await page.locator('#beach-graphics-dialog input[type=range]').press('ArrowLeft');
         await page.locator('#beach-graphics-dialog button[type=submit]').click();
+        await page.waitForFunction(() => document.activeElement?.tagName === 'CANVAS');
     }
     await page.keyboard.press('Enter', {delay: 145});
     await sleep(1450);

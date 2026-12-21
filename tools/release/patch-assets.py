@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare and verify the exact Beach King 1.0.2 release assets."""
+"""Prepare and verify the exact Beach King 1.0.3 release assets."""
 
 import argparse
 import hashlib
@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = '1.0.2'
+VERSION = '1.0.3'
 TAG = 'v' + VERSION
 DESKTOP_SUMS = f'docs/evidence/{VERSION}/SHA256SUMS.txt'
 
@@ -63,7 +63,7 @@ def reviewed_checksums(commit):
 
 
 def asset_receipt(commit):
-    desktop = ROOT / 'work/desktop-a2-release5-archives'
+    desktop = ROOT / 'work/desktop-a2-release6-archives'
     inputs = ROOT / 'work/translation/private-inputs-3'
     codec = ROOT / 'work/movie-codec-source'
     reviewed = reviewed_checksums(commit)

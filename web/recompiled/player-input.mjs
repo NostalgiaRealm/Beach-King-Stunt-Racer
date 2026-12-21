@@ -5,7 +5,7 @@ const MOVIE_SKIP_MS = 1800;
 const PAGE_CONTROLS = 'a[href], button, input, select, textarea, dialog, [contenteditable], [role="textbox"]';
 
 /** Forward keyboard, relative mouse, Standard Gamepad and touch to the original DirectInput state. */
-export function bindPlayerInput(game, target = window, { canvas, language = 'en', touch: enableTouch, handleGamepad } = {}) {
+export function bindPlayerInput(game, target = window, { canvas, language = 'en', touch: enableTouch, handleGamepad, vibration } = {}) {
     const { input } = game;
     const document = target.document;
     const held = new Set();
@@ -41,7 +41,7 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
         }
     }
 
-    const gamepad = createPlayerGamepad(target, { press, release: releaseKey, skip: startSkip, handleGamepad });
+    const gamepad = createPlayerGamepad(target, { press, release: releaseKey, skip: startSkip, handleGamepad, vibration });
     const touch = createPlayerTouch(target, { canvas, language, enabled: enableTouch, press, release: releaseKey,
         tapMovie: () => startSkip(movie()), active });
 
@@ -53,6 +53,7 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
     }
 
     function movieChanged() {
+        if (movie()) vibration?.reset();
         if (pendingSkip && pendingSkip.movie !== movie()) finishSkip();
         touch?.setMode(mode());
     }

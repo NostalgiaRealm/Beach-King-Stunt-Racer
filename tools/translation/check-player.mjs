@@ -7,6 +7,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const [url, directory, engine = 'chromium', route = 'title', ...extra] = process.argv.slice(2);
 assert(url && directory && extra.length === 0);
 assert(['title','main','character','location','arena','loading','harbour','start-line','drive','ski','display','recovery','benchmark','profile','natural-retry','guided'].includes(route));
+const vibration = process.env.BK_TEST_VIBRATION === '1';
+if (vibration) assert(route === 'drive' && engine === 'chromium');
 const sampling = route === 'benchmark' || route === 'profile';
 if (sampling) assert.equal(engine, 'chromium');
 const require = createRequire(import.meta.url);
@@ -102,6 +104,25 @@ try {
         comparison = await import('./compare-d3d7.mjs');
         evidence.comparison = await comparison.compareRenderers(page, address, process.env.BK_COMPARE_RENDERER);
     }
+    if (vibration) await page.addInitScript(() => {
+        // Only replace the physical gamepad. The original guest still owns the
+        // controls, contacts, effect selection, priorities, and countdown.
+        const events = window.motorEvents = [];
+        const buttons = window.padButtons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
+        const controller = {
+            index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons,
+            vibrationActuator: {
+                effects: ['dual-rumble'],
+                async playEffect(type, options) {
+                    const { turns, graphics } = window.beachKingReport;
+                    events.push({ turns, type, ...options, hud: graphics.hud, paused: graphics.paused });
+                    return 'complete';
+                },
+                async reset() { events.push({ turns: window.beachKingReport.turns, type: 'reset' }); },
+            },
+        };
+        Object.defineProperty(navigator, 'getGamepads', { value: () => [controller] });
+    });
     await page.goto(address.href, { waitUntil: 'load' });
     await page.waitForFunction(() => Boolean(window.beachKingReport)
         || document.querySelector('#startup-retry')?.hidden === false, null, { timeout: 15000 });
@@ -246,7 +267,12 @@ try {
                 await resetGraphics(page, capture, false);
             }
             const audioCapture = linux ? browser.record().catch(error => evidence.errors.push(error.message)) : null;
-            await page.keyboard.down('ArrowUp');
+            const driveButton = (button, key, down) => vibration
+                ? page.evaluate(([slot, pressed]) => {
+                    window.padButtons[slot] = { pressed, value: +pressed };
+                }, [button, down])
+                : page.keyboard[down ? 'down' : 'up'](key);
+            await driveButton(7, 'ArrowUp', true);
             if (route === 'ski') {
                 await sleep(790);
                 await page.keyboard.down('KeyD');
@@ -269,16 +295,30 @@ try {
                 await sleep(1300);
                 await capture('14-score');
             } else {
-                await sleep(1450);
+                await sleep(vibration ? 8200 : 1450);
                 await capture('13-drive');
-                await page.keyboard.down('Space');
+                await driveButton(0, 'Space', true);
                 await sleep(900);
-                await page.keyboard.up('Space');
+                await driveButton(0, 'Space', false);
                 await sleep(580);
                 await capture('14-jump');
-                await page.keyboard.up('ArrowUp');
+                await driveButton(7, 'ArrowUp', false);
                 await sleep(1150);
                 await capture('15-land');
+                if (vibration) {
+                    for (const roll of [0, 590]) {
+                        await sleep(900);
+                        await driveButton(0, 'Space', true);
+                        await sleep(380);
+                        await driveButton(0, 'Space', false);
+                        if (roll) {
+                            await page.evaluate(() => { navigator.getGamepads()[0].axes[2] = 1; });
+                            await sleep(roll);
+                            await page.evaluate(() => { navigator.getGamepads()[0].axes[2] = 0; });
+                        }
+                        await sleep(2070);
+                    }
+                }
             }
             await audioCapture;
             const ready = evidence.states.find(state => state.name === '12-ready');
@@ -295,6 +335,28 @@ try {
                 || (window.beachKingReport.graphics.paused && window.beachKingReport.graphics.frames >= start + 95),
                 frames, { timeout: 16000 });
             assert((await capture('16-pause')).graphics.paused);
+            if (vibration) {
+                const events = evidence.vibration = await page.evaluate(() => window.motorEvents);
+                assert(events.some(e => e.type === 'dual-rumble' && e.strongMagnitude > 0));
+                assert.equal(events.at(-1).type, 'reset');
+                for (const event of events) {
+                    if (event.type === 'reset') continue;
+                    assert(event.hud && !event.paused && event.type === 'dual-rumble');
+                    assert(event.duration > 0 && event.duration <= 600 && event.startDelay === 0);
+                    assert([0, 1].includes(event.weakMagnitude));
+                    assert(event.strongMagnitude > 0 && event.strongMagnitude <= 1);
+                }
+                await page.click('#beach-graphics-button');
+                const toggle = page.locator('#beach-controller-vibration');
+                assert(await toggle.isChecked());
+                await toggle.uncheck();
+                assert.equal(await page.evaluate(() => localStorage.getItem('beach-king.input.vibration')), '0');
+                await page.screenshot({ path: join(directory, 'vibration-off.png') });
+                await page.getByRole('button', { name: 'Close', exact: true }).click();
+                await page.waitForSelector('#beach-graphics-dialog', { state: 'hidden' });
+                await page.waitForFunction(() => document.activeElement?.tagName === 'CANVAS', null, { timeout: 2000 });
+                assert.equal(await page.evaluate(() => window.motorEvents.length), events.length);
+            }
             if (route === 'display') {
                 const { checkDisplay } = await import('./check-display.mjs');
                 evidence.display = await checkDisplay(page, capture);

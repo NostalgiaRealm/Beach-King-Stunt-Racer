@@ -36,6 +36,7 @@ class Element extends EventTarget {
 
 function fixture(storage, language = 'fr') {
     const changes = [];
+    const vibrationChanges = [];
     const document = new EventTarget();
     const window = new EventTarget();
     const createElement = tag => new Element(document, tag);
@@ -64,17 +65,21 @@ function fixture(storage, language = 'fr') {
     };
 
     let effective = null;
-    const settings = createPlayerSettings({ canvas, language, onChange: value => changes.push(value), getEffective: () => effective });
+    const settings = createPlayerSettings({ canvas, language, onChange: value => changes.push(value), getEffective: () => effective,
+        onVibrationChange: enabled => vibrationChanges.push(enabled) });
     const [, gear, dialog] = body.children;
     const [heading, form] = dialog.children;
-    const [resolutionLabel, sliderLabel, aaLabel, actualSize, actualAA, limit, status, actions] = form.children;
+    const [resolutionLabel, sliderLabel, aaLabel, actualSize, actualAA, limit, status, vibrationRow, actions] = form.children;
     const [resolution] = resolutionLabel.children;
     const [slider, output] = sliderLabel.children;
     const [samples] = aaLabel.children;
+    const [vibrationControl] = vibrationRow.children;
+    const [vibration, vibrationText] = vibrationControl.children;
     const [fullscreen] = actions.children;
     head.children[0].dispatchEvent(new Event('load'));
     return { document, window, root, canvas, gear, dialog, heading, resolution, slider, output, samples,
-        actualSize, actualAA, limit, status, fullscreen, fullscreenCalls, changes, settings, effective(value) { effective = value; } };
+        actualSize, actualAA, limit, status, fullscreen, fullscreenCalls, changes, settings,
+        vibration, vibrationText, vibrationRow, vibrationChanges, effective(value) { effective = value; } };
 }
 
 function fire(target, type, properties = {}) {
@@ -84,12 +89,25 @@ function fire(target, type, properties = {}) {
 }
 
 const prefix = 'beach-king.graphics.';
+const vibrationKey = 'beach-king.input.vibration';
 const storage = new Map(Object.entries({ scale: '0.75', msaa: '4', resolution: '1280 × 720', hidden: '1' })
     .map(([name, value]) => [prefix + name, value]));
 const current = fixture(storage);
 const { window, canvas, document, gear, dialog, resolution, slider, output, samples, actualSize, actualAA,
-    status, fullscreen, fullscreenCalls, changes, settings } = current;
+    status, fullscreen, fullscreenCalls, changes, settings, vibration, vibrationText, vibrationChanges } = current;
 assert.deepEqual(changes, [{ scale: 0.75, samples: 4, resolution: { width: 1280, height: 720 } }]);
+assert.deepEqual(vibrationChanges, [true]);
+assert.equal(vibration.type, 'checkbox');
+assert.equal(current.vibrationRow.textContent, 'Vibration de la manette');
+assert.equal(vibrationText.textContent, 'Activée');
+assert(vibration.checked);
+vibration.checked = false;
+fire(vibration, 'change');
+fire(vibration, 'change');
+assert.deepEqual(vibrationChanges, [true, false]);
+assert.equal(vibrationText.textContent, 'Désactivée');
+assert.equal(storage.get(vibrationKey), '0');
+assert.equal(changes.length, 1, 'Vibration does not reconfigure the renderer');
 assert.equal(current.heading.textContent, 'Graphismes');
 assert.equal(output.value, '0,75×');
 assert.equal(gear.attributes.get('aria-label'), 'Afficher les réglages graphiques');
@@ -169,6 +187,22 @@ assert(pad(13));
 assert.equal(document.activeElement, samples);
 assert(pad(14));
 assert.equal(changes.at(-1).samples, 4);
+assert(pad(13));
+assert.equal(document.activeElement, vibration);
+assert(pad(15));
+assert(vibration.checked);
+assert.equal(storage.get(vibrationKey), '1');
+assert(pad(15));
+assert.deepEqual(vibrationChanges, [true, false, true]);
+assert(pad(14));
+assert(!vibration.checked);
+assert(pad(0));
+assert(vibration.checked);
+assert(pad(0));
+assert(vibration.checked);
+assert(dialog.open, 'Confirm toggles the switch within the dialog');
+assert(pad(14));
+assert.deepEqual(vibrationChanges, [true, false, true, false, true, false]);
 assert(pad(1));
 assert(!dialog.open);
 assert(!pad(1));
@@ -192,6 +226,8 @@ gear.click();
 assert(pad(13));
 assert(pad());
 assert(pad(13));
+assert(pad());
+assert(pad(13));
 assert.equal(document.activeElement, fullscreen);
 assert(pad(0));
 await Promise.resolve();
@@ -207,9 +243,15 @@ assert(!pad(8));
 const reopened = fixture(storage, 'de');
 assert.deepEqual(reopened.changes, [{ scale: 4.75, samples: 4, resolution: { width: 640, height: 480 } }]);
 assert.equal(reopened.heading.textContent, 'Grafik');
+assert.deepEqual(reopened.vibrationChanges, [false]);
+assert(!reopened.vibration.checked);
+assert.equal(reopened.vibrationRow.textContent, 'Controller-Vibration');
+assert.equal(reopened.vibrationText.textContent, 'Aus');
 reopened.settings.dispose();
 const denied = fixture(null, 'nl');
 assert.equal(denied.heading.textContent, 'Beeld');
+assert.equal(denied.vibrationRow.textContent, 'Controllertrilling');
+assert.equal(denied.vibrationText.textContent, 'Aan');
 assert.deepEqual(denied.changes, [{ scale: 1, samples: 0, resolution: null }]);
 denied.document.fullscreenEnabled = false;
 denied.gear.click();
@@ -217,10 +259,17 @@ assert(denied.fullscreen.disabled);
 denied.slider.value = '0.75';
 fire(denied.slider, 'input');
 assert.equal(denied.changes.at(-1).scale, 0.75);
+denied.vibration.checked = false;
+fire(denied.vibration, 'change');
+assert.deepEqual(denied.vibrationChanges, [true, false]);
 denied.settings.dispose();
-const invalid = fixture(new Map([[prefix + 'scale', 'bad'], [prefix + 'msaa', '16'], [prefix + 'resolution', '10 × 2']]), 'unknown');
+const invalid = fixture(new Map([[prefix + 'scale', 'bad'], [prefix + 'msaa', '16'], [prefix + 'resolution', '10 × 2'],
+    [vibrationKey, 'bad']]), 'unknown');
 assert.equal(invalid.heading.textContent, 'Graphics');
+assert.equal(invalid.vibrationRow.textContent, 'Controller vibration');
+assert.equal(invalid.vibrationText.textContent, 'On');
+assert.deepEqual(invalid.vibrationChanges, [true]);
 assert.deepEqual(invalid.changes, [{ scale: 1, samples: 0, resolution: null }]);
 invalid.settings.dispose();
 
-console.log('Player graphics options, all scale stops, independent MSAA, persistence, F9, gamepad and fullscreen passed.');
+console.log('Player graphics options, all scale stops, MSAA, F9, fullscreen and localized vibration controls passed.');

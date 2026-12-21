@@ -1,0 +1,302 @@
+{
+  "test": "Earlier Cosmi diagnostic drive with a virtual dual-rumble actuator. The buggy rolled after Jump. Captured before adding the sub-millisecond stop guard.",
+  "wasm": "f79c1e230524c635413036f4a1d87ed2ece66f84f0e9ac30b833c31b1a803ac5",
+  "browser": "145.0.7632.6",
+  "commands": [
+    {
+      "turn": 1833,
+      "duration": 600,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.8
+    },
+    {
+      "turn": 1834,
+      "duration": 586,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.7810973644256592
+    },
+    {
+      "turn": 1835,
+      "duration": 571,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.7616983890533447
+    },
+    {
+      "turn": 1836,
+      "duration": 557,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.7423705577850342
+    },
+    {
+      "turn": 1837,
+      "duration": 542,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.7227884769439697
+    },
+    {
+      "turn": 1838,
+      "duration": 527,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.7031758308410645
+    },
+    {
+      "turn": 1839,
+      "duration": 512,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.683293628692627
+    },
+    {
+      "turn": 1840,
+      "duration": 498,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.6635029792785645
+    },
+    {
+      "turn": 1841,
+      "duration": 482,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.6433207035064697
+    },
+    {
+      "turn": 1842,
+      "duration": 467,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.6230010509490967
+    },
+    {
+      "turn": 1843,
+      "duration": 452,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.6025237560272217
+    },
+    {
+      "turn": 1844,
+      "duration": 436,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.5818989753723145
+    },
+    {
+      "turn": 1845,
+      "duration": 421,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.561004638671875
+    },
+    {
+      "turn": 1846,
+      "duration": 405,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.5402069091796875
+    },
+    {
+      "turn": 1847,
+      "duration": 390,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.5196634769439697
+    },
+    {
+      "turn": 1848,
+      "duration": 374,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.4990234375
+    },
+    {
+      "turn": 1849,
+      "duration": 359,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.47840371131896975
+    },
+    {
+      "turn": 1850,
+      "duration": 344,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.4580586433410645
+    },
+    {
+      "turn": 1851,
+      "duration": 329,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.43810524940490725
+    },
+    {
+      "turn": 1852,
+      "duration": 314,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.418060302734375
+    },
+    {
+      "turn": 1853,
+      "duration": 299,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.39815773963928225
+    },
+    {
+      "turn": 1854,
+      "duration": 284,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.3785247564315796
+    },
+    {
+      "turn": 1855,
+      "duration": 269,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.3589223146438599
+    },
+    {
+      "turn": 1856,
+      "duration": 255,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.33957924842834475
+    },
+    {
+      "turn": 1857,
+      "duration": 240,
+      "startDelay": 0,
+      "weakMagnitude": 1,
+      "strongMagnitude": 0.3201598882675171
+    },
+    {
+      "turn": 1858,
+      "duration": 226,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.3012288331985474
+    },
+    {
+      "turn": 1859,
+      "duration": 212,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.28222146034240725
+    },
+    {
+      "turn": 1860,
+      "duration": 198,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.26336159706115725
+    },
+    {
+      "turn": 1861,
+      "duration": 183,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.24464924335479737
+    },
+    {
+      "turn": 1862,
+      "duration": 170,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.22630817890167237
+    },
+    {
+      "turn": 1863,
+      "duration": 156,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.20777382850646975
+    },
+    {
+      "turn": 1864,
+      "duration": 142,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.18950397968292237
+    },
+    {
+      "turn": 1865,
+      "duration": 129,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.17149351835250856
+    },
+    {
+      "turn": 1866,
+      "duration": 115,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.15363056659698487
+    },
+    {
+      "turn": 1867,
+      "duration": 102,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.13580322265625
+    },
+    {
+      "turn": 1868,
+      "duration": 88,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.11799112558364869
+    },
+    {
+      "turn": 1869,
+      "duration": 75,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.10028584003448487
+    },
+    {
+      "turn": 1870,
+      "duration": 62,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.08246866464614869
+    },
+    {
+      "turn": 1871,
+      "duration": 49,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.06476338505744934
+    },
+    {
+      "turn": 1872,
+      "duration": 35,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.046844479441642765
+    },
+    {
+      "turn": 1873,
+      "duration": 22,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.029139199852943422
+    },
+    {
+      "turn": 1874,
+      "duration": 8,
+      "startDelay": 0,
+      "weakMagnitude": 0,
+      "strongMagnitude": 0.011327107250690461
+    }
+  ],
+  "stopTurn": 1875
+}

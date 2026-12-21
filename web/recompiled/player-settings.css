@@ -35,7 +35,7 @@
 #beach-graphics-dialog::backdrop { background: rgb(0 0 0 / 55%); }
 #beach-graphics-dialog h2 { font-size: 19px; margin: 0 0 12px; }
 #beach-graphics-dialog form, #beach-graphics-dialog label { display: grid; gap: 7px; }
-#beach-graphics-dialog input { inline-size: 100%; margin: 0; min-height: 36px; accent-color: #ffdb58; }
+#beach-graphics-dialog input[type=range] { inline-size: 100%; margin: 0; min-height: 36px; accent-color: #ffdb58; }
 #beach-graphics-dialog output { font-variant-numeric: tabular-nums; }
 #beach-graphics-dialog p { margin: 0; font-size: 14px; }
 #beach-graphics-dialog .bk-graphics-limit { color: #ffdb58; }
@@ -44,6 +44,15 @@
 #beach-graphics-dialog button { min-inline-size: 44px; border: 1px solid #637886; color: #fff; background: #25364a; }
 #beach-graphics-dialog button:disabled { opacity: .65; cursor: default; }
 #beach-graphics-dialog :focus-visible { outline: 2px solid #ffdb58; outline-offset: 1px; }
+#beach-graphics-dialog .bk-settings-vibration {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 44px;
+    cursor: pointer;
+}
+.bk-vibration-control { display: flex; align-items: center; gap: 6px; }
+.bk-vibration-control input { inline-size: 18px; block-size: 18px; margin: 0; accent-color: #ffdb58; }
 .bk-settings-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-block-start: 2px; }
 
 @media (min-width: 580px) and (max-height: 510px) {
@@ -53,6 +62,8 @@
     #beach-graphics-dialog label { gap: 2px; }
     #beach-graphics-dialog label:nth-child(2) { grid-row: 1 / span 2; grid-column: 2; align-content: start; }
     #beach-graphics-dialog output { text-align: center; }
-    #beach-graphics-dialog .bk-settings-actions, #beach-graphics-dialog [role=status] { grid-column: 1 / -1; }
+    #beach-graphics-dialog [role=status] { grid-column: 1 / -1; }
+    #beach-graphics-dialog .bk-settings-vibration { grid-column: 1; }
+    #beach-graphics-dialog .bk-settings-actions { grid-column: 2; }
     .bk-settings-actions { justify-content: flex-end; }
 }

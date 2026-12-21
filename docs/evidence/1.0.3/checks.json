@@ -1,0 +1,127 @@
+{
+  "drives": [
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "language": "en",
+      "edition": "davilex",
+      "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+      "hudPeak": 0.3310651183128357,
+      "resumed": true,
+      "heap": {
+        "peakOccupiedBytes": 32678736,
+        "minimumHeadroomBytes": 210590896,
+        "outOfMemoryFailures": 0
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "language": "en",
+      "edition": "cosmi",
+      "wasm": "f79c1e230524c635413036f4a1d87ed2ece66f84f0e9ac30b833c31b1a803ac5",
+      "hudPeak": 0.2640182375907898,
+      "resumed": true,
+      "heap": {
+        "peakOccupiedBytes": 32684144,
+        "minimumHeadroomBytes": 210585488,
+        "outOfMemoryFailures": 0
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "language": "nl",
+      "edition": "davilex",
+      "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+      "hudPeak": 0.3982415795326233,
+      "resumed": true,
+      "heap": {
+        "peakOccupiedBytes": 32711280,
+        "minimumHeadroomBytes": 210558352,
+        "outOfMemoryFailures": 0
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "language": "fr",
+      "edition": "davilex",
+      "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+      "hudPeak": 0.27489012479782104,
+      "resumed": true,
+      "heap": {
+        "peakOccupiedBytes": 32701104,
+        "minimumHeadroomBytes": 210568528,
+        "outOfMemoryFailures": 0
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "language": "de",
+      "edition": "davilex",
+      "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+      "hudPeak": 0.23626428842544556,
+      "resumed": true,
+      "heap": {
+        "peakOccupiedBytes": 32716144,
+        "minimumHeadroomBytes": 210553488,
+        "outOfMemoryFailures": 0
+      }
+    },
+    {
+      "engine": "firefox",
+      "version": "146.0.1",
+      "language": "en",
+      "edition": "davilex",
+      "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+      "hudPeak": 0.20222440361976624,
+      "resumed": true,
+      "heap": {
+        "peakOccupiedBytes": 32717872,
+        "minimumHeadroomBytes": 210551760,
+        "outOfMemoryFailures": 0
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.0",
+      "language": "en",
+      "edition": "davilex",
+      "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+      "hudPeak": 0.2710483968257904,
+      "resumed": true,
+      "heap": {
+        "peakOccupiedBytes": 32715072,
+        "minimumHeadroomBytes": 210554560,
+        "outOfMemoryFailures": 0
+      }
+    }
+  ],
+  "linux": {
+    "releaseVersion": "1.0.3",
+    "manifest": "d1f1ac33705dc25bd4f67994771e235b22541340c9b3497b4d33d808720138d8",
+    "vibration": {
+      "defaultEnabled": true,
+      "savedEnabled": false,
+      "reopenedEnabled": false
+    },
+    "audioDbfs": {
+      "mean": -21.4,
+      "peak": -9.8
+    }
+  },
+  "wine": {
+    "releaseVersion": "1.0.3",
+    "manifestSha256": "43a6cb0810a13b62a1605ad399f1702a64914c51ef736ca1b5d2b1ef64d87c6d",
+    "archiveSha256": "df9f113a7676b398b6ecbe738f587bade221c87ea0c5f1cd4771ee530f467ea4",
+    "offline": true,
+    "gameplayPassed": true,
+    "clock": [
+      "7:55",
+      "7:50"
+    ],
+    "peakDb": -8.47
+  }
+}

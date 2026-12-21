@@ -10,7 +10,7 @@ const AXES = [
 const buttonDown = button => Boolean(button && (button.pressed || button.value >= 0.5));
 
 /** Poll the same Standard Gamepad controls as the PC compatibility preview before each guest turn. */
-export function createPlayerGamepad(target, { press, release, skip, handleGamepad }) {
+export function createPlayerGamepad(target, { press, release, skip, handleGamepad, vibration }) {
     const navigator = target.navigator;
     let index;
     let layout;
@@ -20,6 +20,7 @@ export function createPlayerGamepad(target, { press, release, skip, handleGamepa
     let held = new Set();
 
     function reset() {
+        vibration?.reset();
         for (const code of held) release(code);
         held.clear();
         waitForNeutral = true;
@@ -60,6 +61,7 @@ export function createPlayerGamepad(target, { press, release, skip, handleGamepa
             return;
         }
 
+        if (mode === 'drive') vibration?.select(pad);
         const next = new Set();
         for (const [slot, code] of BUTTONS) {
             if ((mode !== 'menu' || MENU_BUTTONS.has(slot)) && buttonDown(pad.buttons[slot])) next.add(code);

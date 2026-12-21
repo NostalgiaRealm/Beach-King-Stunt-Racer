@@ -1,6 +1,6 @@
 # Browser controls
 
-## Compiled player 1.0.2
+## Compiled player 1.0.3
 
 In the launcher, use Tab and Shift+Tab to move between the edition selector and Play. Use the arrow keys to change the selection. Press Enter on Play. The game receives keyboard focus after startup. If an initial file fails to load, use Retry when available.
 
@@ -26,6 +26,14 @@ Use the keyboard, the on-screen touch controls or a controller your browser reco
 Push the blue **Drive** stick up for gas and pull it down to brake or reverse. Move diagonally to turn while accelerating. Hold **Jump** with your right thumb and release it at takeoff. With your left thumb still on Drive, move the gold **Stunt** stick sideways for a roll or vertically for a flip. Let the stick return to center to stop rotating.
 
 For a super stunt, hold **Super** and slide that same thumb in the stunt direction. Holding Super and using the other stick separately also works. The game still decides when the crown and jump qualify. Lift either thumb to release its own controls. Pause and rotation clear held inputs.
+
+### Controller vibration
+
+Open the cogwheel or press **View/Share** and find **Controller vibration**. It starts on and remembers your choice in this profile. Use the D-pad to select the switch, then press Cross/A to toggle it. You can also use Left for Off and Right for On.
+
+When the game calls for a landing effect, a successful landing gives a lighter pulse than a failed landing. Gentle touchdowns can be silent. Collisions have three durations, and a bonus gives a brief, steady pulse. The original game decides when to play each effect. Overlapping events can be silent while another effect is playing.
+
+Vibration requires a standard controller that exposes two-motor vibration to the player. Press a button with the game focused, then release the controls to let them center. Losing focus, disconnecting, pausing or opening the cogwheel stops the motors. [Original effects and timing](original-vibration.md)
 
 ### Graphics and fullscreen
 

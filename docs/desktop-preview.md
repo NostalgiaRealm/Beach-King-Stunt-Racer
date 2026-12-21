@@ -2,6 +2,12 @@
 
 ## Compiled desktop player
 
+### Release 1.0.3
+
+All four [archive checksums](evidence/1.0.3/SHA256SUMS.txt) passed. Every extracted tree matched its assembled Electron 45.3.2 package. Both [Windows under Wine and Linux](evidence/1.0.3/checks.json) opened the chooser offline, played the original movies and reached Harbour with stereo audio. The tests drove, paused and resumed. The Windows clock moved from 7:55 to 7:50, then from 7:49 to 7:48 after Resume. No native Windows or macOS run was used for this patch.
+
+The Linux verifier originally selected every input inside the settings dialog. The addition of a checkbox exposed that ambiguity. The corrected check targets the range slider and the vibration switch separately. It confirmed the initial On state, switched it Off with Space, closed the application and reopened the same profile. The dialog still showed Off and retained 0.75× render scale.
+
 ### Release 1.0.2
 
 All four [archive checksums](evidence/1.0.2/SHA256SUMS.txt) passed. Every extracted tree matched its Electron 45.3.2 package including symlinks. Both Mac architectures received archive checks only. The offline Linux build passed Harbour driving, jumping, landing, Pause and Resume with only loopback available. Audio peaked at −8.5 dBFS and launch two retained 0.75× render scale.

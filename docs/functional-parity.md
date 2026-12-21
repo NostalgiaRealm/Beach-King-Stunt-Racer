@@ -2,6 +2,31 @@
 
 ## Compiled browser checks
 
+### Controller vibration in 1.0.3
+
+The [four original effects](original-vibration.md) are the only source of controller vibration. The standard gamepad that owns driving input receives the two motor levels. The original PC programs and game data are unchanged. The compiled PC manager still decides when an effect starts and expires. Only its silent motor output is supplied by the player.
+
+Use these checks from the project root. For the linked check, point the script at the uncompressed browser export. For the last two, start the [local server](compiled-export.md#smaller-web-downloads) and point `PLAYWRIGHT_MODULE` to an installed Playwright module if needed. Each run needs a fresh output directory.
+
+```bash
+node tools/translation/check-player-input.mjs
+node tools/translation/check-player-settings.mjs
+node tools/translation/check-player-vibration.mjs
+node tools/translation/check-linked-vibration.mjs work/browser-export
+BK_TEST_VIBRATION=1 BK_LANGUAGE=en node tools/translation/check-player.mjs http://127.0.0.1:8091/ work/vibration-eu chromium drive
+BK_TEST_VIBRATION=1 BK_LANGUAGE=cosmi-en node tools/translation/check-player.mjs http://127.0.0.1:8091/ work/vibration-us chromium drive
+```
+
+The [fixture](../tools/translation/check-player-vibration.mjs) covers both bonus durations, both landing profiles, the three collision durations and the exact binary motor thresholds. It also checks duplicate suppression, clearing interrupted effects, invalid pointers, unavailable actuators and rejected calls. The [settings check](../tools/translation/check-player-settings.mjs) covers persistence, localized labels, controller navigation and denied storage.
+
+The separate [linked check](../tools/translation/check-linked-vibration.mjs) instantiates the unmodified WebAssembly program for each edition. It supplies each selected effect object in an isolated guest fixture and calls the original constructors, start, update and stop routines. All [14 timing cases](evidence/1.0.3/linked-vibration.json) matched, including the manager declining a second mode-2 request while busy. These are isolated timer checks. They do not show a pickup being collected.
+
+The [driving test](../tools/translation/check-player.mjs) supplies standard gamepad inputs and records vibration output without changing game state. Harbour uses the real accelerator, jump and roll bindings. Timing and contacts vary between drives. This check also opens the cogwheel while paused, turns off vibration, checks the preference, closes the dialog and resumes the arena. [Both 1.0.3 drives](evidence/1.0.3/controller.json) recorded collisions and stopped the motors before Resume. Davilex requested 300 ms effects and Cosmi requested 100 and 300 ms effects. The [Off setting](evidence/1.0.3/vibration-off.png) persisted to local storage. An [earlier instrumented controller test](evidence/1.0.3/rollover.json) on the Cosmi route also observed the 600 ms bad-landing pattern. Motor commands do not establish how a specific physical controller feels.
+
+Across the [seven browser runs](evidence/1.0.3/checks.json), the highest observed occupied guest heap was 32,717,872 bytes. Minimum headroom was 210,551,760 bytes. The local HTTP recovery run survived 429 and 503 responses, reached the Harbour drive and persisted the original 2,428-byte save. It recorded 114 requests with no page errors.
+
+[Android Chrome 134](evidence/1.0.3/android.json) in a private emulator passed the portrait and landscape controls, rotation during play, Pause, Resume and the Super swipe. Resume preserved the buggy position. The first run used 58 cached ranges and therefore could not verify a fresh download. A new origin fetched 58 partial responses and completed the same checks. This covers touch and layout only.
+
 ### Touch controls in 1.0.2
 
 In the compiled 1.0.1 player, four separate arrows could lose direction when a thumb crossed the gap between buttons. Steering while accelerating required separate presses. Gas and Brake duplicated the vertical axis. The new [controls](browser-controls.md#using-both-thumbs) use two captured contacts with independent horizontal and vertical directions. A2 Racer 4’s wheel supplies the absolute-position and sensitivity model. Beach King receives its original digital arrow and W/A/S/D inputs, with the same press and release thresholds as the controller. The left stick combines steering with gas, brake or reverse. The right stick combines roll and flip directions. Jump still takes effect on release. Sliding away from Super adds a direction with the same finger. The Menu arrows remain separate. Only the touch module and stylesheet changed in the compact game files.

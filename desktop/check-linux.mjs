@@ -84,13 +84,32 @@ export async function linuxPlayer({ playwright, portable, directory, evidence })
             if (evidence.route !== 'title') {
                 assert(result.audioDbfs?.mean > -65 && result.audioDbfs?.peak > -55, 'Silent desktop output');
             }
-            await page.locator('#beach-graphics-button').click();
-            await page.locator('#beach-graphics-dialog input').press('ArrowLeft');
-            await page.locator('#beach-graphics-dialog button[type=submit]').click();
+            const hasVibration = Object.hasOwn(gameFiles, 'recompiled/player-vibration.mjs');
+            const gear = '#beach-graphics-button';
+            const dialog = '#beach-graphics-dialog';
+            const vibration = `${dialog} input[type="checkbox"]#beach-controller-vibration`;
+            await page.locator(gear).click();
+            await page.locator(`${dialog} input[type="range"]`).press('ArrowLeft');
+            if (hasVibration) {
+                const control = page.locator(vibration);
+                assert(await control.isChecked(), 'Expected controller vibration on in a fresh profile');
+                await control.press('Space');
+                assert(!await control.isChecked(), 'Space did not disable controller vibration');
+                assert.equal(await page.evaluate(() => localStorage.getItem('beach-king.input.vibration')), '0');
+                result.vibration = { defaultEnabled: true, savedEnabled: false };
+            }
+            await page.locator(`${dialog} button[type=submit]`).click();
             await sleep(600);
             await close();
             await launch('18-returning');
             assert.equal(result.launches[1].scale, '0.75');
+            if (hasVibration) {
+                await page.locator('main form button[type=submit]').click();
+                await page.locator(gear).click();
+                assert(!await page.locator(vibration).isChecked(), 'The returning player lost its vibration setting');
+                result.vibration.reopenedEnabled = false;
+                await page.screenshot({path: join(directory, '18-returning-vibration-off.png')});
+            }
         },
     };
 }

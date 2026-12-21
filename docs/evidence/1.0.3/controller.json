@@ -1,0 +1,135 @@
+{
+  "capture": "Virtual Standard Gamepad and recording actuator in a Chromium Harbour drive. No physical motor measurement.",
+  "drives": [
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "edition": "davilex",
+      "language": "en",
+      "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+      "events": [
+        {
+          "effect": "Collision",
+          "firstTurn": 1072,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 18,
+          "resetTurn": 1090
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1192,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 21,
+          "resetTurn": 1213
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1338,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 21,
+          "resetTurn": 1359
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1394,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 20,
+          "resetTurn": 1414
+        }
+      ],
+      "resumed": true,
+      "preferenceOff": true
+    },
+    {
+      "engine": "chromium",
+      "version": "145.0.7632.6",
+      "edition": "cosmi",
+      "language": "en",
+      "wasm": "f79c1e230524c635413036f4a1d87ed2ece66f84f0e9ac30b833c31b1a803ac5",
+      "events": [
+        {
+          "effect": "Collision",
+          "firstTurn": 1069,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 18,
+          "resetTurn": 1087
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1101,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 19,
+          "resetTurn": 1120
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1201,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 21,
+          "resetTurn": 1222
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1365,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 21,
+          "resetTurn": 1386
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1437,
+          "ms": 300,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 20,
+          "resetTurn": 1457
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1646,
+          "ms": 100,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 8,
+          "resetTurn": 1654
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1843,
+          "ms": 100,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 8,
+          "resetTurn": 1851
+        },
+        {
+          "effect": "Collision",
+          "firstTurn": 1857,
+          "ms": 100,
+          "weak": 1,
+          "strong": 1,
+          "motorUpdates": 8,
+          "resetTurn": 1865
+        }
+      ],
+      "resumed": true,
+      "preferenceOff": true
+    }
+  ]
+}
