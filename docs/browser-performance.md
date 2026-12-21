@@ -2,6 +2,19 @@
 
 ## Compiled Harbour on December 21
 
+### Release 1.0.0
+
+Two independent launches of the compact Davilex English build exceeded the 30 FPS target on December 21. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan. The mobile viewport measured 800×360 CSS pixels at DPR 2, with touch, Auto 1× at 1600×720 and MSAA off. After 12 seconds at 8× CDP CPU slowdown, the [driving test](../tools/translation/measure-harbour.mjs) applied the ski, braking, jump and steering inputs under the same slowdown. Both HUD clocks advanced from 7:44 to 7:34 and both drives earned 750 points.
+
+| Capture | Time | New visible game frames | Animation callbacks | Unique positions | FPS | Median / p95 interval |
+|---|---:|---:|---:|---:|---:|---:|
+| [Drive 1](evidence/1.0.0/drive-1.json) | 9.4826 s | 453 | 453 | 452 | **47.77** | 20.2 / 26.3 ms |
+| [Drive 2](evidence/1.0.0/drive-2.json) | 9.5015 s | 449 | 449 | 448 | **47.26** | 19.8 / 27.3 ms |
+
+The timed drives began at 05:57:40 and 05:58:41 CET. Separate page-thread calibration measured 8.67× and 8.58×. Guest heap headroom stayed above 210,983,600 bytes with no allocation failures. The [first host sample](../work/translation/web-a2-tests/quiet-a2-v4-host.jsonl) and [second sample](../work/translation/web-a2-tests/quiet-a2-v5-host.jsonl) show no concurrent game tests or heavy jobs. Brief desktop activity raised total occupancy to 2.07 logical CPUs out of 32 for one sample on the second drive. Each result is an average for this scene on a throttled desktop. Performance on a physical phone remains unmeasured.
+
+### Earlier development measurements
+
 The compiled Davilex English program exceeded the **30 FPS average** target on two fresh launches. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan, with a mobile viewport of 800×360, touch enabled, DPR 2, Auto 1× at 1600×720 and MSAA Off. Both runs applied 8× CDP CPU slowdown for 12 seconds before the drive and kept it active during measurement. Each used the same original keyboard inputs for a ski, brake, jump and turn. The original HUD showed 750 banked points in each case.
 
 | Private build sample | Time | New scenes | Animation callbacks | Unique buggy positions | Visible game FPS | Median / p95 interval |

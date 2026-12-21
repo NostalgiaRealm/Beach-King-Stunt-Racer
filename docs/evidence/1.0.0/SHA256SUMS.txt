@@ -1,0 +1,4 @@
+44b4688da9700bb7e6e96582f9956fe13a91c42bb4cf8c3c4b2a1cd872ecd352  beach-king-stunt-racer-a2-1.0.0-linux-x64.tar.gz
+db26a9738ca0b0073d825547c49e9fc2ee0e2bfa4cfdca58d044c0ebf0b004d8  beach-king-stunt-racer-a2-1.0.0-macos-arm64.zip
+6ff7cca454b72f5f2ee9e9a03a9287c0fa5591f8c5b871934be98c77a71441d5  beach-king-stunt-racer-a2-1.0.0-macos-x64.zip
+7b185a17a0c0993aca1f1ff4ff50a2f53dbdf1865eed9fa4ea8ca17aca21a6fa  beach-king-stunt-racer-a2-1.0.0-windows-x64.zip
