@@ -4,6 +4,16 @@
 
 Use the [standalone export and hosting instructions](compiled-export.md#hosting) for the A2 build. The server needs byte-range support, stable validators and the right MIME types, including `application/wasm`. Low limits on the game folder delay first play. The request limiter covers the program, codec and media downloads. The browser loads the initial HTML and module scripts, and the launcher offers Retry for required script and movie worker failures. [Startup recovery](compiled-export.md#startup-errors)
 
+## Live 1.0.3 website
+
+On December 21 the stable chooser moved from 1.0.2 to 1.0.3. [Anonymous delivery](evidence/1.0.3/delivery.json) matched all 62 tested files and both media ranges. Six player files changed in the versioned payload. The two compiled PC programs and shared media retained their original hashes. The 1.0.2 launcher is available for rollback.
+
+The [public upgrade test](evidence/1.0.3/website.json) checked a running 1.0.2 tab, an independent returning profile with a 2,428-byte save and 0.75× render scale, and a clean profile. Each drove and jumped in Harbour with music. Each countdown moved from 7:51 to 7:46. Original Save, Exit, reopen and Load preserved the bytes. The browser completed 174 partial media responses totalling 420,285,348 bytes across all three profiles and their reopens.
+
+The first private rehearsal closed the browser before the observer read two module bodies on the old tab's exit. Waiting for the new document and its modules fixed the check. The focused private retest and the full public test verified the new renderer, disc loader and vibration module before closing the tab.
+
+The [Ready to Play check](evidence/1.0.3/listing.json) verified the Harbour screenshot and retained links. The first browser run timed out waiting for a download link to navigate. After the test waited for the card image and fonts to load and scrolled the links into view, both Technical info links reached the 1.0.3 releases. Play opened all five choices in the 1.0.3 launcher.
+
 ## Live 1.0.2 website
 
 On December 21 the stable launcher switched from 1.0.1 to 1.0.2. The [delivery receipt](evidence/1.0.2/delivery.json) covers 61 files and two media ranges. A fresh touch-enabled Chromium session at 640×360 CSS pixels and DPR 2 started at the public chooser, reached Harbour with music, drove and jumped, moved from Jump to Stunt with throttle held, used the Super swipe, braked, paused and resumed. At this narrower width the transparent rim of the right stick crossed the tip of the crown. The center remained visible. The 800×360 Android layout left the crown clear. The retained 1.0.1 chooser and versioned payload are the rollback target.

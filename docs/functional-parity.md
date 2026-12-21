@@ -27,6 +27,8 @@ Across the [seven browser runs](evidence/1.0.3/checks.json), the highest observe
 
 [Android Chrome 134](evidence/1.0.3/android.json) in a private emulator passed the portrait and landscape controls, rotation during play, Pause, Resume and the Super swipe. Resume preserved the buggy position. The first run used 58 cached ranges and therefore could not verify a fresh download. A new origin fetched 58 partial responses and completed the same checks. This covers touch and layout only.
 
+The [live website upgrade](hosting.md#live-103-website) covered a tab left open through the update, a returning player and a new player. All three drove in Harbour, saved, exited and loaded the same 2,428 bytes after reopening. [Performance test conditions](browser-performance.md#release-103)
+
 ### Touch controls in 1.0.2
 
 In the compiled 1.0.1 player, four separate arrows could lose direction when a thumb crossed the gap between buttons. Steering while accelerating required separate presses. Gas and Brake duplicated the vertical axis. The new [controls](browser-controls.md#using-both-thumbs) use two captured contacts with independent horizontal and vertical directions. A2 Racer 4’s wheel supplies the absolute-position and sensitivity model. Beach King receives its original digital arrow and W/A/S/D inputs, with the same press and release thresholds as the controller. The left stick combines steering with gas, brake or reverse. The right stick combines roll and flip directions. Jump still takes effect on release. Sliding away from Super adds a direction with the same finger. The Menu arrows remain separate. Only the touch module and stylesheet changed in the compact game files.

@@ -1,0 +1,115 @@
+{
+  "previous": "1.0.2",
+  "active": "1.0.3",
+  "firstRehearsal": "All three profiles saved and loaded. The observer closed before reading two new modules on old-tab Exit. The focused retest waited for the new launcher before closing the page.",
+  "privateExitRetest": {
+    "private": true,
+    "launcher": {
+      "status": 200,
+      "cache": "no-cache",
+      "bytes": 6786,
+      "sha256": "aeee6f3d3678f280b056b9544205d57f428184750971b8e5717fcd031d348010"
+    },
+    "sourceBodies": 188,
+    "oldTab": {
+      "saved": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "loaded": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "countdown": [
+        471,
+        466
+      ],
+      "peak": 0.12269274890422821,
+      "music": [
+        "data\\music\\music_sttropez_01.wav"
+      ],
+      "displacement": 675.5169440504083
+    },
+    "completedRanges": 104,
+    "bytesInCompletedRanges": 235497688,
+    "confirmedOnExit": {
+      "d3d7-webgl.mjs": "77ee7fd330d87c266faf07c2c8b912a0b51a06ad2b13a2fe3ff1d36fa1635938",
+      "disc-install.mjs": "3303d8eef02caf38a83202b80cddeae01a8b00c7b671aab42a617cf33cf7687c",
+      "player-vibration.mjs": "7b3226ff19b44d47ab8f3ad75b31953c5b6050d316b892e7396452d6b791bd33"
+    }
+  },
+  "public": {
+    "private": false,
+    "launcher": {
+      "status": 200,
+      "cache": "no-cache",
+      "bytes": 6786,
+      "sha256": "aeee6f3d3678f280b056b9544205d57f428184750971b8e5717fcd031d348010"
+    },
+    "sourceBodies": 388,
+    "returning": {
+      "saved": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "loaded": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "countdown": [
+        471,
+        466
+      ],
+      "peak": 0.5717158317565918,
+      "music": [
+        "data\\music\\music_sttropez_01.wav"
+      ],
+      "displacement": 638.9555510073782
+    },
+    "oldTab": {
+      "saved": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "loaded": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "countdown": [
+        471,
+        466
+      ],
+      "peak": 0.6793019771575928,
+      "music": [
+        "data\\music\\music_sttropez_01.wav"
+      ],
+      "displacement": 702.79942331397
+    },
+    "clean": {
+      "saved": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "loaded": {
+        "bytes": 2428,
+        "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+      },
+      "countdown": [
+        471,
+        466
+      ],
+      "peak": 0.739191472530365,
+      "music": [
+        "data\\music\\music_sttropez_01.wav"
+      ],
+      "displacement": 699.4977011220144
+    },
+    "completedRanges": 174,
+    "bytesInCompletedRanges": 420285348,
+    "confirmedOnExit": {
+      "disc-install.mjs": "3303d8eef02caf38a83202b80cddeae01a8b00c7b671aab42a617cf33cf7687c",
+      "player-vibration.mjs": "7b3226ff19b44d47ab8f3ad75b31953c5b6050d316b892e7396452d6b791bd33",
+      "d3d7-webgl.mjs": "77ee7fd330d87c266faf07c2c8b912a0b51a06ad2b13a2fe3ff1d36fa1635938"
+    }
+  }
+}

@@ -33,7 +33,7 @@ Open the cogwheel or press **View/Share** and find **Controller vibration**. It 
 
 When the game calls for a landing effect, a successful landing gives a lighter pulse than a failed landing. Gentle touchdowns can be silent. Collisions have three durations, and a bonus gives a brief, steady pulse. The original game decides when to play each effect. Overlapping events can be silent while another effect is playing.
 
-Vibration requires a standard controller that exposes two-motor vibration to the player. Press a button with the game focused, then release the controls to let them center. Losing focus, disconnecting, pausing or opening the cogwheel stops the motors. [Original effects and timing](original-vibration.md)
+Vibration requires a standard controller that exposes two-motor vibration to the player. Press a button with the game focused, then release the controls to let them center. Losing focus, disconnecting, pausing or opening the cogwheel tells the controller to stop. If the browser can play vibration but lacks the motor reset command, the last pulse can finish on its own, within 600 ms. [Original effects and timing](original-vibration.md)
 
 ### Graphics and fullscreen
 

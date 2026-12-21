@@ -2,6 +2,12 @@
 
 ## Compiled Harbour on December 21
 
+### Release 1.0.3
+
+The 8× CPU slowdown test needs an idle machine. Other workloads were active at both scheduled starts, 13:53 and 14:12 CET. At the second start, between 24.05 and 30.80 of 32 logical CPUs were busy across the five one-second samples. The test stopped before timing gameplay. The frame rate below applies to 1.0.2.
+
+The [seven functional drives](evidence/1.0.3/checks.json) used at most 32,717,872 bytes of guest heap, leaving at least 210,551,760 bytes free. These drives also checked controls and sound.
+
 ### Release 1.0.2
 
 The [December 21 Harbour drive](evidence/1.0.2/drive.json) reached **45.26 FPS** with the new touch controls visible. Chromium 145.0.7632.6 rendered 430 new game frames across 430 animation callbacks and 429 distinct buggy positions in 9.5015 seconds. The route used the standard keyboard replay at 800×360 CSS pixels, DPR 2, Auto 1× and MSAA off on the Radeon RX 6700 XT through ANGLE Vulkan. After 12 seconds of warmup, the 8× CPU slowdown measured 8.50× on the calibration workload. Median frame time was 20.6 ms and the 95th percentile was 29.0 ms. Minimum guest heap headroom was 210,981,632 bytes, with no failed allocations. Sampled host occupancy peaked at 2.07 of 32 logical CPUs including the test. This is a desktop performance result. The Android emulator separately tested the gestures.

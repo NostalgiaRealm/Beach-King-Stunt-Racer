@@ -1,0 +1,21 @@
+{
+  "version": "1.0.3",
+  "url": "https://games.nostalgiarealm.com/beachkingstuntracer/",
+  "byteComparedFiles": 62,
+  "mediaRanges": [
+    {
+      "path": "media/disc-web-db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf.game",
+      "start": 17,
+      "end": 80,
+      "etag": "\"db1efab9a07c6494fd688be2c2dde382e9b85d39ab517f6ac53bf40383fe35bf\"",
+      "lastModified": "Mon, 21 Dec 2026 07:33:53 GMT"
+    },
+    {
+      "path": "media/extras-web-11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458.game",
+      "start": 17,
+      "end": 80,
+      "etag": "\"11cbecd88a2e4df9d1de1579c01c07ef559fcc5cf29d85de59145823969a7458\"",
+      "lastModified": "Mon, 21 Dec 2026 07:33:54 GMT"
+    }
+  ]
+}

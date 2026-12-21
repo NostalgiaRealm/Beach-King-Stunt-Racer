@@ -32,7 +32,7 @@ Open the cogwheel during play to change graphics or enter fullscreen. F9 hides o
 
 ## Technical references
 
-The earlier [interpreter preview](docs/full-parity.md) is retained for comparison. The released player uses the compiled programs and original data. The [live game](docs/hosting.md#live-102-website) passed a signed-out two-stick drive, jump, Pause and Resume. The [private HTTPS update rehearsal](docs/hosting.md#private-102-checks) covers first launch, returning players and an open tab across a version change.
+The earlier [interpreter preview](docs/full-parity.md) is retained for comparison. The released player uses the compiled programs and original data. The [live update to 1.0.3](docs/hosting.md#live-103-website) preserved saves across an open tab, a returning profile and a fresh start. [Public build checks](docs/compiled-export.md#version-103) · [Performance test conditions](docs/browser-performance.md#release-103)
 
 - [PC media and executable index](original-game-decompiled/LLM_GUIDE.md)
 - [Build-time translation, startup checks and compiler coverage](docs/translation.md)

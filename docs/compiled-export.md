@@ -63,6 +63,14 @@ Serve the rebuilt `site/` from a separate origin. Use a fresh browser profile to
 
 ## Public build results
 
+### Version 1.0.3
+
+On December 21, the annotated GitHub and GitLab tag `v1.0.3` (`eab7cbae5ae8345c419d08e7e4f9d6a0e3d523fd`) pointed to `cf23cddb25ea5d947cd09e6e275a896127849d21`. Each source archive matched all 616 files in its own fresh checkout. Signed-out downloads from each host supplied 40 release files totaling 2,833,493,057 bytes. Each file matched its expected size and SHA-256 digest.
+
+Each checkout rebuilt the browser game and four offline packages using the inputs downloaded from the same host. Both builds matched all 63 site files and the contents of all four release archives. The desktop comparison covered 139 Windows entries, 138 Linux entries and 340 entries for each Mac architecture. [Offline gameplay checks](desktop-preview.md#release-103)
+
+Fresh Chromium profiles played each rebuilt export from a separate loopback address. Both drove and jumped in Harbour with music. Each verified 60 partial responses carrying 140,095,118 bytes. On the GitHub build, the browser saved, exited and read the same 2,428 bytes through the original Load menu in a new process. [Build, download and gameplay evidence](evidence/1.0.3/public-builds.json)
+
 ### Version 1.0.2
 
 On December 21, the public GitHub and GitLab tags both resolved to `9cdcd6a002db4e3f79fce6039afdba9dd6f911b5` (annotated tag `a0872db4ec02049dc5a62f420f203610739aac14`). Each host's generated source archive matched all 594 files in a fresh checkout. The [build record](evidence/1.0.2/public-builds.json) lists the separate archive hashes and the 40 release files totaling 2,833,483,968 bytes per host.
