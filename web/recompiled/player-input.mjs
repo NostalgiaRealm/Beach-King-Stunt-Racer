@@ -22,6 +22,9 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
     const mode = () => movie() ? 'movie' : menuVisible ? 'menu' : 'drive';
 
     function press(code) {
+        // Both Return keys select in the game. Keep their physical ownership
+        // distinct in held so releasing one never drops the other's scan code.
+        if (code === 'NumpadEnter') code = 'Enter';
         const count = owners.get(code) ?? 0;
         if (!count && !input.setKey(code, true)) return false;
         owners.set(code, count + 1);
@@ -29,6 +32,7 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
     }
 
     function releaseKey(code) {
+        if (code === 'NumpadEnter') code = 'Enter';
         const count = owners.get(code);
         if (count > 1) owners.set(code, count - 1);
         else if (count === 1) {

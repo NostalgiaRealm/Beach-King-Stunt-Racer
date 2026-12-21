@@ -24,7 +24,14 @@ export function createPlayerTouch(target, { canvas, language, enabled, press, re
     const releases = new Map();
     const lit = new Map();
     let styleLoaded = false;
+    // Some desktop displays advertise touch points even when a mouse is
+    // primary. On hybrids, reveal the pad when the player first touches the game.
+    let showPad = enabled ?? !target.matchMedia?.('(pointer: fine)').matches;
     let mode;
+
+    function updateVisibility() {
+        controls.hidden = !styleLoaded || !showPad || mode === 'movie';
+    }
 
     function group(parent, className) {
         const element = document.createElement('div');
@@ -125,12 +132,12 @@ export function createPlayerTouch(target, { canvas, language, enabled, press, re
         reset();
         mode = next;
         controls.dataset.mode = mode;
-        controls.hidden = !styleLoaded || mode === 'movie';
+        updateVisibility();
     }
 
     function styled() {
         styleLoaded = true;
-        controls.hidden = mode === 'movie';
+        updateVisibility();
     }
 
     function pointerDown(event) {
@@ -169,8 +176,10 @@ export function createPlayerTouch(target, { canvas, language, enabled, press, re
     }
 
     function tap(event) {
-        if (!active() || event.pointerType !== 'touch' || !event.isPrimary || !tapMovie()) return;
-        event.preventDefault();
+        if (!active() || event.pointerType !== 'touch' || !event.isPrimary) return;
+        showPad = true;
+        updateVisibility();
+        if (tapMovie()) event.preventDefault();
     }
 
     const listeners = new AbortController();
