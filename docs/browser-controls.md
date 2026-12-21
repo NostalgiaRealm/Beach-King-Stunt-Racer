@@ -1,6 +1,8 @@
 # Browser controls
 
-## Compiled player 1.0.0
+## Compiled player 1.0.1
+
+In the launcher, use Tab and Shift+Tab to move between the edition selector and Play. Use the arrow keys to change the selection. Press Enter on Play. The game receives keyboard focus after startup. If an initial file fails to load, use Retry when available.
 
 Use the keyboard, the on-screen touch controls or a controller your browser recognizes with the Standard Gamepad mapping. Keep the game window focused. Release the controller buttons and let the sticks return to center when a new screen appears.
 

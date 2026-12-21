@@ -15,10 +15,10 @@ done
 
 ## Prepared game inputs
 
-The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. Download `manifest.json` and all 29 `.part` files from one `v1.0.0` release page. Save them together under `player-inputs/` with their original filenames. The reviewed manifest has SHA-256 `2f40f7d01d9da2d0eb0feb2016722befd82b91163c20a85b098726fc8b420063` and describes 18 files totaling 614,377,339 bytes. Both [signed-out downloads and clean builds](#public-build-results) passed on December 21.
+The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. Download `manifest.json` and all 29 `.part` files from one `v1.0.1` release page. Save them together under `player-inputs/` with their original filenames. The reviewed manifest has SHA-256 `2f40f7d01d9da2d0eb0feb2016722befd82b91163c20a85b098726fc8b420063` and describes 18 files totaling 614,377,339 bytes. See the [public verification results by version](#public-build-results).
 
-- [GitHub release and input parts](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.0) · [GitHub `manifest.json`](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.0/manifest.json)
-- [GitLab release and input parts](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0) · [GitLab `manifest.json`](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0/downloads/manifest.json)
+- [GitHub release and input parts](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.1) · [GitHub `manifest.json`](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.1/manifest.json)
+- [GitLab release and input parts](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1) · [GitLab `manifest.json`](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1/downloads/manifest.json)
 
 From the project root, choose a new output directory. In this example `player-inputs` contains the parts for the same revision.
 
@@ -41,27 +41,29 @@ For maintainers, use `python3 -B tools/player-inputs.py pack REVIEWED_STAGE NEW_
 
 ## Verify the public release tag
 
-Use the same annotated `v1.0.0` tag on GitHub and GitLab. Each release page lists the prepared inputs, four desktop archives, and the matching decoder source archives and configuration. GitLab's release links use versioned Generic Package Registry assets. [Decoder build](../tools/build-movie-codec.sh)
+Use the same annotated `v1.0.1` tag on GitHub and GitLab. Each release page lists the prepared inputs, four desktop archives, and the matching decoder source archives and configuration. GitLab's release links use versioned Generic Package Registry assets. [Decoder build](../tools/build-movie-codec.sh)
 
 While signed out, download the generated tag source archive, prepared inputs and desktop releases from each release page. Keep them outside both clones. Use the same reviewed full Git commit in both runs. The verifier also needs the four official Electron ZIPs named in the [desktop build instructions](../desktop/README.md).
 
-- GitHub · [Tagged source archive](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/archive/refs/tags/v1.0.0.tar.gz) · [Desktop SHA256SUMS.txt](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.0/SHA256SUMS.txt) · [Decoder checksums](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.0/codec-source-SHA256SUMS)
-- GitLab · [Tagged source archive](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/archive/v1.0.0/Beach-King-Stunt-Racer-v1.0.0.tar.gz) · [Desktop SHA256SUMS.txt](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0/downloads/SHA256SUMS.txt) · [Decoder checksums](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0/downloads/codec-source-SHA256SUMS)
+- GitHub · [Tagged source archive](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/archive/refs/tags/v1.0.1.tar.gz) · [Desktop SHA256SUMS.txt](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.1/SHA256SUMS.txt) · [Decoder checksums](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.1/codec-source-SHA256SUMS)
+- GitLab · [Tagged source archive](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/archive/v1.0.1/Beach-King-Stunt-Racer-v1.0.1.tar.gz) · [Desktop SHA256SUMS.txt](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1/downloads/SHA256SUMS.txt) · [Decoder checksums](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1/downloads/codec-source-SHA256SUMS)
 
 ```bash
-git clone --branch v1.0.0 "$PUBLIC_CLONE_URL" "$CLONE"
+git clone --branch v1.0.1 "$PUBLIC_CLONE_URL" "$CLONE"
 python3 -B "$CLONE/tools/verify-public-build.py" \
-  --repo "$CLONE" --tag v1.0.0 --expected-commit "$RELEASE_COMMIT" \
+  --repo "$CLONE" --tag v1.0.1 --expected-commit "$RELEASE_COMMIT" \
   --source-archive "$SOURCE_ARCHIVE" --inputs "$PLAYER_INPUTS" \
   --electron-cache "$ELECTRON_CACHE" --archives "$DESKTOP_DOWNLOADS" \
   --output "$NEW_VERIFICATION_DIR"
 ```
 
-Use a new output directory for each mirror. The verifier compares the source archive with the tagged checkout, rebuilds the web export and four desktop packages, and compares the rebuilt package files with the downloaded archives. Compare the `tagObject`, `commit`, input manifest digest and desktop archive digests in both `verification.json` receipts. To compare the public website bytes too, pass `--published-site` with a downloaded tree containing the stable `index.html`, `releases/1.0.0/` and the two shared `media/` files named by that release's catalog.
+Use a new output directory for each mirror. The verifier compares the source archive with the tagged checkout, rebuilds the web export and four desktop packages, and compares the rebuilt package files with the downloaded archives. Compare the `tagObject`, `commit`, input manifest digest and desktop archive digests in both `verification.json` receipts. To compare the public website bytes too, pass `--published-site` with a downloaded tree containing the stable `index.html`, `releases/1.0.1/` and the two shared `media/` files named by that release's catalog.
 
 Serve the rebuilt `site/` from a separate origin. Use a fresh browser profile to verify Harbour input and sound, actual media ranges and Save followed by Load after reopening. Run the focused Windows and Linux package checks where available and record platform coverage in the release notes.
 
 ## Public build results
+
+### Version 1.0.0
 
 On December 21 both hosts served annotated tag `v1.0.0` (tag object `a9d237af24ab774e468222b26cf6aabd37534616`) at commit `efde74ccee9390e4e2b47510d53e09cbb0843891`. Two independent signed-out downloads verified all 40 release files per host, 2,833,461,785 bytes per set. Both generated archives matched all 567 files of their respective fresh checkouts, including the complete 227-file original analysis tree. GitHub and GitLab use different archive wrappers. The [verification record](evidence/1.0.0/public-builds.json) lists their separate checksums.
 
@@ -95,7 +97,7 @@ Upload **all** of `work/web-compact/` or `work/browser-export/` to an HTTPS dire
 To stage a version under a separate local test origin, run from the project root on Linux with GNU coreutils. Choose an unused version. The example creates the stable HTML page for the local test only.
 
 ```bash
-python3 -B tools/stage-web-release.py work/site/ports/beachkingstuntracer 1.0.0 \
+python3 -B tools/stage-web-release.py work/site/ports/beachkingstuntracer 1.0.1 \
     --a2 work/browser-export --compact --activate
 node tools/serve-preview.mjs work/site 8234
 ```
@@ -103,6 +105,10 @@ node tools/serve-preview.mjs work/site 8234
 Visit [the nested test path](http://127.0.0.1:8234/ports/beachkingstuntracer/). Each version carries its own catalog and program files. The stable page points to that version with a relative HTML base. The catalog resolves the two shared packs from `../../../media/` relative to the versioned catalog URL. For rollback, retain the previous folder and run the same activation command for its version without `--a2`.
 
 ## Development evidence
+
+### Private 1.0.1 HTTPS upgrade
+
+The patch rehearsal kept a Chromium profile open on loopback HTTPS while switching the stable chooser from compact 1.0.0 to compact 1.0.1. The old intro advanced from frame 36 to 49 on its original worker. Exit Beach King returned to the same URL with the new five-choice launcher. The same profile loaded the new program and worker, showed both moving clips and reached the original title. Each version loaded its own 1,923,103-byte compressed program. The shared packs supplied 46 partial responses totaling 95,402,572 bytes. No requests mixed releases and there were no page errors. A separate [Debian rehearsal](hosting.md#private-101-site-and-recovery) exercised Save and Load on the patch.
 
 ### Private 1.0.0 HTTPS upgrade
 

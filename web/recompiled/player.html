@@ -26,7 +26,7 @@ main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem
 </style>
 </head>
 <body>
-<canvas tabindex="0" aria-label="Beach King Stunt Racer"></canvas>
+<canvas tabindex="-1" inert aria-label="Beach King Stunt Racer"></canvas>
 <main>
 <h1>Beach King<br>Stunt Racer</h1>
 <form>
@@ -43,6 +43,7 @@ main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem
 <output id="arena-progress" hidden></output>
 <script>
 (() => {
+    const canvas = document.querySelector('canvas');
     const form = document.querySelector('main form');
     const choice = form.elements.language;
     const play = form.querySelector('button');
@@ -79,6 +80,8 @@ main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem
     }
 
     function fail(kind, path, next) {
+        canvas.inert = true;
+        canvas.tabIndex = -1;
         phase = kind;
         asset = path;
         retryLaunch = next;
@@ -102,7 +105,12 @@ main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem
         ready() { phase = 'ready'; render(); },
         launch() { phase = 'launch'; retryLaunch = undefined; render(); },
         failed(path, next) { fail('launch-error', path, next); },
-        finished() { phase = 'finished'; retryLaunch = undefined; },
+        finished() {
+            phase = 'finished';
+            retryLaunch = undefined;
+            canvas.inert = false;
+            canvas.tabIndex = 0;
+        },
     };
     render();
 

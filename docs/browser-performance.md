@@ -2,6 +2,10 @@
 
 ## Compiled Harbour on December 21
 
+### Release 1.0.1
+
+At 07:51:45 CET the [1.0.1 drive](evidence/1.0.1/drive.json) averaged **44.75 FPS** with 425 new visible game frames, 425 animation callbacks and 425 distinct buggy positions over 9.4977 seconds. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan. The 800×360 touch viewport at DPR 2 produced a 1600×720 framebuffer at Auto 1× with MSAA off. CDP requested 8× CPU slowdown, with a calibration ratio of 8.40× and 12 seconds of warmup. Frame intervals were 21.3 ms median and 28.6 ms at the 95th percentile. The guest retained at least 210,983,904 bytes of heap headroom with zero allocation failures. Peak sampled host occupancy was 1.55 of 32 logical CPUs including the test. This measures a throttled desktop, with physical phone performance still unknown.
+
 ### Release 1.0.0
 
 Two independent launches of the compact Davilex English build exceeded the 30 FPS target on December 21. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan. The mobile viewport measured 800×360 CSS pixels at DPR 2, with touch, Auto 1× at 1600×720 and MSAA off. After 12 seconds at 8× CDP CPU slowdown, the [driving test](../tools/translation/measure-harbour.mjs) applied the ski, braking, jump and steering inputs under the same slowdown. The HUD clocks went from 7:44 to 7:34 and 7:35 respectively. Both drives earned 600 points.

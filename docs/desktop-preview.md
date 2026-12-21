@@ -2,6 +2,14 @@
 
 ## Compiled desktop player
 
+### Release 1.0.1
+
+All four [archive checksums](evidence/1.0.1/SHA256SUMS.txt) passed. Every extracted tree matched its Electron 45.3.2 package, including symlinks. Both macOS targets received archive checks only. The offline Linux x64 build ran with only the loopback interface and passed driving, jumping, landing, Pause and Resume. Audio peaked at −6.2 dBFS. The next launch retained 0.75× render scale.
+
+In an offline Windows 10 guest, SHA-256 verification matched all 138 copied files. The first Tab focused the [edition selector](evidence/1.0.1/windows-edition.png), the second focused [Play](evidence/1.0.1/windows-play.png) and Enter opened the original logo. Holding Up drove through Start in Harbour as the clock went from 7:51 to 7:47. The 4.156-second stereo sample peaked at −9.76 dBFS. Pause, Resume, Quit Arena and Exit returned to the launcher. Closing it left no running game process.
+
+The same ZIP under Wine 11.23 Staging accepted four Tabs followed by Enter on a cold launch and a separate reopen. Both started the original logo without mouse input. The first test stopped on a stale highlight. The retest checked the actual effect of Enter because the Wine focus outline can lag one keypress. The drive advanced from 7:55 to 7:49 with 5.202 seconds of sound peaking at −8.63 dBFS. Automated text recognition missed the timer on Resume. The [retained frame](evidence/1.0.1/wine-resume.png) shows live Harbour at 7:38 with the pause menu gone.
+
 ### Release 1.0.0
 
 The [four checksums](evidence/1.0.0/SHA256SUMS.txt) verified on December 21. Each extracted tree matched its assembled package, including symlinks. The [package checks](../work/translation/web-a2-tests/release3-verify.log) found Electron 45.3.2 and identical application and game payloads for all four targets. The macOS Intel and Apple silicon checks cover packaging and archive contents only.

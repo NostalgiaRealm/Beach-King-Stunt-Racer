@@ -1,0 +1,491 @@
+{
+  "chrome": "134.0.6998.135",
+  "choice": "en",
+  "passed": true,
+  "wasm": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+  "networkRanges": 58,
+  "errors": [],
+  "restoredRotation": [
+    "free"
+  ],
+  "resumeDistance": 0.04820993094103634,
+  "rotations": [
+    {
+      "requested": 1,
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      }
+    },
+    {
+      "requested": 0,
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 360,
+        "cssHeight": 800,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 0
+      }
+    }
+  ],
+  "touch": {
+    "portrait": {
+      "release": "touchEnd",
+      "held": [
+        "ArrowRight",
+        "ArrowUp",
+        "Space"
+      ],
+      "distance": 36.95421793927599
+    },
+    "landscape": {
+      "release": "touchCancel",
+      "held": [
+        "ArrowLeft",
+        "ArrowUp",
+        "Space"
+      ],
+      "distance": 25.25773317885119
+    }
+  },
+  "states": [
+    {
+      "name": "00-a2-chooser",
+      "phase": "choice",
+      "turns": 0,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 300,
+        "heightPixels": 150,
+        "angle": 0
+      },
+      "audioPeak": null,
+      "glError": null,
+      "graphics": null
+    },
+    {
+      "name": "01-original-logo",
+      "phase": "running",
+      "turns": 10,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "02-original-intro",
+      "phase": "running",
+      "turns": 53,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "03-original-title",
+      "phase": "running",
+      "turns": 141,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.06711133569478989,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "04-menu-step-1",
+      "phase": "running",
+      "turns": 185,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.07983025163412094,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "04-menu-step-2",
+      "phase": "running",
+      "turns": 231,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.09167029708623886,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "04-menu-step-3",
+      "phase": "running",
+      "turns": 268,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.02323075570166111,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "04-menu-step-4",
+      "phase": "running",
+      "turns": 307,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.023599229753017426,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "04-menu-step-5",
+      "phase": "running",
+      "turns": 354,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "05-original-harbour",
+      "phase": "running",
+      "turns": 447,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.0021151620894670486,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": false
+      }
+    },
+    {
+      "name": "06-portrait-before",
+      "phase": "running",
+      "turns": 502,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.15339398384094238,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": true
+      }
+    },
+    {
+      "name": "07-portrait-after",
+      "phase": "running",
+      "turns": 548,
+      "viewport": {
+        "width": 360,
+        "height": 696,
+        "dpr": 2,
+        "fullscreen": false,
+        "cssWidth": 360,
+        "cssHeight": 696,
+        "widthPixels": 720,
+        "heightPixels": 1392,
+        "angle": 0
+      },
+      "audioPeak": 0.30346477031707764,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1392,
+        "paused": false,
+        "hud": true
+      }
+    },
+    {
+      "name": "08-portrait-original-pause",
+      "phase": "running",
+      "turns": 618,
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 360,
+        "cssHeight": 800,
+        "widthPixels": 720,
+        "heightPixels": 1600,
+        "angle": 0
+      },
+      "audioPeak": 0.13075414299964905,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1600,
+        "paused": true,
+        "hud": false
+      }
+    },
+    {
+      "name": "09-landscape-original-pause",
+      "phase": "running",
+      "turns": 661,
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "audioPeak": 0.09389476478099823,
+      "glError": 0,
+      "graphics": {
+        "width": 1600,
+        "height": 720,
+        "paused": true,
+        "hud": false
+      }
+    },
+    {
+      "name": "10-landscape-original-resume",
+      "phase": "running",
+      "turns": 714,
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "audioPeak": 0.07358250021934509,
+      "glError": 0,
+      "graphics": {
+        "width": 1600,
+        "height": 720,
+        "paused": false,
+        "hud": true
+      }
+    },
+    {
+      "name": "06-landscape-before",
+      "phase": "running",
+      "turns": 725,
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "audioPeak": 0.0800270065665245,
+      "glError": 0,
+      "graphics": {
+        "width": 1600,
+        "height": 720,
+        "paused": false,
+        "hud": true
+      }
+    },
+    {
+      "name": "07-landscape-after",
+      "phase": "running",
+      "turns": 781,
+      "viewport": {
+        "width": 800,
+        "height": 360,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 800,
+        "cssHeight": 360,
+        "widthPixels": 1600,
+        "heightPixels": 720,
+        "angle": 90
+      },
+      "audioPeak": 0.21525143086910248,
+      "glError": 0,
+      "graphics": {
+        "width": 1600,
+        "height": 720,
+        "paused": false,
+        "hud": true
+      }
+    },
+    {
+      "name": "11-portrait-live-rotation",
+      "phase": "running",
+      "turns": 827,
+      "viewport": {
+        "width": 360,
+        "height": 800,
+        "dpr": 2,
+        "fullscreen": true,
+        "cssWidth": 360,
+        "cssHeight": 800,
+        "widthPixels": 720,
+        "heightPixels": 1600,
+        "angle": 0
+      },
+      "audioPeak": 0.10440187156200409,
+      "glError": 0,
+      "graphics": {
+        "width": 720,
+        "height": 1600,
+        "paused": false,
+        "hud": true
+      }
+    }
+  ]
+}

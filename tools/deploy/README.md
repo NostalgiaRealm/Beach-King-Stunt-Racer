@@ -4,10 +4,10 @@ These commands operate on explicit local filesystem paths. The HTTP checker read
 
 ## Stage and verify without switching
 
-Start with the exact accepted compact A2 tree already produced by `tools/stage-web-release.py SOURCE_GAME_DIR 1.0.0 --a2 FULL_STAGE --compact`. The source and destination directories must both be named `beachkingstuntracer` and have no symlink ancestors. Pre-create the empty destination with the approved owner and readable permissions. Keep the separately reviewed manifest and its digest outside both served trees. Use `umask 022` for readable deployed content. This tool copies an existing stage and verifies all selected payload files. It does not rebuild or compress them.
+Start with the exact accepted compact A2 tree already produced by `tools/stage-web-release.py SOURCE_GAME_DIR 1.0.1 --a2 FULL_STAGE --compact`. The source and destination directories must both be named `beachkingstuntracer` and have no symlink ancestors. Pre-create the empty destination with the approved owner and readable permissions. Keep the separately reviewed manifest and its digest outside both served trees. Use `umask 022` for readable deployed content. This tool copies an existing stage and verifies all selected payload files. It does not rebuild or compress them.
 
 ```bash
-python3 -B tools/deploy/website-release.py manifest "$SOURCE_GAME_DIR" 1.0.0 "$PRIVATE_MANIFEST"
+python3 -B tools/deploy/website-release.py manifest "$SOURCE_GAME_DIR" 1.0.1 "$PRIVATE_MANIFEST"
 # Record the printed SHA-256 from the reviewed build as MANIFEST_SHA256.
 python3 -B tools/deploy/website-release.py stage "$DEST_GAME_DIR" "$PRIVATE_MANIFEST" \
   --manifest-sha256 "$MANIFEST_SHA256" --source "$SOURCE_GAME_DIR"
@@ -32,10 +32,10 @@ To roll back an upgrade, supply the previous release's verified manifest and the
 
 ```bash
 python3 -B tools/deploy/website-release.py rollback "$DEST_GAME_DIR" "$PREVIOUS_MANIFEST" \
-  --manifest-sha256 "$PREVIOUS_MANIFEST_SHA256" --expect-current 1.0.0
+  --manifest-sha256 "$PREVIOUS_MANIFEST_SHA256" --expect-current 1.0.1
 # First release only
 python3 -B tools/deploy/website-release.py rollback "$DEST_GAME_DIR" "$PRIVATE_MANIFEST" \
-  --manifest-sha256 "$MANIFEST_SHA256" --expect-current 1.0.0 --to-absent
+  --manifest-sha256 "$MANIFEST_SHA256" --expect-current 1.0.1 --to-absent
 ```
 
 ## Operator review and anonymous delivery check

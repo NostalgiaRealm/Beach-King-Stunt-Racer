@@ -4,6 +4,12 @@
 
 Use the [standalone export and hosting instructions](compiled-export.md#hosting) for the A2 build. The server needs byte-range support, stable validators and the right MIME types, including `application/wasm`. Low limits on the game folder delay first play. The request limiter covers the program, codec and media downloads. The browser loads the initial HTML and module scripts, and the launcher offers Retry for required script and movie worker failures. [Startup recovery](compiled-export.md#startup-errors)
 
+## Private 1.0.1 site and recovery
+
+The private Debian Nginx server matched the 61 files checked by `verify-website.py --full` and both media range checks against manifest SHA-256 `4e357eac966dfda84747e85157331cb8d77fcb47c033d78d69fdb480a12f8ed1`. Chromium verified 60 partial responses totaling 140,095,118 bytes, drove and jumped with audio, saved, exited and loaded the same 2,428 bytes in a new browser process.
+
+The limited server returned two 429 and two 503 responses per drive. The Davilex English route through Save made 113 requests and completed 58 ranges. The US English route through driving made 121 requests and completed 66 ranges. The separate US terminal retry test made 106 requests. All three counts match 1.0.0. Three Dutch startup checks also recovered from an actual 503 on the launcher module, movie worker or decoder. The decoder waited for the 31-second Retry-After.
+
 ## Private 1.0.0 site and recovery
 
 The private Debian site passed `verify-website.py --full` against the reviewed 1.0.0 site manifest, SHA-256 `f30c25137aa8080fe8d370df3240224b57957b45ca88ce558b9dab25aa2527fe`. The verifier matched all 61 served site files and checked a byte range from each shared media pack. A separate Chromium launch on the private site drove and jumped in original Harbour with sound from 7:51 to 7:46, paused and resumed, then wrote and independently loaded the same 2,428-byte default save. Render scale stayed at 0.75×. The browser checked 60 partial responses totaling 140,095,118 payload bytes.
