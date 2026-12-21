@@ -12,6 +12,8 @@ Document how to serve the complete browser export on a separate website. Record 
 
 ## Layout and local checks
 
+The [research manifest](original-game-decompiled/analysis/manifest.json) covers the original Davilex and Cosmi programs, generated pseudocode and disassembly, and portable Ghidra databases. Run `python3 -B tools/translation/stage-research.py verify` and follow the [readback instructions](original-game-decompiled/LLM_GUIDE.md#verify-and-restore) for a fresh checkout. Keep these research files separate from the playable export.
+
 - `original-game-decompiled/LLM_GUIDE.md` identifies the inputs, artifacts, renderer and runtime dependencies. `media-index.json` maps every original disc and collection path to byte count and SHA-256. Regenerate it with `python3 tools/index-media.py work/media/disc work/media/loose` after extracting the supplied archives into working copies.
 - Follow [the bulk build and startup check](docs/translation.md#davilex-bulk-build-and-startup) using `tools/translation/build-davilex.sh`. It runs `link_davilex.py --inventory original-game-decompiled/davilex` with the pinned A2 Racer 4 compiler. The bounded RedCat builds are regression fixtures. Use the bulk report and the first failing live call to prioritize fixes.
 - For the [compiled browser player](docs/translation.md#browser-gameplay), use `tools/translation/stage-player.mjs`, `tools/serve-preview.mjs` and `tools/translation/check-player.mjs`. Its assets come from the original installer and disc. Keep interpreter-based preview code out of the player. Do not mix test profiles across the two runtimes.

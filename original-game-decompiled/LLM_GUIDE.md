@@ -1,5 +1,51 @@
 # Original PC runtime index
 
+## Analyzed original programs
+
+The [research manifest](analysis/manifest.json) identifies the original Davilex and Cosmi executables, generated C pseudocode and x86 listings, coverage, and the portable Ghidra 12.1.4 projects. Start with `generated/coverage.tsv` in the relevant [Davilex](analysis/davilex/generated/coverage.tsv) or [Cosmi](analysis/cosmi/generated/coverage.tsv) directory. Each row points to the chunks for that entry and reports its analyzed ranges and instruction-byte coverage.
+
+| Original PC executable | Indexed entries | Complete pseudocode | Complete x86 listing |
+| --- | ---: | ---: | ---: |
+| Davilex `Beach King.exe` | 6,843 | 6,843 | 6,842 |
+| Cosmi `Bikini Beach Stunt Racer.exe` | 6,900 | 6,900 | 6,900 |
+
+The Davilex entry `0x004c3360` has a partial x86 listing. Its pinned body ranges end at `0x004c3609` and resume at `0x004c360b`. The exporter includes only complete instructions within those ranges, so its listing covers 1,134 of 1,135 expected bytes. The Cosmi listing for the same entry includes a two-byte `XOR ESI,ESI` at `0x004c3609` in its contiguous body. The original Davilex PE also contains `33 f6` at file offset `0xc3609` (VA `0x004c3609`), encoding the same two-byte instruction. The Davilex pseudocode was exported successfully. [Davilex listing](analysis/davilex/generated/x86-0023.asm) · [Cosmi listing](analysis/cosmi/generated/x86-0023.asm)
+
+The counts describe the selected function inventories. The generated C is Ghidra pseudocode and requires independent checks against the original executable for semantic or translation decisions. The loose executable and the Novy Disk Russian release have separate provenance below and are outside this full export.
+
+### Verify and restore
+
+Run from the root of the source checkout. `verify` checks the allowlist, sizes and SHA-256 hashes, and decompresses and checks the project members. `restore` also writes the project files under a fresh local directory. Open `BeachKing-davilex.gpr` and `BeachKing-cosmi.gpr` with Ghidra 12.1.4, or run the read-only, no-analysis headless check.
+
+```bash
+mkdir -p work/translation
+python3 -B tools/translation/stage-research.py verify
+python3 -B tools/translation/stage-research.py restore \
+  original-game-decompiled/analysis work/translation/research-restored
+python3 -B tools/translation/stage-research.py readback
+```
+
+Both restored projects passed headless readback without analysis. Each database contained one original 2,572,288-byte PE32/i386 FileBytes record at offset zero, with the same SHA-256 as its separately staged executable. Both original executables use image base `0x00400000`, entry `0x005651eb` and three PE sections. Reopening left all seven archived project members per edition byte-identical. The staged executable, export receipt and 110 generated files per edition also matched the working export by size and SHA-256.
+
+### Reproduce the research export
+
+The input paths and SHA-256 pins are in [the export wrapper](../tools/translation/export-research.py). Use the exact original executables and Ghidra 12.1.4 on Linux. The destination directories in this example must be fresh. `--edition`, `--first` and `--entry` are available for bounded exports. Release staging requires the full inventories for both editions.
+
+```bash
+python3 -B tools/translation/export-research.py work/translation/research-full-new
+python3 -B tools/translation/stage-research.py neutralize \
+  work/translation/research-neutral-new --source work/translation/research-full-new
+python3 -B tools/translation/stage-research.py stage \
+  work/translation/research-release-new --source work/translation/research-neutral-new
+python3 -B tools/translation/stage-research.py readback work/translation/research-release-new
+```
+
+The neutralization step copies each original Program with Ghidra’s supported `DomainFile.copyTo` operation. It opens a scratch copy of the input project read-only and writes a new project. A private JVM hosts file resolves that process’s local hostname to `127.0.0.1`. The copy and release verifier require the resulting loopback FileID. Ghidra generates a new FileID for each copy, so rebuilding the portable project can change its archive hash even when the executable and research text match. [Neutral project script](NeutralResearchProject.java) · [Staging tool](../tools/translation/stage-research.py)
+
+Portable project archives hold one original Program each, with empty user and versioned stores. Project ownership and disposable Ghidra index backups are removed at staging. The source package keeps the two approved PEs and verified generated exports. Local profiles, installer components, working directories and raw headless logs stay in private work areas. Release staging screens for literal private paths in research text and project members, and readback verifies the original bytes held by each database.
+
+For this release tree, a separate scan found neither prior host-derived FileID in any portable project member in ASCII or UTF-16. The retained FileIDs use loopback and Ghidra’s generated port and timing fields.
+
 ## Davilex compiler inventory
 
 [The function inventory](davilex/functions.csv) and [non-returning entries](davilex/noreturn_functions.csv) feed the [A2 Racer 4 bulk build](../docs/translation.md#davilex-bulk-build-and-startup). These are Ghidra analysis results for the Davilex disc executable only. They describe addresses and body ranges. Additional callback discovery and original execution checks are necessary.
@@ -31,7 +77,7 @@ See [the two-edition build](../docs/translation.md#cosmi-english-and-the-five-ch
 
 ## Sources and installed identity
 
-The immutable input directory is `/mnt/Storage/Cloud/YouTube/Games/Beach King Stunt Racer (2003, PC)/`. The source collections are the `Separate Davilex CD image.7z` and `Dutch setup file collection.7z` archives with the game name prefixed. Extract them separately. The ISO and expanded collection are held locally under `work/media/iso/` and `work/media/loose/`. `work/media/disc/` is the expanded ISO. The sibling Source records archive attributes the upstream loose material to the Archive.org item `beach-king-stunt-racer.-7z`. It does not establish how the executable variant was produced.
+The preserved source collections are the `Separate Davilex CD image.7z` and `Dutch setup file collection.7z` archives with the game name prefixed. Extract them separately. The ISO and expanded collection are held locally under `work/media/iso/` and `work/media/loose/`. `work/media/disc/` is the expanded ISO. The sibling Source records archive attributes the upstream loose material to the Archive.org item `beach-king-stunt-racer.-7z`. The production history of the loose executable remains unresolved.
 
 | Input | Bytes | SHA-256 | Observed app entry point |
 | --- | ---: | --- | --- |
@@ -61,4 +107,4 @@ The [Cosmi English reference](../docs/bikini-beach-reference.md) records the dis
 
 ## Analysis limits
 
-This is the initial static and runtime index. A complete module-level decompilation is pending. The initial REA installer resource inspection found icon, icon group and version resources, all tagged 1033. The four live installer choices come from the installer workflow rather than separate PE resource language IDs. REA evidence `ev_6bed0c824988e6498819508d8e9c4b7bec5c272a909bdf8c9b2be4c77c711f77` covers `setup.exe` resources only. Read [the PC gameplay checklist](../docs/pc-play-checklist.md) for evidence from the original manuals and [functional parity](../docs/functional-parity.md) for reference captures.
+The REA installer resource inspection found icon, icon group and version resources, all tagged 1033. The four live language choices come from the installer workflow. REA evidence `ev_6bed0c824988e6498819508d8e9c4b7bec5c272a909bdf8c9b2be4c77c711f77` covers `setup.exe` resources only. Read [the PC gameplay checklist](../docs/pc-play-checklist.md) for evidence from the original manuals and [functional parity](../docs/functional-parity.md) for reference captures.
