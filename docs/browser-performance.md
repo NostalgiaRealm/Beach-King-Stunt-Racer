@@ -20,7 +20,7 @@ The private observer used the same original program and compiled Wasm. Its two i
 
 The earlier stock Wine test of the original PC executable also retained all 1,069 pre-Quit buffers through the next Harbour drive. The original Quit created 29 additional buffers and released none. Repeated re-entry therefore retains allocations as in the original game. Clearing the buffer pool at Quit would invalidate guest-owned objects that the game still accesses. The three-visit test and reopen establish the scope of the measurement. [Earlier native comparison](#live-allocations-across-harbour-re-entry)
 
-To repeat the unmodified check, use a staged compact 1.0.2 site containing the stable `index.html`, `releases/` and `media/`. The command needs Playwright Chromium, ImageMagick and Tesseract English OCR. Start the server on an unused loopback port in one terminal and stop it after the check. Use a fresh evidence directory under `work/` in the second terminal. [Public build instructions](compiled-export.md#version-102)
+To repeat the unmodified check, set `STAGED_GAME` in both terminals to the staged compact 1.0.2 site containing the stable `index.html`, `releases/` and `media/`. The command needs Playwright Chromium, ImageMagick and Tesseract English OCR. Start the server on an unused loopback port in one terminal and stop it after the check. Use a fresh evidence directory under `work/` in the second terminal. [Public build instructions](compiled-export.md#version-102)
 
 ```bash
 node tools/serve-preview.mjs "$STAGED_GAME" 8274
