@@ -4,18 +4,22 @@
 
 ### Release 1.0.0
 
-The [four checksums](evidence/1.0.0/SHA256SUMS.txt) verified on December 21. Each extracted tree matched its assembled package, including symlinks. The [package checks](../work/translation/web-a2-tests/release1-verify.log) found Electron 45.3.2 and identical application and game payloads for all four targets. The macOS Intel and Apple silicon checks cover packaging and archive contents only.
+The [four checksums](evidence/1.0.0/SHA256SUMS.txt) verified on December 21. Each extracted tree matched its assembled package, including symlinks. The [package checks](../work/translation/web-a2-tests/release3-verify.log) found Electron 45.3.2 and identical application and game payloads for all four targets. The macOS Intel and Apple silicon checks cover packaging and archive contents only.
 
 | Target | Archive bytes | Verification |
 |---|---:|---|
-| Windows x64 | 577,020,297 | All 138 ZIP entries checked against the extraction, all 61 game files checked against the stage. |
-| Linux x64 | 542,535,142 | Offline gameplay, audio, graphics settings, Pause, Resume and restart on Fedora. |
-| macOS arm64 | 539,499,924 | ZIP integrity, files, executable bit and framework links. |
-| macOS x64 | 543,711,219 | ZIP integrity, files, executable bit and framework links. |
+| Windows x64 | 577,021,338 | All 138 ZIP entries checked against the extraction, all 61 game files checked against the stage. |
+| Linux x64 | 542,527,012 | Offline gameplay, audio, graphics settings, Pause, Resume and restart on Fedora. |
+| macOS arm64 | 539,500,964 | ZIP integrity, files, executable bit and framework links. |
+| macOS x64 | 543,712,258 | ZIP integrity, files, executable bit and framework links. |
 
-**Windows under Wine 11.23 Staging.** The [cold run](../work/translation/wine-a2-release1/run-cold1/result.json) used a fresh offline prefix, the portable launcher without arguments and a private Gamescope display. The [chooser](../work/translation/wine-a2-release1/run-cold1/01-english-play-chooser.png) was visible before input. The original logo and intro led to Harbour. Throttle moved the buggy and the clock went from 7:55 to 7:48. The 5.203-second recording peaked at −6.91 dBFS. After Pause, Resume and Quit Arena, the test reduced music by three steps, confirmed, saved and exited. On [relaunch](../work/translation/wine-a2-release1/run-return1/result.json), the bar measured 0.181 of its strip before and after the original Load. Both runs closed normally with no remaining owned Wine processes. The compositor logged a broken pipe after its child finished.
+**Windows 10.** A separate offline [Windows guest](../work/translation/windows-a2-release3/run-release3/01-copy-verified.png) verified 138 files after copying the extracted portable. It showed English and Play by the first passive three-second capture on both [cold](../work/translation/windows-a2-release3/run-release3/cold-passive-03s.png) and [returning](../work/translation/windows-a2-release3/run-release3/returning-passive-03s.png) launches. The European English game played both movies, drove through the Start arch, steered, paused and resumed. The [stereo recording](../work/translation/windows-a2-release3/run-release3/audio-levels-drive.json) peaked at −9.75 dBFS during throttle. Exit returned to the chooser. Windows showed no remaining game process after closing the portable.
 
-**Linux.** The [extracted portable](../work/translation/web-a2-tests/linux-release1a/report.json) ran with loopback only, sandboxing and context isolation. It displayed all five choices before input, played the two movies, drove, [jumped](../work/translation/web-a2-tests/linux-release1a/14-jump.png), paused and resumed with audio peaking at −8.8 dBFS. A second launch retained 0.75× render scale.
+**Windows under Wine 11.23 Staging.** The [cold run](../work/translation/wine-a2-release3/run-cold1/result.json) used a fresh offline prefix, the portable launcher without arguments and a private Gamescope display. The [chooser](../work/translation/wine-a2-release3/run-cold1/01-english-play-chooser.png) was visible before input. The original logo and intro led to Harbour. Throttle moved the buggy and the clock went from 7:55 to 7:47. The 5.2-second recording peaked at −7.85 dBFS. After Pause, Resume and Quit Arena, the test reduced music by three steps, confirmed, saved and exited. On [relaunch](../work/translation/wine-a2-release3/run-return2/result.json), the bar measured 0.181 of its strip before and after the original Load. Both runs closed normally with no remaining owned Wine processes. The compositor logged a broken pipe after its child finished.
+
+The first reopen check stopped because its screenshot matcher missed the selected Sound row. The visible slider lengths already matched. The revised check requires the Sound heading, highlighted row and both sliders together. A [second independent cold start](../work/translation/wine-a2-release3/run-cold2/result.json) and [reopen](../work/translation/wine-a2-release3/run-return3/result.json) also passed. The two cold runs first confirmed an enabled chooser at 11.52 and 11.72 seconds. Those times include capture and screen recognition.
+
+**Linux.** The [extracted portable](../work/translation/web-a2-tests/linux-release3a/report.json) ran with loopback only, sandboxing and context isolation. It displayed all five choices before input, played the two movies, drove, [jumped](../work/translation/web-a2-tests/linux-release3a/14-jump.png), paused and resumed with audio peaking at −9.2 dBFS. A second launch retained 0.75× render scale.
 
 ### Rooftop collision build
 

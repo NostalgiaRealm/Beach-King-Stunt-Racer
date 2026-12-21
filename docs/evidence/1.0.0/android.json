@@ -1,0 +1,980 @@
+[
+  {
+    "chrome": "134.0.6998.135",
+    "choice": "en",
+    "passed": true,
+    "warm": false,
+    "loadCheck": true,
+    "cpuRate": 4,
+    "loadingMs": {
+      "chooser": 2253,
+      "playToLogo": 36024,
+      "selectionToArena": 31590,
+      "skipToTitle": 4844,
+      "gasToMovement": 831
+    },
+    "cacheHitCount": 0,
+    "errors": [],
+    "controls": [
+      {
+        "distance": 32.89766231466964,
+        "held": [
+          "ArrowRight",
+          "ArrowUp",
+          "Space"
+        ],
+        "release": "touchEnd"
+      }
+    ],
+    "frames": [
+      {
+        "name": "01-original-logo",
+        "graphics": {
+          "frames": 5,
+          "arenaFrames": 0,
+          "movieFrames": 5,
+          "lastDraws": 0,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 238640368
+      },
+      {
+        "name": "02-original-intro",
+        "graphics": {
+          "frames": 43,
+          "arenaFrames": 0,
+          "movieFrames": 43,
+          "lastDraws": 0,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 238640368
+      },
+      {
+        "name": "03-original-title",
+        "graphics": {
+          "frames": 130,
+          "arenaFrames": 0,
+          "movieFrames": 70,
+          "lastDraws": 21,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.04649357497692108,
+        "minimumHeapHeadroom": 228834384
+      },
+      {
+        "name": "04-menu-step-1",
+        "graphics": {
+          "frames": 172,
+          "arenaFrames": 0,
+          "movieFrames": 70,
+          "lastDraws": 28,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.00964812096208334,
+        "minimumHeapHeadroom": 228501808
+      },
+      {
+        "name": "04-menu-step-2",
+        "graphics": {
+          "frames": 213,
+          "arenaFrames": 0,
+          "movieFrames": 70,
+          "lastDraws": 77,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.0493982695043087,
+        "minimumHeapHeadroom": 228199744
+      },
+      {
+        "name": "04-menu-step-3",
+        "graphics": {
+          "frames": 255,
+          "arenaFrames": 0,
+          "movieFrames": 70,
+          "lastDraws": 145,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.023170433938503265,
+        "minimumHeapHeadroom": 227783680
+      },
+      {
+        "name": "04-menu-step-4",
+        "graphics": {
+          "frames": 294,
+          "arenaFrames": 0,
+          "movieFrames": 70,
+          "lastDraws": 153,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.04649578779935837,
+        "minimumHeapHeadroom": 227646464
+      },
+      {
+        "name": "04-menu-step-5",
+        "graphics": {
+          "frames": 335,
+          "arenaFrames": 0,
+          "movieFrames": 70,
+          "lastDraws": 6,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": true,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 227644672
+      },
+      {
+        "name": "05-original-harbour",
+        "graphics": {
+          "frames": 424,
+          "arenaFrames": 7,
+          "movieFrames": 70,
+          "lastDraws": 189,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.0017696009017527103,
+        "minimumHeapHeadroom": 211250944
+      },
+      {
+        "name": "06-portrait-before",
+        "graphics": {
+          "frames": 474,
+          "arenaFrames": 57,
+          "movieFrames": 70,
+          "lastDraws": 402,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2768.767333984375,
+            362.9126892089844,
+            229.67376708984375
+          ],
+          "carFrame": 474
+        },
+        "audioPeak": 0.15510687232017517,
+        "minimumHeapHeadroom": 211084176
+      },
+      {
+        "name": "07-portrait-after",
+        "graphics": {
+          "frames": 515,
+          "arenaFrames": 98,
+          "movieFrames": 70,
+          "lastDraws": 235,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2757.113037109375,
+            393.6768493652344,
+            225.7080841064453
+          ],
+          "carFrame": 515
+        },
+        "audioPeak": 0.24334917962551117,
+        "minimumHeapHeadroom": 211068000
+      }
+    ]
+  },
+  {
+    "chrome": "134.0.6998.135",
+    "choice": "en",
+    "passed": true,
+    "warm": true,
+    "loadCheck": true,
+    "cpuRate": 4,
+    "loadingMs": {
+      "chooser": 2080,
+      "playToLogo": 4022,
+      "selectionToArena": 8108,
+      "skipToTitle": 4513,
+      "gasToMovement": 695
+    },
+    "cacheHitCount": 58,
+    "errors": [],
+    "controls": [
+      {
+        "distance": 39.85796969088647,
+        "held": [
+          "ArrowRight",
+          "ArrowUp",
+          "Space"
+        ],
+        "release": "touchEnd"
+      }
+    ],
+    "frames": [
+      {
+        "name": "01-original-logo",
+        "graphics": {
+          "frames": 6,
+          "arenaFrames": 0,
+          "movieFrames": 6,
+          "lastDraws": 0,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 238640368
+      },
+      {
+        "name": "02-original-intro",
+        "graphics": {
+          "frames": 48,
+          "arenaFrames": 0,
+          "movieFrames": 48,
+          "lastDraws": 0,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 238640368
+      },
+      {
+        "name": "03-original-title",
+        "graphics": {
+          "frames": 131,
+          "arenaFrames": 0,
+          "movieFrames": 75,
+          "lastDraws": 21,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.026584826409816742,
+        "minimumHeapHeadroom": 228834384
+      },
+      {
+        "name": "04-menu-step-1",
+        "graphics": {
+          "frames": 174,
+          "arenaFrames": 0,
+          "movieFrames": 75,
+          "lastDraws": 28,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.08031849563121796,
+        "minimumHeapHeadroom": 228501808
+      },
+      {
+        "name": "04-menu-step-2",
+        "graphics": {
+          "frames": 213,
+          "arenaFrames": 0,
+          "movieFrames": 75,
+          "lastDraws": 77,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.06760753691196442,
+        "minimumHeapHeadroom": 228199744
+      },
+      {
+        "name": "04-menu-step-3",
+        "graphics": {
+          "frames": 249,
+          "arenaFrames": 0,
+          "movieFrames": 75,
+          "lastDraws": 145,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.06910847127437592,
+        "minimumHeapHeadroom": 227783680
+      },
+      {
+        "name": "04-menu-step-4",
+        "graphics": {
+          "frames": 286,
+          "arenaFrames": 0,
+          "movieFrames": 75,
+          "lastDraws": 153,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.062268491834402084,
+        "minimumHeapHeadroom": 227646464
+      },
+      {
+        "name": "04-menu-step-5",
+        "graphics": {
+          "frames": 330,
+          "arenaFrames": 0,
+          "movieFrames": 75,
+          "lastDraws": 6,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": true,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 227644672
+      },
+      {
+        "name": "05-original-harbour",
+        "graphics": {
+          "frames": 418,
+          "arenaFrames": 6,
+          "movieFrames": 75,
+          "lastDraws": 202,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.002412489615380764,
+        "minimumHeapHeadroom": 211250944
+      },
+      {
+        "name": "06-portrait-before",
+        "graphics": {
+          "frames": 465,
+          "arenaFrames": 53,
+          "movieFrames": 75,
+          "lastDraws": 404,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2768.767333984375,
+            362.9126892089844,
+            222.44789123535156
+          ],
+          "carFrame": 465
+        },
+        "audioPeak": 0.22471681237220764,
+        "minimumHeapHeadroom": 211084176
+      },
+      {
+        "name": "07-portrait-after",
+        "graphics": {
+          "frames": 510,
+          "arenaFrames": 98,
+          "movieFrames": 75,
+          "lastDraws": 187,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2758.741943359375,
+            401.4892272949219,
+            219.78607177734375
+          ],
+          "carFrame": 510
+        },
+        "audioPeak": 0.19619275629520416,
+        "minimumHeapHeadroom": 211067136
+      }
+    ]
+  },
+  {
+    "chrome": "134.0.6998.135",
+    "choice": "en",
+    "passed": true,
+    "warm": true,
+    "loadCheck": false,
+    "cpuRate": 1,
+    "loadingMs": {
+      "chooser": 1993,
+      "playToLogo": 2592,
+      "selectionToArena": 6598,
+      "skipToTitle": 4406,
+      "gasToMovement": 613
+    },
+    "cacheHitCount": 58,
+    "errors": [],
+    "controls": [
+      {
+        "distance": 31.758486836902875,
+        "held": [
+          "ArrowRight",
+          "ArrowUp",
+          "Space"
+        ],
+        "release": "touchEnd"
+      },
+      {
+        "distance": 24.78148073038488,
+        "held": [
+          "ArrowLeft",
+          "ArrowUp",
+          "Space"
+        ],
+        "release": "touchCancel"
+      }
+    ],
+    "frames": [
+      {
+        "name": "01-original-logo",
+        "graphics": {
+          "frames": 3,
+          "arenaFrames": 0,
+          "movieFrames": 3,
+          "lastDraws": 0,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 238640368
+      },
+      {
+        "name": "02-original-intro",
+        "graphics": {
+          "frames": 43,
+          "arenaFrames": 0,
+          "movieFrames": 43,
+          "lastDraws": 0,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 238640368
+      },
+      {
+        "name": "03-original-title",
+        "graphics": {
+          "frames": 124,
+          "arenaFrames": 0,
+          "movieFrames": 71,
+          "lastDraws": 21,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.04649357497692108,
+        "minimumHeapHeadroom": 228834384
+      },
+      {
+        "name": "04-menu-step-1",
+        "graphics": {
+          "frames": 166,
+          "arenaFrames": 0,
+          "movieFrames": 71,
+          "lastDraws": 28,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.08604306727647781,
+        "minimumHeapHeadroom": 228501808
+      },
+      {
+        "name": "04-menu-step-2",
+        "graphics": {
+          "frames": 205,
+          "arenaFrames": 0,
+          "movieFrames": 71,
+          "lastDraws": 77,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.06619954854249954,
+        "minimumHeapHeadroom": 228199744
+      },
+      {
+        "name": "04-menu-step-3",
+        "graphics": {
+          "frames": 242,
+          "arenaFrames": 0,
+          "movieFrames": 71,
+          "lastDraws": 145,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.049005188047885895,
+        "minimumHeapHeadroom": 227783680
+      },
+      {
+        "name": "04-menu-step-4",
+        "graphics": {
+          "frames": 282,
+          "arenaFrames": 0,
+          "movieFrames": 71,
+          "lastDraws": 153,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.01875438168644905,
+        "minimumHeapHeadroom": 227646464
+      },
+      {
+        "name": "04-menu-step-5",
+        "graphics": {
+          "frames": 326,
+          "arenaFrames": 0,
+          "movieFrames": 71,
+          "lastDraws": 6,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": false,
+          "hud": false,
+          "menu": true,
+          "paused": false,
+          "loading": true,
+          "car": null
+        },
+        "audioPeak": 0,
+        "minimumHeapHeadroom": 227644672
+      },
+      {
+        "name": "05-original-harbour",
+        "graphics": {
+          "frames": 416,
+          "arenaFrames": 8,
+          "movieFrames": 71,
+          "lastDraws": 183,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": false,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": null
+        },
+        "audioPeak": 0.001809367211535573,
+        "minimumHeapHeadroom": 211250944
+      },
+      {
+        "name": "06-portrait-before",
+        "graphics": {
+          "frames": 462,
+          "arenaFrames": 54,
+          "movieFrames": 71,
+          "lastDraws": 404,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2768.767333984375,
+            362.9126892089844,
+            222.2641143798828
+          ],
+          "carFrame": 462
+        },
+        "audioPeak": 0.20936082303524017,
+        "minimumHeapHeadroom": 211084176
+      },
+      {
+        "name": "07-portrait-after",
+        "graphics": {
+          "frames": 503,
+          "arenaFrames": 95,
+          "movieFrames": 71,
+          "lastDraws": 239,
+          "width": 720,
+          "height": 1392,
+          "screenWidth": 720,
+          "screenHeight": 1392,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2757.77392578125,
+            392.707763671875,
+            219.72479248046875
+          ],
+          "carFrame": 503
+        },
+        "audioPeak": 0.2821871042251587,
+        "minimumHeapHeadroom": 211067712
+      },
+      {
+        "name": "08-portrait-original-pause",
+        "graphics": {
+          "frames": 564,
+          "arenaFrames": 156,
+          "movieFrames": 71,
+          "lastDraws": 146,
+          "width": 720,
+          "height": 1600,
+          "screenWidth": 720,
+          "screenHeight": 1600,
+          "arena": true,
+          "hud": false,
+          "menu": true,
+          "paused": true,
+          "loading": false,
+          "car": [
+            2786.1611328125,
+            480.68072509765625,
+            224.78163146972656
+          ],
+          "carFrame": 564
+        },
+        "audioPeak": 0.1323489546775818,
+        "minimumHeapHeadroom": 210587968
+      },
+      {
+        "name": "09-landscape-original-pause",
+        "graphics": {
+          "frames": 596,
+          "arenaFrames": 188,
+          "movieFrames": 71,
+          "lastDraws": 146,
+          "width": 1600,
+          "height": 720,
+          "screenWidth": 1600,
+          "screenHeight": 720,
+          "arena": true,
+          "hud": false,
+          "menu": true,
+          "paused": true,
+          "loading": false,
+          "car": [
+            2786.1611328125,
+            480.68072509765625,
+            224.78163146972656
+          ],
+          "carFrame": 596
+        },
+        "audioPeak": 0.10821301490068436,
+        "minimumHeapHeadroom": 210587968
+      },
+      {
+        "name": "10-landscape-original-resume",
+        "graphics": {
+          "frames": 636,
+          "arenaFrames": 228,
+          "movieFrames": 71,
+          "lastDraws": 163,
+          "width": 1600,
+          "height": 720,
+          "screenWidth": 1600,
+          "screenHeight": 720,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2786.122314453125,
+            480.5674133300781,
+            224.63792419433594
+          ],
+          "carFrame": 636
+        },
+        "audioPeak": 0.11018974334001541,
+        "minimumHeapHeadroom": 210587968
+      },
+      {
+        "name": "06-landscape-before",
+        "graphics": {
+          "frames": 650,
+          "arenaFrames": 242,
+          "movieFrames": 71,
+          "lastDraws": 161,
+          "width": 1600,
+          "height": 720,
+          "screenWidth": 1600,
+          "screenHeight": 720,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2784.8330078125,
+            476.6591796875,
+            220.65093994140625
+          ],
+          "carFrame": 650
+        },
+        "audioPeak": 0.16747228801250458,
+        "minimumHeapHeadroom": 210587376
+      },
+      {
+        "name": "07-landscape-after",
+        "graphics": {
+          "frames": 698,
+          "arenaFrames": 290,
+          "movieFrames": 71,
+          "lastDraws": 403,
+          "width": 1600,
+          "height": 720,
+          "screenWidth": 1600,
+          "screenHeight": 720,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2775.366455078125,
+            499.561279296875,
+            221.23672485351562
+          ],
+          "carFrame": 698
+        },
+        "audioPeak": 0.3030531108379364,
+        "minimumHeapHeadroom": 210582768
+      },
+      {
+        "name": "11-portrait-live-rotation",
+        "graphics": {
+          "frames": 732,
+          "arenaFrames": 324,
+          "movieFrames": 71,
+          "lastDraws": 522,
+          "width": 720,
+          "height": 1600,
+          "screenWidth": 720,
+          "screenHeight": 1600,
+          "arena": true,
+          "hud": true,
+          "menu": false,
+          "paused": false,
+          "loading": false,
+          "car": [
+            2646.779541015625,
+            520.6786499023438,
+            222.99484252929688
+          ],
+          "carFrame": 732
+        },
+        "audioPeak": 0.2318444550037384,
+        "minimumHeapHeadroom": 210574560
+      }
+    ]
+  }
+]

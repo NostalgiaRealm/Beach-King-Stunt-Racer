@@ -4,14 +4,14 @@
 
 ### Release 1.0.0
 
-Two independent launches of the compact Davilex English build exceeded the 30 FPS target on December 21. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan. The mobile viewport measured 800×360 CSS pixels at DPR 2, with touch, Auto 1× at 1600×720 and MSAA off. After 12 seconds at 8× CDP CPU slowdown, the [driving test](../tools/translation/measure-harbour.mjs) applied the ski, braking, jump and steering inputs under the same slowdown. Both HUD clocks advanced from 7:44 to 7:34 and both drives earned 750 points.
+Two independent launches of the compact Davilex English build exceeded the 30 FPS target on December 21. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan. The mobile viewport measured 800×360 CSS pixels at DPR 2, with touch, Auto 1× at 1600×720 and MSAA off. After 12 seconds at 8× CDP CPU slowdown, the [driving test](../tools/translation/measure-harbour.mjs) applied the ski, braking, jump and steering inputs under the same slowdown. The HUD clocks went from 7:44 to 7:34 and 7:35 respectively. Both drives earned 600 points.
 
 | Capture | Time | New visible game frames | Animation callbacks | Unique positions | FPS | Median / p95 interval |
 |---|---:|---:|---:|---:|---:|---:|
-| [Drive 1](evidence/1.0.0/drive-1.json) | 9.4826 s | 453 | 453 | 452 | **47.77** | 20.2 / 26.3 ms |
-| [Drive 2](evidence/1.0.0/drive-2.json) | 9.5015 s | 449 | 449 | 448 | **47.26** | 19.8 / 27.3 ms |
+| [Drive 1](evidence/1.0.0/drive-1.json) | 9.5412 s | 468 | 468 | 467 | **49.05** | 19.1 / 25.8 ms |
+| [Drive 2](evidence/1.0.0/drive-2.json) | 9.5415 s | 459 | 459 | 459 | **48.11** | 19.8 / 25.7 ms |
 
-The timed drives began at 05:57:40 and 05:58:41 CET. Separate page-thread calibration measured 8.67× and 8.58×. Guest heap headroom stayed above 210,983,600 bytes with no allocation failures. The [first host sample](../work/translation/web-a2-tests/quiet-a2-v4-host.jsonl) and [second sample](../work/translation/web-a2-tests/quiet-a2-v5-host.jsonl) show no concurrent game tests or heavy jobs. Brief desktop activity raised total occupancy to 2.07 logical CPUs out of 32 for one sample on the second drive. Each result is an average for this scene on a throttled desktop. Performance on a physical phone remains unmeasured.
+The timed drives began at 07:04:50 and 07:05:48 CET. Separate page-thread calibration measured 8.40× and 8.35×. Guest heap headroom stayed at or above 210,979,776 bytes with no allocation failures. The [first host sample](../work/translation/web-a2-tests/quiet-a2-v6-host.jsonl) and [second sample](../work/translation/web-a2-tests/quiet-a2-v7-host.jsonl) show no concurrent game tests or heavy jobs. Peak sampled host occupancy was 1.64 logical CPUs out of 32, including the test itself. Each result is an average for this scene on a throttled desktop. Performance on a physical phone remains unmeasured.
 
 ### Earlier development measurements
 
@@ -27,6 +27,19 @@ Both HUD clocks advanced from [7:44](../work/translation/web-a2-tests/quiet-a2-v
 The [first host log](../work/translation/web-a2-tests/quiet-a2-v2-host.jsonl) and [repeat log](../work/translation/web-a2-tests/quiet-a2-v3-host.jsonl) show light background activity during the drives in the reserved slot. The [earlier 11.71 FPS sample](translation.md#measuring-harbour) had sustained competing work and a much shorter warm-up. Warm-up, input emulation, rasterization flags and load changed together, so those results cannot isolate the effect of any single change. Both builds used hardware WebGL.
 
 ## Android Chrome load checks
+
+### Release 1.0.0 on Android 16
+
+Chrome 134 on the emulator used four virtual CPUs, 3 GiB of RAM and SwANGLE. For both timed launches the page had a 4× CPU slowdown. The loopback proxy added 140 ms per request and limited total response data to 2 MiB/s. The timer for the chooser stops when Play becomes usable. The measurements include the original logo and the transition into the arena. [Recorded times, controls and screen sizes](evidence/1.0.0/android.json)
+
+| Visit | Play enabled | Play to logo | Skip to title | Select Harbour to first view | Gas to movement | HTTP responses | Body bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fresh origin | 2.25 s | 36.02 s | 4.84 s | 31.59 s | 0.83 s | 110 | 143,960,060 |
+| Same origin, new tab | 2.08 s | 4.02 s | 4.51 s | 8.11 s | 0.70 s | 52 | 0 |
+
+All 58 media ranges came from cache on reopen. Each of the 52 requests that reached the proxy returned 304. Neither drive had an aborted transfer or a page error. The display test then ran at normal CPU speed with real rotation of the virtual screen. The three runs retained at least 210,574,560 bytes of translated heap headroom. These timings apply to the virtual device. For the separate 8× frame-rate test see [the desktop measurements](#release-100).
+
+### Earlier download comparisons
 
 The [Android check](../tools/translation/check-android.mjs) used Chrome 134.0.6998.135 on a private Android 16 AVD, four vCPUs, 3 GiB guest RAM, SwANGLE, portrait 360×720 CSS at DPR 2 and a 720×1440 canvas under the address bar. The [proxy](../tools/translation/android-network-proxy.mjs) delayed each request by 140 ms and capped aggregate response data at 2 MiB/s. It covered the main page and the movie workers. The browser received a 4× CDP slowdown on the page target. Worker execution also shared the limited guest, with no separate per-worker throttle verified. The [host sampler](../work/translation/web-a2-tests/slow-android-8241-host.jsonl) recorded background activity including one or two busy external CPU threads early in the cold load. These observations describe the virtual device and connection.
 

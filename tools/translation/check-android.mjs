@@ -398,6 +398,11 @@ async function runCheck() {
     await page.addInitScript(installObservers);
     mark('navigation');
     await page.goto(address.href, { waitUntil: 'load', timeout: limit(25000) });
+    // The launcher loads its module tree asynchronously. A document load
+    // event can precede both input binding and the first enabled Play button.
+    await page.waitForFunction(() => window.beachKingReport?.phase === 'choice'
+        && document.querySelector('main form button[type="submit"]')?.disabled === false,
+        null, { timeout: limit(30000) });
     mark('chooser');
     await until('orientation', true, 15000);
     assert(await page.evaluate(() => window.beachKingReport?.phase === 'choice'),

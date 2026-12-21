@@ -4,7 +4,7 @@
 
 When a required script fails to load, use Retry. A fresh document reloads the scripts and keeps the selected edition for Play. A failure to start the movie worker offers a new startup attempt in the same page. Both movie decoders use the codec bytes fetched through the page’s request limiter. A long server wait disables Retry until the specified time has passed.
 
-On December 21 the restored compact build reached the original Dutch title through both original movies after three separate HTTP 503 tests. The [entry script](../work/translation/web-a2-tests/p5-fault-shell2/result.json) retained the Dutch selection across reload. The [movie worker](../work/translation/web-a2-tests/p5-fault-worker1/result.json) started again without reloading. The [codec request](../work/translation/web-a2-tests/p5-fault-codec1/result.json) waited 31.089 seconds after a 31-second Retry-After response before the second GET. Each test required the Retry button. Reproduce each separately with a new output directory.
+On December 21 the restored compact build reached the original Dutch title through both original movies after three separate HTTP 503 tests. An entry-script failure retained the Dutch selection across reload. The movie worker started again in the same page. The codec request waited 31.089 seconds after a 31-second Retry-After response before the second GET. Each test required the Retry button. Reproduce each separately with a new output directory.
 
 ```bash
 for fault in shell worker codec; do
@@ -15,7 +15,10 @@ done
 
 ## Prepared game inputs
 
-The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. Download the matching `manifest.json` and its `.part` files from the same version's release page. Save them together under `player-inputs/` with their original filenames. For the planned 1.0.0 tag, the input pin matches 29 parts that restore 18 files totaling 614,377,287 bytes. Signed-out availability and clean public builds still need verification.
+The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. Once published, download `manifest.json` and all 29 `.part` files from one `v1.0.0` release page. Save them together under `player-inputs/` with their original filenames. The reviewed manifest has SHA-256 `2f40f7d01d9da2d0eb0feb2016722befd82b91163c20a85b098726fc8b420063` and describes 18 files totaling 614,377,339 bytes. Signed-out availability and clean public builds still need verification.
+
+- [GitHub release and input parts](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.0) · [GitHub `manifest.json`](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.0/manifest.json)
+- [GitLab release and input parts](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0) · [GitLab `manifest.json`](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0/downloads/manifest.json)
 
 From the project root, choose a new output directory. In this example `player-inputs` contains the parts for the same revision.
 
@@ -32,15 +35,18 @@ The [source pin](../desktop/player-inputs.sha256) must come from the same source
 
 The builder restores the two compiled modules and their link metadata, four filesystem libraries, movie codec and notices, catalog and two filtered media packs. It builds from the checked-out player source, checks both modules and reconstructs the projected US disc digest. Repeating the original [x86 translation](translation.md#davilex-bulk-build-and-startup) is a separate developer workflow.
 
-On December 21, the private build with the [rooftop collision fix](translation.md#rooftop-collision) [verified 29 parts](../work/translation/restore-p4.Me2tXj/check.json) and reassembled 18 files totaling 614,377,287 bytes. Recursive comparisons found no byte or file differences in either the full player or its compact web export. Signed-out downloads and builds from the public tags are still pending.
+The earlier December 21 candidate verified 29 parts and reassembled 18 files totaling 614,377,287 bytes. Recursive comparisons found no byte or file differences in either the full player or its compact web export. [Rooftop collision stage](translation.md#rooftop-collision)
 
 For maintainers, use `python3 -B tools/player-inputs.py pack REVIEWED_STAGE NEW_INPUT_DIRECTORY` on the filtered two-edition stage. The packer only admits its fixed list of runtime files. It writes parts of at most 48 MiB with a per-file manifest. Keep that manifest pinned to the same tag as the player. Preserve the existing rights and notices on each input. A working profile, guest disk and full installer disc are outside this input list.
 
 ## Verify the public release tag
 
-Use the same annotated `v1.0.0` tag on GitHub and GitLab. Provide the prepared manifest and parts as versioned release downloads. Provide the four desktop downloads and the desktop `SHA256SUMS.txt` on both hosts. On GitLab, link the versioned Generic Package Registry files from the public release. Link the matching movie decoder source archives, configuration and checksum receipt from the release as well. The [decoder build](../tools/build-movie-codec.sh) records them separately from the playable inputs.
+Use the same annotated `v1.0.0` tag on GitHub and GitLab. Each release page will list the prepared inputs, four desktop archives, and the matching decoder source archives and configuration. GitLab's release links use versioned Generic Package Registry assets. [Decoder build](../tools/build-movie-codec.sh)
 
 While signed out, download the generated tag source archive, prepared inputs and desktop releases from each release page. Keep them outside both clones. Use the same reviewed full Git commit in both runs. The verifier also needs the four official Electron ZIPs named in the [desktop build instructions](../desktop/README.md).
+
+- GitHub · [Tagged source archive](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/archive/refs/tags/v1.0.0.tar.gz) · [Desktop SHA256SUMS.txt](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.0/SHA256SUMS.txt) · [Decoder checksums](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.0/codec-source-SHA256SUMS)
+- GitLab · [Tagged source archive](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/archive/v1.0.0/Beach-King-Stunt-Racer-v1.0.0.tar.gz) · [Desktop SHA256SUMS.txt](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0/downloads/SHA256SUMS.txt) · [Decoder checksums](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0/downloads/codec-source-SHA256SUMS)
 
 ```bash
 git clone --branch v1.0.0 "$PUBLIC_CLONE_URL" "$CLONE"
@@ -65,7 +71,7 @@ node tools/translation/check-compact-player.mjs work/browser-export work/web-com
 node tools/serve-preview.mjs work/web-compact 8091
 ```
 
-The compact player streams each program through the browser's gzip decoder. It reads the original game archive in independent blocks of up to 4 MiB. Music, videos and disc directory records remain individually accessible. The catalog maps the original offsets to the compressed files. Browsers need `DecompressionStream('gzip')`. The [byte comparison](../work/translation/web-a2-tests/compact-bytes-1.json) reconstructed both programs and both complete media packs with the original SHA-256 values. The Davilex program and archive together save 43,180,703 bytes on a first read. The US pair saves 43,592,050 bytes.
+The compact player streams each program through the browser's gzip decoder. It reads the original game archive in independent blocks of up to 4 MiB. Music, videos and disc directory records remain individually accessible. The catalog maps the original offsets to the compressed files. Browsers need `DecompressionStream('gzip')`. The comparison command above reconstructed both programs and both complete media packs with the original SHA-256 values. The Davilex program and archive together save 43,180,703 bytes on a first read. The US pair saves 43,592,050 bytes.
 
 ## Hosting
 
@@ -88,18 +94,30 @@ Visit [the nested test path](http://127.0.0.1:8234/ports/beachkingstuntracer/). 
 
 ## Development evidence
 
+### Private 1.0.0 HTTPS upgrade
+
+Seven [upgrade checks](../tools/translation/check-compiled-upgrade.mjs) passed on loopback HTTPS with Chromium and persistent profiles. The stable chooser switched from the uncompressed development build `0.1.0-a2.4` to compact `1.0.0`. The old tab kept its original document and intro worker, loaded Harbour for the first time after the switch, drove and used the original Save and Exit menus. The new build kept the 0.75× render scale and restored the same 2,428-byte default English save on each checked Load.
+
+| Profile | First launch and drive | Independent reopen on 1.0.0 |
+|---|---|---|
+| Fresh 1.0.0 | Harbour and Save, 58 media ranges totaling 140,095,116 bytes | Load, zero origin media requests |
+| Returning | Save on a2.4, then Load and drive on 1.0.0, 58 new media ranges totaling 140,095,116 bytes | Load again, zero origin media requests |
+| Old tab | Drive and Save on a2.4 after activation, 58 media ranges totaling 173,495,642 bytes | Load, 46 ranges totaling 95,402,572 bytes from the compact packs |
+
+The counts are completed origin media ranges. The rehearsal covered default save data. Public HTTPS and signed-out tag checks are pending. [Private hosting and request recovery](hosting.md#private-100-site-and-recovery)
+
 ### Private HTTPS update on December 21
 
 The [upgrade check](../tools/translation/check-compiled-upgrade.mjs) used a loopback TLS origin under `/beachkingstuntracer/` in Chromium, preserving normal browser caches and separate profile directories. It switched the stable HTML page from the uncompressed `0.1.0-a2.2` to compact `0.1.0-a2.3`. Both versions used the same original Davilex program. Each profile retained the 0.75× render scale and loaded the same 2,428-byte English save after closing and reopening. The original creates that default file before displaying its title, so the test checks for an empty profile at the chooser and observes both the startup write and the later explicit Save. The Options menu retained its last selection after driving. The test now follows the highlighted row.
 
 | Private test | First visit to Harbour | Subsequent original Load |
 |---|---|---|
-| [Fresh compact player](../work/translation/compiled-upgrade-evidence/clean-U4y1KG/report.json) | 58 media ranges, 140,095,116 bytes | [No new media](../work/translation/compiled-upgrade-evidence/clean-reopen-KPNG2r/report.json) |
-| [Saved on the earlier release](../work/translation/compiled-upgrade-evidence/returning-before-JqRSPk/report.json) and [reopened after activation](../work/translation/compiled-upgrade-evidence/returning-after-CPdF3y/report.json) | 58 media ranges, 140,095,116 bytes | [No new media](../work/translation/compiled-upgrade-evidence/returning-after-reopen-eZtAVR/report.json) |
-| [Old tab left open during its intro](../work/translation/compiled-upgrade-evidence/old-tab-Ih0cMv/report.json) | 58 original media ranges, 173,495,642 bytes | [46 ranges from the new compact packs](../work/translation/compiled-upgrade-evidence/old-tab-reopen-H6QzJh/report.json) |
+| Fresh compact player | 58 media ranges, 140,095,116 bytes | No new media |
+| Saved on the earlier release and reopened after activation | 58 media ranges, 140,095,116 bytes | No new media |
+| Old tab left open during its intro | 58 original media ranges, 173,495,642 bytes | 46 ranges from the new compact packs |
 
 Each driving check compared car movement and the visible countdown, observed audio output and required the previously uncached Harbour track to arrive from the expected release. It checked the range headers and compared a cached sample with the bytes streamed by the local server. The old tab kept its original document and intro worker during activation and returned to the new chooser via Exit Beach King. These checks cover local HTTPS, ordinary save data and graphics settings. Restoring earned arena progress, a public tag and live hosting need separate evidence.
 
-On December 21, the private input manifest `f7c82107dadfc4896acae21555c0d0b1bb445df7723e8b65f082b2ea6dfb160d` described 18 prepared files totaling 614,371,809 bytes. Restoring those inputs from an isolated copy of the builder and web sources yielded a [59-file export](../work/translation/restore-proof.E5j3Ao/output/) identical to the reviewed local stage under `diff -qr`. Public-tag and signed-out checks are pending.
+On December 21, the earlier private input manifest `f7c82107dadfc4896acae21555c0d0b1bb445df7723e8b65f082b2ea6dfb160d` described 18 prepared files totaling 614,371,809 bytes. Restoring those inputs from an isolated copy of the builder and web sources yielded a 59-file export identical to the reviewed local stage under `diff -qr`.
 
-The [nested-site Chromium check](../work/translation/web-a2-tests/subcosmi1/report.json) served that restored export at `/ports/beachkingstuntracer/` on a separate loopback origin. It opened the US edition, played its two intro clips, reached [the original title](../work/translation/web-a2-tests/subcosmi1/03-title.png), drove through Harbour, [jumped](../work/translation/web-a2-tests/subcosmi1/14-jump.png), paused across the full display and resumed. The player received 66 HTTP 206 responses. Both music tracks used in the test and 52 sample reads succeeded. This test used HTTP on loopback. HTTPS upgrades, request refusals on the full player and saved progress on the nested site remain separate checks.
+The nested-site Chromium check served that earlier export at `/ports/beachkingstuntracer/` on a separate loopback HTTP origin. It opened the US edition, played both original intro clips, reached the original title, drove through Harbour, jumped, paused across the full display and resumed. The player received 66 HTTP 206 responses. Both music tracks used in the test and 52 sample reads succeeded. [1.0.0 hosting results](hosting.md#private-100-site-and-recovery)

@@ -5,19 +5,20 @@ The A2 desktop channel opens the compiled Davilex and Cosmi player at `beachking
 Restore the [matching prepared inputs](../docs/compiled-export.md) from the release tag. On a Linux build host, install Python 3.11 or newer, Node.js 24, GNU `cp` and `tar`, `unzip` and `zip`. Use the same restored standalone directory for all targets. Validate it without extracting Electron or assembling a package.
 
 ```bash
-python3 -B tools/player-inputs.py build player-inputs work/browser-export
+digest=$(cut -d' ' -f1 desktop/player-inputs.sha256)
+python3 -B tools/player-inputs.py build player-inputs work/browser-export --manifest-sha256 "$digest"
 python3 -B desktop/package-preview.py --channel a2 --check-only \
-  --stage work/browser-export --version 0.1.0-a2.1
+  --stage work/browser-export --version 1.0.0
 node desktop/check-game-protocol.mjs work/browser-export
 ```
 
 Place the official Electron 45.3.2 ZIPs for `linux-x64`, `win32-x64`, `darwin-arm64` and `darwin-x64` in `~/.cache/electron/`, or pass their directory with `--electron-cache DIRECTORY`. Keep the original ZIP filenames. The assembler verifies each ZIP against its pinned SHA-256. Substitute the tag's release version in both commands. [Electron 45.3.2](https://github.com/electron/electron/releases/tag/v45.3.2)
 
 ```bash
-python3 -B desktop/package-preview.py --channel a2 --version 0.1.0-a2.1 \
+python3 -B desktop/package-preview.py --channel a2 --version 1.0.0 \
   --stage work/browser-export --output work/desktop-a2 \
   linux-x64 win32-x64 darwin-arm64 darwin-x64
-python3 -B desktop/archive-release.py --channel a2 0.1.0-a2.1 \
+python3 -B desktop/archive-release.py --channel a2 1.0.0 \
   work/desktop-a2 work/desktop-a2-archives
 ```
 
