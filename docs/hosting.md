@@ -6,7 +6,17 @@ Use the [standalone export and hosting instructions](compiled-export.md#hosting)
 
 The [first terminal-refusal test](../work/translation/web-a2-tests/http-terminal1/result.json) exposed a reload race. Immediately pressing Play on the reloaded page could send the form before its handler was ready. Play now waits for module initialization. The compiled player also keeps the interrupted request in place until the user can retry it. In the [Dutch retest](../work/translation/web-a2-tests/http-terminal2/result.json) the loopback host returned HTTP 503 with a 31-second delay. The [localized prompt](../work/translation/web-a2-tests/http-terminal2/00-localized-terminal.png) showed the failed file once. A single Retry after the delay fetched the original range and reached the [title](../work/translation/web-a2-tests/http-terminal2/03-title.png) without reloading the document or the program metadata.
 
-The [Dutch driving check](../work/translation/web-a2-tests/http-nl1/result.json) injected four HTTP 429 and 503 responses during startup, background effects and the Harbour transition. It verified the retried bytes against the original pack ranges and reached the [moving buggy](../work/translation/web-a2-tests/http-nl1/06-original-harbour-after-throttle.png) with music and sound. This first check used scripted refusals. The threshold and original Save are separate checks.
+The [Dutch driving check](../work/translation/web-a2-tests/http-nl1/result.json) injected four HTTP 429 and 503 responses during startup, background effects and the Harbour transition. It verified the retried bytes against the original pack ranges and reached the [moving buggy](../work/translation/web-a2-tests/http-nl1/06-original-harbour-after-throttle.png) with music and sound.
+
+The [English threshold check](../work/translation/web-a2-tests/http-en4/result.json) ran with a simulated local limit. The fifth pack request within 2.5 seconds received a 429. Its next attempt received a 503 with a two-second delay. A background effects range received a 429, and the Harbour soundtrack received a 503 with a date. All four cooldowns were respected. The three distinct retried ranges matched the staged media on disk and in browser storage. The cache contained 58 ranges. The buggy moved about 118 world units in 100 frames with sound. The [Save menu](../work/translation/web-a2-tests/http-en4/14-savegames-save.png) produced a new 2,428-byte write at turn 2,625, separate from the automatic write at turn 91. Its SHA-256 matched IndexedDB. This test left the arena without earning a clear.
+
+| English fresh profile | Cumulative GETs | Pack attempts | Completed 206 | Refusals |
+|---|---:|---:|---:|---:|
+| Title | 100 | 49 | 46 | 3 |
+| Harbour | 113 | 62 | 58 | 4 |
+| After Save | 113 | 62 | 58 | 4 |
+
+These counts include retries and scripts from the unbundled local build. Use [the loopback check](../tools/translation/check-http-recovery.mjs) with the standalone export and a new evidence directory. Supply `--terminal` for the manual-retry case, or `--language=nl --drive-only` for Dutch controls. The default English route requires ImageMagick and Tesseract. Use `BK_REVIEW_LABELS=1` in a terminal to review any unreadable highlighted row against its screenshot.
 
 ## Earlier preview HTTP ranges and recovery
 

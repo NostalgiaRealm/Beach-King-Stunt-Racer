@@ -19,6 +19,8 @@ The scoped checks on the playable [A2 build](translation.md#browser-gameplay) st
 
 - The compiled player initially handled lost graphics contexts by ending the session. It now releases held controls, waits for restoration, rebuilds the WebGL renderer and repopulates GPU buffers and textures from the same running game. The [Chromium reset test](../work/translation/web-a2-tests/restoreGraphics1/report.json) used a fresh 800×360 viewport at DPR 2. The original loop stopped advancing during both forced losses. After the [first recovery](../work/translation/web-a2-tests/restoreGraphics1/12-restore-hud-after.png), the buggy accelerated and jumped. During the second loss the paused buggy retained exactly the same position. [Pause after recovery](../work/translation/web-a2-tests/restoreGraphics1/16-restore-paused-after.png) and [Resume](../work/translation/web-a2-tests/restoreGraphics1/17-resume.png) filled the 1600×720 drawing buffer. The test used the browser's WebGL loss extension.
 
+- The [simulated request limit](hosting.md#compiled-player) verified cold, background and Harbour recovery through a separate original Save. The [offline Linux checks](desktop-preview.md#compiled-desktop-player) covered the two English programs, driving, audio, graphics settings, Pause and Resume.
+
 These are functional development checks. Release acceptance remains open under [the project guide](../AGENTS.md#testing-scope).
 
 ## Earlier builds and reference results
