@@ -1,6 +1,14 @@
-# Preview hosting checks
+# Hosting checks
 
-## HTTP ranges and recovery
+## Compiled player
+
+Use the [standalone export and hosting instructions](compiled-export.md#hosting) for the A2 build. The server needs byte-range support, stable validators and the right MIME types, including `application/wasm`. Low limits on the game folder delay the first play. If your server permits it, raise the request limit for this folder. The initial HTML, scripts loaded directly from it and static module imports rely on the browser's own loader. The retry logic handles same-origin game file reads after startup.
+
+The [first terminal-refusal test](../work/translation/web-a2-tests/http-terminal1/result.json) exposed a reload race. Immediately pressing Play on the reloaded page could send the form before its handler was ready. Play now waits for module initialization. The compiled player also keeps the interrupted request in place until the user can retry it. In the [Dutch retest](../work/translation/web-a2-tests/http-terminal2/result.json) the loopback host returned HTTP 503 with a 31-second delay. The [localized prompt](../work/translation/web-a2-tests/http-terminal2/00-localized-terminal.png) showed the failed file once. A single Retry after the delay fetched the original range and reached the [title](../work/translation/web-a2-tests/http-terminal2/03-title.png) without reloading the document or the program metadata.
+
+The [Dutch driving check](../work/translation/web-a2-tests/http-nl1/result.json) injected four HTTP 429 and 503 responses during startup, background effects and the Harbour transition. It verified the retried bytes against the original pack ranges and reached the [moving buggy](../work/translation/web-a2-tests/http-nl1/06-original-harbour-after-throttle.png) with music and sound. This first check used scripted refusals. The threshold and original Save are separate checks.
+
+## Earlier preview HTTP ranges and recovery
 
 The local preview serves only the staged site via `tools/serve-preview.mjs` on loopback. Paths for the original ISO and the shared extras pack include SHA-256 digests and use strong validators. The browser requests specific ranges and validates their offsets, validators and body lengths. A whole-file response to a range request produces a recoverable data error. Artwork, fonts and other runtime files use same-origin URLs.
 

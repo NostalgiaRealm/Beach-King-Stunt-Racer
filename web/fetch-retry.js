@@ -30,7 +30,7 @@
         let holdUntil = 0;
         let lastRefusal = 0;
         let exhausted = false;
-        return (input, options, report = () => {}) => {
+        return (input, options, report = () => {}, manualRetry) => {
             const signal = options?.signal || (input instanceof Request ? input.signal : undefined);
             const file = new URL(input instanceof Request ? input.url : input, location.href).pathname;
             const request = tail.then(async () => {
@@ -46,7 +46,15 @@
                     exhausted = false;
                     for (let attempt = 0; ; attempt++) {
                         const wait = holdUntil - Date.now();
-                        if (wait > maxWait) {
+                        if (wait > maxWait || attempt > backoff.length) {
+                            if (manualRetry) {
+                                // Keep the original loader and game state alive. Other reads
+                                // stay queued behind this one while the player decides.
+                                waiting = true;
+                                await manualRetry(lastRefusal, file, holdUntil, signal);
+                                attempt = -1;
+                                continue;
+                            }
                             failed = exhausted = true;
                             return new Response(null, { status: lastRefusal });
                         }
@@ -60,11 +68,6 @@
                         if (response.status !== 429 && response.status !== 503) return response;
                         lastRefusal = response.status;
                         holdUntil = Date.now() + delayFor(response, attempt);
-                        if (attempt === backoff.length) {
-                            failed = exhausted = true;
-                            void response.body?.cancel().catch(() => {});
-                            return new Response(null, { status: lastRefusal });
-                        }
                         void response.body?.cancel().catch(() => {});
                     }
                 } finally {
@@ -103,8 +106,9 @@
     notice.id = 'beach-server-wait';
     notice.setAttribute('role', 'status');
     notice.style.cssText = 'position:fixed;z-index:2147483646;inset:auto 0 0;padding:8px 12px;' +
-        'background:#172335;color:white;text-align:center;font:14px system-ui;';
-    function report(status, state, file, retryAt) {
+        'background:#172335;color:white;text-align:center;font:14px system-ui;overflow-wrap:anywhere;';
+    const inPlace = document.documentElement.hasAttribute?.('data-retry-in-place');
+    function report(status, state, file, retryAt, resume) {
         if (state === 'finished' || (state === 'failed' && window.wineShell?.runningApps?.length)) {
             notice.remove();
             return;
@@ -116,7 +120,15 @@
             const retry = document.createElement('button');
             retry.type = 'button';
             retry.textContent = retryText;
-            retry.addEventListener('click', () => location.replace(currentGame));
+            if (resume) {
+                notice.replaceChildren(refusedText + ' (HTTP ' + status + ')');
+                const path = document.createElement('small');
+                path.textContent = file;
+                path.style.cssText = 'display:block;margin:4px auto;color:#c5dcee;max-width:70ch';
+                notice.append(path);
+                retry.style.cssText = 'padding:8px 18px;font:inherit;border:0;border-radius:4px';
+            }
+            retry.addEventListener('click', resume || (() => location.replace(currentGame)));
             notice.append(retry);
             function enableWhenReady() {
                 if (!retry.isConnected) return;
@@ -131,6 +143,23 @@
         document.body?.append(notice);
     }
 
+    function retryPending(status, file, retryAt, signal) {
+        return new Promise((resolve, reject) => {
+            signal?.throwIfAborted();
+            function abort() {
+                notice.remove();
+                reject(signal.reason);
+            }
+            report(status, 'failed', file, retryAt, () => {
+                if (Date.now() < retryAt) return;
+                signal?.removeEventListener('abort', abort);
+                report(status, 'waiting', file);
+                resolve();
+            });
+            signal?.addEventListener('abort', abort, { once: true });
+        });
+    }
+
     const workerUrl = new URL('fetch-worker.js', location.href).href;
     const controller = () => navigator.serviceWorker?.controller;
     navigator.serviceWorker?.addEventListener('message', event => {
@@ -142,6 +171,6 @@
         if (!sameOriginRead(input, options) || controller()?.scriptURL === workerUrl) {
             return nativeFetch(input, options);
         }
-        return fetchGame(input, options, report);
+        return fetchGame(input, options, report, inPlace ? retryPending : undefined);
     };
 })();

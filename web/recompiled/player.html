@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-retry-in-place>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -17,6 +17,7 @@ main form { display:flex; flex-wrap:wrap; gap:.625rem; justify-content:center }
 main button, main select { font:inherit; max-width:100%; font-weight:700; padding:.75rem 1.3rem; cursor:pointer; border:0;
   background:#fff; color:#072d43; border-radius:.4rem }
 main button { background:#ffdb58 }
+main button:disabled { opacity:.65; cursor:wait }
 main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem }
 #arena-progress { position:fixed; inset:auto auto max(10px,env(safe-area-inset-bottom)) 10px;
   padding:6px 12px; border-radius:6px; background:#072d43ed; color:white; font-size:14px; z-index:4 }
@@ -32,7 +33,7 @@ main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem
 <option value="de">Deutsch</option><option value="fr">Français</option>
 <!-- edition -->
 </select>
-<button type="submit">Play</button>
+<button type="submit" disabled>Play</button>
 </form>
 <output aria-live="polite"></output>
 </main>

@@ -231,6 +231,9 @@ form.addEventListener('submit', event => {
     status.textContent = 'Loading Beach King Stunt Racer…';
     play(form.elements.language.value).catch(fail);
 });
+// Submitting before module evaluation navigates to the form URL and discards
+// the launch request. Only accept input once the click can start the game.
+form.querySelector('button').disabled = false;
 window.addEventListener('pagehide', event => { if (!event.persisted) shutdown(); });
 canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
