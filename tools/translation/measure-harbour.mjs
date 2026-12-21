@@ -3,10 +3,10 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-/** Call only inside a coordinated quiet window on a verified active Harbour HUD. */
-export async function measureHarbour(page, directory, capture) {
+/** Only the unprofiled route in a confirmed quiet window qualifies for timing. */
+export async function measureHarbour(page, directory, capture, { profile = false } = {}) {
     const client = await page.context().newCDPSession(page);
-    const output = { cpuSlowdown: 8, started: new Date().toISOString(), input: [] };
+    const output = { cpuSlowdown: 8, profile, started: new Date().toISOString(), input: [] };
     const key = async (down, code) => {
         await page.keyboard[down ? 'down' : 'up'](code);
         output.input.push({ time: performance.now(), code, down });
@@ -22,6 +22,11 @@ export async function measureHarbour(page, directory, capture) {
         output.wasm = before.wasm;
         await client.send('Emulation.setCPUThrottlingRate', { rate: output.cpuSlowdown });
         await sleep(350);
+        if (profile) {
+            await client.send('Profiler.enable');
+            await client.send('Profiler.setSamplingInterval', { interval: 1000 });
+            await client.send('Profiler.start');
+        }
         await page.evaluate(() => {
             const state = window.beachKingReport;
             const log = window.bkMeasurement = { frames: [], start: performance.now(), first: state.graphics.arenaFrames };
@@ -74,6 +79,11 @@ export async function measureHarbour(page, directory, capture) {
             return log;
         });
         await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+        if (profile) {
+            const result = await client.send('Profiler.stop');
+            await client.send('Profiler.disable');
+            await writeFile(join(directory, 'harbour.cpuprofile'), JSON.stringify(result.profile));
+        }
         const after = await capture('bench-after');
         const frames = data.frames;
         const seconds = (data.end - data.start) * 0.001;
@@ -91,7 +101,7 @@ export async function measureHarbour(page, directory, capture) {
         });
         assert(changes.length && poses.size > 2 && after.graphics.hud);
         assert(frames.every(row => row[4] && !row[5]), 'Every sample must come from active play');
-        output.reached30 = output.visibleGameFPS >= 30 && output.sceneFPS >= 30;
+        output.reached30 = profile ? null : output.visibleGameFPS >= 30 && output.sceneFPS >= 30;
         return { seconds, sceneFPS: output.sceneFPS, visibleGameFPS: output.visibleGameFPS,
             uniqueBuggyPositions: poses.size, reached30: output.reached30 };
     } finally {

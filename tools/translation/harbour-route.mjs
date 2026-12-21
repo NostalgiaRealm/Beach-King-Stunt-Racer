@@ -213,21 +213,23 @@ async function naturalRetry(play, failureTimeoutMs) {
         resolve(ROOT, NATIVE_TIMEOUT, '17-clock-010.png'));
     assert(Number.isInteger(start.seconds) && start.seconds > 0 && start.seconds <= 480);
     await play.waitForScene('results', failureTimeoutMs);
+    await play.pause(1650);
     await play.gate('harbour-failure-results', 'Original Harbour Results after actual expiry.',
         resolve(ROOT, NATIVE_TIMEOUT, '18-results.png'));
-    await play.tap('Enter');
+    await play.tap('Enter', 1450);
     await play.gate('harbour-failure-restart', 'Original Restart Arena row is visibly highlighted.',
         resolve(ROOT, NATIVE_TIMEOUT, 'restart-review.jpg'));
     await play.tap('Enter');
     await play.waitForScene('flythrough');
-    await play.gate('harbour-failure-welcome', 'Original St. Tropez Harbour Welcome flythrough before skipping.',
+    await play.gate('harbour-failure-welcome', 'The original St. Tropez Harbour flythrough is visible before skipping.',
         resolve(ROOT, NATIVE_TIMEOUT, 'restart-review.jpg'));
     await play.tap('Escape');
     await play.waitForScene('hud');
+    await play.pause(5250);
     const restarted = await play.gate('harbour-failure-reset-hud', 'Original Start grid, zero points and actively decreasing near-eight-minute timer.',
         resolve(ROOT, NATIVE_TIMEOUT, 'restart-review.jpg'));
     assert(restarted.score === 0 && restarted.seconds >= 470 && restarted.seconds <= 480);
-    await play.tap('F1');
+    await play.tap('F1', 1400);
     const info = await play.gate('harbour-failure-reset-info', 'Original F1 Info shows zero points and zero of seven diamonds.',
         resolve(ROOT, NATIVE_TIMEOUT, 'deciding-frame.png'));
     assert.equal(info.score, 0);

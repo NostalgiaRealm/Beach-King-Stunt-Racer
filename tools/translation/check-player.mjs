@@ -6,8 +6,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const [url, directory, engine = 'chromium', route = 'title', ...extra] = process.argv.slice(2);
 assert(url && directory && extra.length === 0);
-assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','recovery','benchmark'].includes(route));
-if (route === 'benchmark') assert.equal(engine, 'chromium');
+assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','recovery','benchmark','profile','natural-retry'].includes(route));
+const sampling = route === 'benchmark' || route === 'profile';
+if (sampling) assert.equal(engine, 'chromium');
 const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const linux = engine === 'linux';
@@ -48,7 +49,7 @@ async function press(code) {
 try {
     const width = Number(process.env.BK_TEST_WIDTH ?? 640);
     const height = Number(process.env.BK_TEST_HEIGHT ?? 480);
-    page = await browser.newPage(route === 'benchmark'
+    page = await browser.newPage(sampling
         ? { viewport: { width: 800, height: 360 }, deviceScaleFactor: 2 }
         : { viewport: { width, height }, deviceScaleFactor: Number(process.env.BK_DPR ?? 1) });
     page.on('console', message => {
@@ -93,13 +94,31 @@ try {
         if (['harbour', 'drive', 'ski'].includes(route)) {
             assert(evidence.states.at(-1).graphics.arena, 'Expected the original Harbour world projection');
         }
-        if (route === 'benchmark') {
+        if (sampling) {
             const { measureHarbour } = await import('./measure-harbour.mjs');
             await press('Escape');
             await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
             await sleep(4750);
-            evidence.timing = await measureHarbour(page, directory, capture);
+            evidence.timing = await measureHarbour(page, directory, capture, { profile: route === 'profile' });
             console.log(evidence.timing);
+        }
+        if (route === 'natural-retry') {
+            assert(process.stdin.isTTY, 'The original results and clock require visual review');
+            const { createInterface } = await import('node:readline/promises');
+            const { runHarbourRoute } = await import('./harbour-route.mjs');
+            const terminal = createInterface({ input: process.stdin, output: process.stdout });
+            await press('Escape');
+            await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
+            await sleep(6000);
+            try {
+                evidence.retry = await runHarbourRoute({
+                    page, capture, route, expectedWasm:title.wasm, failureTimeoutMs:590000,
+                    async confirm({ name, description }) {
+                        const answer = await terminal.question(name + ' ' + description + '\nConfirm y or JSON readings > ');
+                        return answer === 'y' ? true : { accepted:true, ...JSON.parse(answer) };
+                    },
+                });
+            } finally { terminal.close(); }
         }
         if (['drive','ski','display','recovery'].includes(route)) {
             await press('Escape');
@@ -183,6 +202,7 @@ try {
     evidence.passed = true;
 } catch (error) {
     evidence.failure = error.stack;
+    if (error.harbourReceipt) evidence.partial = error.harbourReceipt;
     if (page) await capture('failure').catch(() => {});
     console.error(error.stack, evidence.console.slice(-4), evidence.errors.slice(-3));
     process.exitCode = 1;
