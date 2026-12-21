@@ -315,23 +315,25 @@ async function settings(returning) {
 }
 
 async function clock(name, expected = /^[0-8]:[0-5]\d$/) {
-    // A single zero on the moving HUD can read as a six. Confirm a second,
-    // independent reading before comparing the clocks across the drive.
+    // Two frames from the same second can both misread 7:50 as 7:56.
+    // Require a visible one-second tick, then compare the two checkpoints.
     let previous;
-    for (let attempt = 0; attempt < 8; attempt++) {
+    const readings = [];
+    for (let attempt = 0; attempt < 14; attempt++) {
         const bytes = await page.screenshot({ timeout: 4_000 });
         const rendered = readText(bytes, crops.clock);
         const [minutes, seconds] = rendered.split(':').map(Number);
         const value = minutes * 60 + seconds;
-        if (expected.test(rendered) && (value === previous || value === previous - 1)) {
+        readings.push(rendered);
+        if (expected.test(rendered) && value === previous - 1) {
             await shot(name, bytes);
-            Object.assign(report.screens.at(-1), { ocr: rendered, priorSeconds: previous });
+            Object.assign(report.screens.at(-1), { ocr: rendered, priorSeconds: previous, readings });
             return value;
         }
         previous = expected.test(rendered) ? value : undefined;
-        await wait(270);
+        await wait(440);
     }
-    throw new Error(`Could not confirm two consistent HUD readings for ${name}`);
+    throw new Error(`Could not confirm a HUD countdown tick for ${name}: ${JSON.stringify(readings)}`);
 }
 
 function active(value) {

@@ -2,7 +2,7 @@
 
 **The [A2 Racer 4 bulk build](docs/translation.md#browser-gameplay) runs both original PC executables as compiled WebAssembly.** Davilex Games developed the game. The European release offers English, Dutch, German and French. The US English edition was published by Cosmi as *Bikini Beach Stunt Racer* and uses its [own program and save profile](docs/translation.md#cosmi-english-and-the-five-choice-player).
 
-The [original PC manual](https://oldgamesdownload.com/wp-content/uploads/Bikini_Beach_Stunt_Racer_Manual_Win_DE.pdf#page=12) credits William Deurwaarder as lead programmer, Ard Bonewald for product design and Lambert Wolterbeek Muller as senior producer. The [regional release records](https://www.mobygames.com/game/29129/bikini-beach-stunt-racer/releases/) distinguish the two Windows publishers.
+The [original PC manual](https://oldgamesdownload.com/wp-content/uploads/Bikini_Beach_Stunt_Racer_Manual_Win_DE.pdf#page=12) credits William Deurwaarder as lead programmer, Ard Bonewald for product design and Lambert Wolterbeek Muller as senior producer. [Michigan State University Libraries](https://lib.msu.edu/rovi_game/961) lists Cosmi Corporation as publisher of the US PC edition.
 
 ## Play version 1.0.0
 
@@ -12,7 +12,7 @@ Download a complete portable archive for Windows x64, Linux x64, Mac Intel or Ma
 
 ![A buggy jumps beside the yacht in St. Tropez Harbour](docs/evidence/1.0.0/harbour.png)
 
-[Controls](docs/browser-controls.md) · [Desktop instructions](desktop/README.md) · [Build from source](docs/compiled-export.md#prepared-game-inputs) · [Hosting guide](docs/compiled-export.md#hosting)
+[Controls](docs/browser-controls.md) · [Desktop instructions](desktop/README.md) · [Build from source](docs/compiled-export.md#prepared-game-inputs) · [Hosting guide](docs/compiled-export.md#hosting) · [Verified public builds](docs/compiled-export.md#public-build-results)
 
 Use **Options → Savegames → Save** before leaving. Return to the same edition, language and profile to continue. Browser saves also depend on the site where you played.
 

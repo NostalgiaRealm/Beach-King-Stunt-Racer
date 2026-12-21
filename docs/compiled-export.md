@@ -15,7 +15,7 @@ done
 
 ## Prepared game inputs
 
-The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. Once published, download `manifest.json` and all 29 `.part` files from one `v1.0.0` release page. Save them together under `player-inputs/` with their original filenames. The reviewed manifest has SHA-256 `2f40f7d01d9da2d0eb0feb2016722befd82b91163c20a85b098726fc8b420063` and describes 18 files totaling 614,377,339 bytes. Signed-out availability and clean public builds still need verification.
+The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. Download `manifest.json` and all 29 `.part` files from one `v1.0.0` release page. Save them together under `player-inputs/` with their original filenames. The reviewed manifest has SHA-256 `2f40f7d01d9da2d0eb0feb2016722befd82b91163c20a85b098726fc8b420063` and describes 18 files totaling 614,377,339 bytes. Both [signed-out downloads and clean builds](#public-build-results) passed on December 21.
 
 - [GitHub release and input parts](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.0) · [GitHub `manifest.json`](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/download/v1.0.0/manifest.json)
 - [GitLab release and input parts](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0) · [GitLab `manifest.json`](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.0/downloads/manifest.json)
@@ -41,7 +41,7 @@ For maintainers, use `python3 -B tools/player-inputs.py pack REVIEWED_STAGE NEW_
 
 ## Verify the public release tag
 
-Use the same annotated `v1.0.0` tag on GitHub and GitLab. Each release page will list the prepared inputs, four desktop archives, and the matching decoder source archives and configuration. GitLab's release links use versioned Generic Package Registry assets. [Decoder build](../tools/build-movie-codec.sh)
+Use the same annotated `v1.0.0` tag on GitHub and GitLab. Each release page lists the prepared inputs, four desktop archives, and the matching decoder source archives and configuration. GitLab's release links use versioned Generic Package Registry assets. [Decoder build](../tools/build-movie-codec.sh)
 
 While signed out, download the generated tag source archive, prepared inputs and desktop releases from each release page. Keep them outside both clones. Use the same reviewed full Git commit in both runs. The verifier also needs the four official Electron ZIPs named in the [desktop build instructions](../desktop/README.md).
 
@@ -60,6 +60,16 @@ python3 -B "$CLONE/tools/verify-public-build.py" \
 Use a new output directory for each mirror. The verifier compares the source archive with the tagged checkout, rebuilds the web export and four desktop packages, and compares the rebuilt package files with the downloaded archives. Compare the `tagObject`, `commit`, input manifest digest and desktop archive digests in both `verification.json` receipts. To compare the public website bytes too, pass `--published-site` with a downloaded tree containing the stable `index.html`, `releases/1.0.0/` and the two shared `media/` files named by that release's catalog.
 
 Serve the rebuilt `site/` from a separate origin. Use a fresh browser profile to verify Harbour input and sound, actual media ranges and Save followed by Load after reopening. Run the focused Windows and Linux package checks where available and record platform coverage in the release notes.
+
+## Public build results
+
+On December 21 both hosts served annotated tag `v1.0.0` (tag object `a9d237af24ab774e468222b26cf6aabd37534616`) at commit `efde74ccee9390e4e2b47510d53e09cbb0843891`. Two independent signed-out downloads verified all 40 release files per host, 2,833,461,785 bytes per set. Both generated archives matched all 567 files of their respective fresh checkouts, including the complete 227-file original analysis tree. GitHub and GitLab use different archive wrappers. The [verification record](evidence/1.0.0/public-builds.json) lists their separate checksums.
+
+The command above ran once per clean clone with that host’s own downloads, Python 3.15.3, Node 24.13.1 and the pinned Electron 45.3.2 ZIPs. Both exports reproduced all 62 versioned website files, including the chooser and the two shared packs. Both local desktop builds matched the downloaded archives byte for byte at the file level, including executable permissions and framework link targets. They contained 138 Windows entries, 137 Linux entries and 339 entries for each Mac architecture. The original source checkouts stayed clean.
+
+A standalone server on a new loopback origin served only the rebuilt GitHub `site/` to a new Chromium profile. The original movies, controls, jump, landing and St. Tropez music played. The buggy moved 616.62 units while the HUD went from 7:51 to 7:46. The run checked 60 partial responses carrying 140,095,118 bytes. Save, Exit, browser restart and Load returned the same 2,428 bytes and retained 0.75× render scale. The [hosted check](../tools/translation/check-hosted-game.mjs) now waits for each HUD reading to tick down a second. The first attempt had mistaken two images of 7:50 for 7:56. A fresh run passed with the same game files. A separate Chromium profile on a second origin ran the GitLab rebuild through the same jump with music, 593.56 units of movement and the same 60 checked partial responses. Its clock went from 7:51 to 7:47.
+
+The Linux app from that checkout ran with only the loopback interface. It passed the jump, landing, Pause, Resume and restart checks with audio peaking at −10 dBFS. The new launch retained 0.75×. See [desktop evidence](desktop-preview.md#release-100) for the corresponding platform and archive checks.
 
 ## Smaller web downloads
 
@@ -104,7 +114,7 @@ Seven [upgrade checks](../tools/translation/check-compiled-upgrade.mjs) passed o
 | Returning | Save on a2.4, then Load and drive on 1.0.0, 58 new media ranges totaling 140,095,116 bytes | Load again, zero origin media requests |
 | Old tab | Drive and Save on a2.4 after activation, 58 media ranges totaling 173,495,642 bytes | Load, 46 ranges totaling 95,402,572 bytes from the compact packs |
 
-The counts are completed origin media ranges. The rehearsal covered default save data. Public HTTPS and signed-out tag checks are pending. [Private hosting and request recovery](hosting.md#private-100-site-and-recovery)
+The counts are completed origin media ranges. The rehearsal covered default save data. The [public builds](#public-build-results) passed. The production HTTPS test is pending server setup. [Private hosting and request recovery](hosting.md#private-100-site-and-recovery)
 
 ### Private HTTPS update on December 21
 

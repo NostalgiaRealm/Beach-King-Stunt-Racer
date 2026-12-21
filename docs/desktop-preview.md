@@ -21,6 +21,12 @@ The first reopen check stopped because its screenshot matcher missed the selecte
 
 **Linux.** The [extracted portable](../work/translation/web-a2-tests/linux-release3a/report.json) ran with loopback only, sandboxing and context isolation. It displayed all five choices before input, played the two movies, drove, [jumped](../work/translation/web-a2-tests/linux-release3a/14-jump.png), paused and resumed with audio peaking at −9.2 dBFS. A second launch retained 0.75× render scale.
 
+### Clean public build retest
+
+The [independent builds](compiled-export.md#public-build-results) matched both public mirrors. A fresh Wine 11.23 Staging prefix ran the locally rebuilt Windows package with no network routes. The enabled English chooser appeared before input. In two runs, Space left Play on screen despite a visible focus ring. In the second, two fresh captures confirmed that the button remained enabled six seconds later. One verified click launched the original movies. The buggy drove in Harbour while the clock went from 7:55 to 7:49. The 5.205-second stereo recording peaked at −7.18 dBFS. Pause, Resume and ordinary close passed. [Package, audio and gameplay results](evidence/1.0.0/public-builds.json)
+
+A separate diagnostic copy logged only synthetic chooser actions on the private display. The first three Tab presses moved to the canvas, then the edition, then Play. Enter on Play produced click and submit and showed the original logo. A fourth Tab moved focus back to the covered canvas while the Wine client still showed the button outline. Enter reached the canvas. A mouse click avoids that hidden keyboard stop in 1.0.0.
+
 ### Rooftop collision build
 
 The [0.1.0-a2.4 archives](../work/desktop-a2-pre4-archives/SHA256SUMS.txt) contain both corrected programs. All four checksums passed, and the extracted files and symlinks matched the package directories. The desktop verifier recognized Electron 45.3.2 and the intended platform in every extraction. macOS checks covered the archives only.
