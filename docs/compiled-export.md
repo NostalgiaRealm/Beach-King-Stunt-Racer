@@ -50,6 +50,18 @@ Visit [the nested test path](http://127.0.0.1:8234/ports/beachkingstuntracer/). 
 
 ## Development evidence
 
+### Private HTTPS update on December 21
+
+The [upgrade check](../tools/translation/check-compiled-upgrade.mjs) used a loopback TLS origin under `/beachkingstuntracer/` in Chromium, preserving normal browser caches and separate profile directories. It switched the stable HTML page from the uncompressed `0.1.0-a2.2` to compact `0.1.0-a2.3`. Both versions used the same original Davilex program. Each profile retained the 0.75× render scale and loaded the same 2,428-byte English save after closing and reopening. The original creates that default file before displaying its title, so the test checks for an empty profile at the chooser and observes both the startup write and the later explicit Save. The Options menu retained its last selection after driving. The test now follows the highlighted row.
+
+| Private test | First visit to Harbour | Subsequent original Load |
+|---|---|---|
+| [Fresh compact player](../work/translation/compiled-upgrade-evidence/clean-U4y1KG/report.json) | 58 media ranges, 140,095,116 bytes | [No new media](../work/translation/compiled-upgrade-evidence/clean-reopen-KPNG2r/report.json) |
+| [Saved on the earlier release](../work/translation/compiled-upgrade-evidence/returning-before-JqRSPk/report.json) and [reopened after activation](../work/translation/compiled-upgrade-evidence/returning-after-CPdF3y/report.json) | 58 media ranges, 140,095,116 bytes | [No new media](../work/translation/compiled-upgrade-evidence/returning-after-reopen-eZtAVR/report.json) |
+| [Old tab left open during its intro](../work/translation/compiled-upgrade-evidence/old-tab-Ih0cMv/report.json) | 58 original media ranges, 173,495,642 bytes | [46 ranges from the new compact packs](../work/translation/compiled-upgrade-evidence/old-tab-reopen-H6QzJh/report.json) |
+
+Each driving check compared car movement and the visible countdown, observed audio output and required the previously uncached Harbour track to arrive from the expected release. It checked the range headers and compared a cached sample with the bytes streamed by the local server. The old tab kept its original document and intro worker during activation and returned to the new chooser via Exit Beach King. These checks cover local HTTPS, ordinary save data and graphics settings. Restoring earned arena progress, a public tag and live hosting need separate evidence.
+
 On December 21, the private input manifest `f7c82107dadfc4896acae21555c0d0b1bb445df7723e8b65f082b2ea6dfb160d` described 18 prepared files totaling 614,371,809 bytes. Restoring those inputs from an isolated copy of the builder and web sources yielded a [59-file export](../work/translation/restore-proof.E5j3Ao/output/) identical to the reviewed local stage under `diff -qr`. Public-tag and signed-out checks are pending.
 
 The [nested-site Chromium check](../work/translation/web-a2-tests/subcosmi1/report.json) served that restored export at `/ports/beachkingstuntracer/` on a separate loopback origin. It opened the US edition, played its two intro clips, reached [the original title](../work/translation/web-a2-tests/subcosmi1/03-title.png), drove through Harbour, [jumped](../work/translation/web-a2-tests/subcosmi1/14-jump.png), paused across the full display and resumed. The player received 66 HTTP 206 responses. Both music tracks used in the test and 52 sample reads succeeded. This test used HTTP on loopback. HTTPS upgrades, request refusals on the full player and saved progress on the nested site remain separate checks.
