@@ -4,6 +4,12 @@
 
 Use the [standalone export and hosting instructions](compiled-export.md#hosting) for the A2 build. The server needs byte-range support, stable validators and the right MIME types, including `application/wasm`. Low limits on the game folder delay first play. The request limiter covers the program, codec and media downloads. The browser loads the initial HTML and module scripts, and the launcher offers Retry for required script and movie worker failures. [Startup recovery](compiled-export.md#startup-errors)
 
+## Live 1.0.1 website
+
+On December 21, [the public game](https://games.nostalgiarealm.com/beachkingstuntracer/) passed the [production checks](evidence/1.0.1/production.json). The first activation rolled back because Nginx used HTTP/1.1 chunked transfer for HTML and the verifier required a Content-Length header. The corrected verifier checks the complete decoded HTML length and SHA-256, rejects ambiguous framing and still requires explicit lengths for the other file types. After reactivation, both chooser URLs and all 59 versioned files matched, along with range and validator checks on both media packs.
+
+A fresh Chromium 145 profile played both original movies, drove and jumped in Harbour with music, and observed the clock advance from 7:51 to 7:46. The browser checked 60 partial responses carrying 140,095,118 bytes. After Save and Exit, a second browser process recovered the 0.75× render scale and loaded the same 2,428-byte save. This first public launch had no prior public version. The [compact HTTPS upgrade](compiled-export.md#private-101-https-upgrade) used a private origin for the open-tab case.
+
 ## Private 1.0.1 site and recovery
 
 The private Debian Nginx server matched the 61 files checked by `verify-website.py --full` and both media range checks against manifest SHA-256 `4e357eac966dfda84747e85157331cb8d77fcb47c033d78d69fdb480a12f8ed1`. Chromium verified 60 partial responses totaling 140,095,118 bytes, drove and jumped with audio, saved, exited and loaded the same 2,428 bytes in a new browser process.

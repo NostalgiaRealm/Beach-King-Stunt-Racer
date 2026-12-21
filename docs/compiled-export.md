@@ -120,7 +120,7 @@ Seven [upgrade checks](../tools/translation/check-compiled-upgrade.mjs) passed o
 | Returning | Save on a2.4, then Load and drive on 1.0.0, 58 new media ranges totaling 140,095,116 bytes | Load again, zero origin media requests |
 | Old tab | Drive and Save on a2.4 after activation, 58 media ranges totaling 173,495,642 bytes | Load, 46 ranges totaling 95,402,572 bytes from the compact packs |
 
-The counts are completed origin media ranges. The rehearsal covered default save data. The [public builds](#public-build-results) passed. The production HTTPS test is pending server setup. [Private hosting and request recovery](hosting.md#private-100-site-and-recovery)
+The counts are completed origin media ranges. The rehearsal covered default save data. The [public builds](#public-build-results) passed. The [live 1.0.1 site](hosting.md#live-101-website) passed the production HTTPS test. [Private hosting and request recovery](hosting.md#private-100-site-and-recovery)
 
 ### Private HTTPS update on December 21
 

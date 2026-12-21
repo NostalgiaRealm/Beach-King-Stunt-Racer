@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the local deployment transaction with tiny synthetic files only."""
 
+from http.client import HTTPResponse
+from io import BytesIO
 import json
 from pathlib import Path
 import runpy
@@ -42,7 +44,37 @@ def reject(action, expected):
         raise AssertionError('Expected the invalid deployment operation to be refused')
 
 
+def check_html_delivery():
+    compare = runpy.run_path(str(Path(__file__).with_name('verify-website.py')))['compare_file']
+    record = release['record'](b'game')
+
+    class Socket:
+        def __init__(self, data):
+            self.data = data
+
+        def makefile(self, mode):
+            return BytesIO(self.data)
+
+    def check(framing, body, name='index.html'):
+        headers = b'HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\nContent-Type: text/html\r\n'
+        with HTTPResponse(Socket(headers + framing + b'\r\n\r\n' + body)) as response:
+            response.begin()
+            compare(response, name, record, stable=True)
+
+    chunked = b'Transfer-Encoding: chunked'
+    chunks = b'2\r\nga\r\n2\r\nme\r\n0\r\n\r\n'
+    check(b'Content-Length: 4', b'game')
+    check(chunked, chunks)
+    reject(lambda: check(chunked, chunks.replace(b'me', b'ma')), 'Wrong HTTP bytes')
+    reject(lambda: check(chunked, b'2\r\nga\r\n0\r\n\r\n'), 'Wrong HTTP bytes')
+    reject(lambda: check(chunked, b'5\r\ngames\r\n0\r\n\r\n'), 'Long HTTP response')
+    reject(lambda: check(chunked + b'\r\nContent-Length: 4', chunks), 'Unexpected transfer framing')
+    reject(lambda: check(chunked, chunks, 'NOTICE.txt'), 'Unexpected transfer framing')
+    reject(lambda: check(b'Content-Length: 5', b'game'), 'Wrong Content-Length')
+
+
 def main():
+    check_html_delivery()
     workspace = Path(__file__).resolve().parents[2] / 'work'
     with TemporaryDirectory(prefix='website-release-fixture-', dir=workspace) as work:
         work = Path(work)
@@ -88,7 +120,7 @@ def main():
         pack.unlink()
         pack.symlink_to(source / 'media' / pack.name)
         reject(lambda: stage(source, site, first), 'Expected a regular file')
-    print('Synthetic stage, manifests, activation, rollback and rejection checks passed.')
+    print('HTML delivery, stage, manifests, activation, rollback and rejection checks passed.')
 
 
 if __name__ == '__main__':

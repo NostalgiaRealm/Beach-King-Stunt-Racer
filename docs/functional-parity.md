@@ -2,6 +2,8 @@
 
 ## Compiled browser checks
 
+The [public website](hosting.md#live-101-website) passed signed-out driving, a jump, music, Save, Exit, browser restart and Load on December 21. The private HTTPS update rehearsal covered a running tab and a returning profile across releases.
+
 **1.0.1 launcher.** The [keyboard regression](../tools/translation/check-chooser-focus.mjs) reproduced a hidden Tab stop on the covered canvas in 1.0.0. Chromium 145 and Firefox 146 both selected the edition control, Play, the edition control and Play with Tab, Tab, Shift+Tab and Tab in the patch. Enter started the original Davilex movie and moved focus to the game. The canvas remains inert while the chooser or its retry prompt is visible. A recursive comparison of the compact 1.0.0 and 1.0.1 exports found only the launcher HTML changed. The 1.0.0 gameplay and timing evidence below applies to the same compiled programs and renderer.
 
 All five choices passed the Harbour drive, jump, landing, Pause and Resume with sound on a fresh Chromium profile each. Firefox 146 and WebKitGTK 26 passed the European English route. The [8× test](browser-performance.md#release-101) measured 44.75 FPS. The [Android Chrome 134 emulator](evidence/1.0.1/android.json) combined steering, throttle and Jump, paused at [720×1600](evidence/1.0.1/portrait-pause.png), rotated to [1600×720](evidence/1.0.1/landscape-pause.png) and [resumed](evidence/1.0.1/landscape-resume.png) without side borders. The original mixer was active. The emulator's speaker output was disabled. See the [private version switch](compiled-export.md#private-101-https-upgrade), [server recovery and save checks](hosting.md#private-101-site-and-recovery) and [Windows and Linux results](desktop-preview.md#release-101).

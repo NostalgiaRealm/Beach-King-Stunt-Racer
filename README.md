@@ -4,11 +4,11 @@
 
 The [original PC manual](https://oldgamesdownload.com/wp-content/uploads/Bikini_Beach_Stunt_Racer_Manual_Win_DE.pdf#page=12) credits William Deurwaarder as lead programmer, Ard Bonewald for product design and Lambert Wolterbeek Muller as senior producer. [Michigan State University Libraries](https://lib.msu.edu/rovi_game/961) lists Cosmi Corporation as publisher of the US PC edition.
 
-## Play version 1.0.1
+## [Play version 1.0.1 in your browser](https://games.nostalgiarealm.com/beachkingstuntracer/)
 
 [GitHub downloads](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.1) · [GitLab downloads](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.1) · [Release notes](docs/releases/1.0.1.md) · [Checksums](docs/evidence/1.0.1/SHA256SUMS.txt)
 
-Download a complete portable archive for Windows x64, Linux x64, Mac Intel or Mac Apple silicon. Extract the whole archive and launch the app. Choose an edition and press Play. With a keyboard, use Tab to reach Play and press Enter. The 1.0.1 launcher keeps focus on visible controls until the game starts. Both editions work offline. The hosted browser game is awaiting server setup. You can also [build and serve the browser game](docs/compiled-export.md) from the versioned inputs.
+Download a complete portable archive for Windows x64, Linux x64, Mac Intel or Mac Apple silicon. Extract the whole archive and launch the app. Choose an edition and press Play. With a keyboard, use Tab to reach Play and press Enter. The 1.0.1 launcher keeps focus on visible controls until the game starts. Both editions work offline. You can also [build and serve the browser game](docs/compiled-export.md) from the versioned inputs.
 
 ![A buggy jumps beside the yacht in St. Tropez Harbour](docs/evidence/1.0.0/harbour.png)
 
@@ -26,7 +26,7 @@ Open the cogwheel during play to change graphics or enter fullscreen. F9 hides o
 
 ## Technical references
 
-The earlier [interpreter preview](docs/full-parity.md) is retained for comparison. The released player uses the compiled programs and original data. The [private HTTPS update rehearsal](docs/compiled-export.md#private-https-update-on-december-21) covers first launch, returning players and an open tab across a version change.
+The earlier [interpreter preview](docs/full-parity.md) is retained for comparison. The released player uses the compiled programs and original data. The [live game](docs/hosting.md#live-101-website) passed a signed-out drive and a save across browser restarts. The [private HTTPS update rehearsal](docs/compiled-export.md#private-https-update-on-december-21) covers first launch, returning players and an open tab across a version change.
 
 - [PC media and executable index](original-game-decompiled/LLM_GUIDE.md)
 - [Build-time translation, startup checks and compiler coverage](docs/translation.md)

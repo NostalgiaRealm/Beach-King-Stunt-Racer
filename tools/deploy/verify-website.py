@@ -58,7 +58,16 @@ def compare_file(response, name, file, *, stable=False):
     expected_mime = MIME.get(Path(name).suffix)
     if expected_mime:
         require(response.headers.get_content_type() in expected_mime, f'Unexpected MIME: {name}')
-    require(response.headers.get('Content-Length') == str(file['bytes']), f'Wrong Content-Length: {name}')
+    # The production Nginx server streams HTML over HTTP/1.1. urllib removes
+    # the chunk framing. Verify the complete decoded body against the manifest.
+    lengths = response.headers.get_all('Content-Length', [])
+    transfers = response.headers.get_all('Transfer-Encoding', [])
+    if transfers:
+        require(name.endswith('.html') and response.chunked and not lengths
+                and [item.strip().lower() for item in transfers] == ['chunked'],
+                f'Unexpected transfer framing: {name}')
+    else:
+        require(lengths == [str(file['bytes'])], f'Wrong Content-Length: {name}')
     digest = hashlib.sha256()
     count = 0
     while block := response.read(min(1024 * 1024, file['bytes'] - count + 1)):
