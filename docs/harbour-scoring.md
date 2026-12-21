@@ -20,6 +20,10 @@ The separately gated Right+W run reached the same dry seam at `(-1065.55, 296.11
 
 ## Checked yields and the next scoring steps
 
+The compiled Davilex player banked [600 after Left Ski](../work/translation/web-a2-tests/guide1/practice-001-info.png), [1,200 after Right Ski](../work/translation/web-a2-tests/guide1/practice-003-info.png), then [2,700](../work/translation/web-a2-tests/guide1/practice-004-info.png) after a [Reverse Left Ski with Perfect Landing](../work/translation/web-a2-tests/guide1/practice-004-hud.png). The reverse move added 1,500 in that attempt. Continuing with alternating throttle and reverse reached [5,550 and 0/7](../work/translation/web-a2-tests/guide1/practice-006-info.png) in the same round. The timer showed 7:27. Enter on flat dry ground left the buggy in place. These are control and scoring checks. An earned clear still needs a faster route and all seven diamonds.
+
+Run the [browser check](translation.md#browser-gameplay) from a terminal with `chromium guided` and an empty English profile. Each step closes the game's F1 screen, sends normal keyboard input, saves a HUD image and opens F1 again. Read the banked score there. In the [recorded inputs](../work/translation/web-a2-tests/guide1/practice.jsonl), `b1200 bd90 b50 ba125 b235 bd110 b200 u415 -1700` means reverse for 1,200 ms, keep reversing while tapping D, A and D at the indicated intervals, apply Up for 415 ms and let the buggy settle for 1,700 ms. The command `q` finishes the check. The first run's upright diagnostic incorrectly read the sideways axis. Rechecking the seven recorded HUD matrices with the corrected local Y axis gave an upward component above 0.999 in every case. The score and diamond readings come from the original visible screens.
+
 | Move | Original record or checked result | How to test the next cycle |
 | --- | --- | --- |
 | Beach Left Spin | 250 provisional, 300 banked. | Hold Up and Space during the ramp approach. Release on the crest and look for the orange-red trail. Hold Left briefly once airborne, then let the buggy land upright on the sand. Use this to establish the run-up before risking a larger stunt. |

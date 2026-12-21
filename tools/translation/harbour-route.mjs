@@ -345,7 +345,7 @@ async function saveAndReopen(options, play) {
  */
 export async function runHarbourRoute(options) {
     const { page, capture, confirm, expectedWasm, route, signal, lastGroup = 10, failureTimeoutMs } = options;
-    assert(['square-waterfall', 'left-ski', 'natural-retry', 'save-reopen'].includes(route), 'Choose one explicit Harbour route');
+    assert(['square-waterfall', 'left-ski', 'natural-retry', 'save-reopen', 'guided'].includes(route), 'Choose one explicit Harbour route');
     assert(typeof capture === 'function' && typeof confirm === 'function', 'Original screen capture and review are required');
     signal?.throwIfAborted();
     await checkPlayer(page, expectedWasm, false);
@@ -356,6 +356,7 @@ export async function runHarbourRoute(options) {
         if (route === 'square-waterfall') result = await squareWaterfall(play, lastGroup);
         else if (route === 'left-ski') result = await leftSki(play);
         else if (route === 'natural-retry') result = await naturalRetry(play, failureTimeoutMs);
+        else if (route === 'guided') result = await (await import('./guide-harbour.mjs')).guideHarbour(options, play);
         else result = await saveAndReopen(options, play);
         return { ...receipt, ...result };
     } catch (error) {

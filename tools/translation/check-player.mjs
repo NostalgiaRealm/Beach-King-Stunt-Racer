@@ -6,22 +6,30 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const [url, directory, engine = 'chromium', route = 'title', ...extra] = process.argv.slice(2);
 assert(url && directory && extra.length === 0);
-assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','recovery','benchmark','profile','natural-retry'].includes(route));
+assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','recovery','benchmark','profile','natural-retry','guided'].includes(route));
 const sampling = route === 'benchmark' || route === 'profile';
 if (sampling) assert.equal(engine, 'chromium');
 const require = createRequire(import.meta.url);
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const linux = engine === 'linux';
 if (linux) assert(['title','drive','ski'].includes(route));
+const installed = process.env.BK_INSTALLED === '1';
+if (installed) assert(!sampling && ['chromium', 'firefox'].includes(engine));
 const address = new URL(linux ? 'beachking-a2://game/' : url);
 if (!linux) assert(['localhost', '127.0.0.1'].includes(address.hostname));
 address.searchParams.set('diagnostics', '1');
 await mkdir(directory);
 const args = ['--use-angle=vulkan', '--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE', '--ignore-gpu-blocklist'];
-const evidence = { engine, route, console: [], errors: [], states: [], requests: [] };
+// The distribution Firefox exposes WebDriver BiDi. The Playwright version uses
+// its own patched Firefox by default, so keep these two runs distinguishable.
+const launch = installed ? engine === 'firefox'
+    ? { channel: 'moz-firefox', executablePath: '/usr/bin/firefox', headless: false }
+    : { channel: 'chrome', headless: false }
+    : { headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) };
+const evidence = { engine, route, installed, console: [], errors: [], states: [], requests: [] };
 const browser = linux
     ? await (await import('../../desktop/check-linux.mjs')).linuxPlayer({ playwright, portable: url, directory, evidence })
-    : await playwright[engine].launch({ headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) });
+    : await playwright[engine].launch(launch);
 evidence.version = browser.version();
 let page;
 let comparison;
@@ -109,7 +117,7 @@ try {
             evidence.timing = await measureHarbour(page, directory, capture, { profile: route === 'profile' });
             console.log(evidence.timing);
         }
-        if (route === 'natural-retry') {
+        if (route === 'guided' || route === 'natural-retry') {
             assert(process.stdin.isTTY, 'The original results and clock require visual review');
             const { createInterface } = await import('node:readline/promises');
             const { runHarbourRoute } = await import('./harbour-route.mjs');
@@ -118,8 +126,8 @@ try {
             await until(() => window.beachKingReport.phase === 'error' || window.beachKingReport.graphics.hud);
             await sleep(6000);
             try {
-                evidence.retry = await runHarbourRoute({
-                    page, capture, route, expectedWasm:title.wasm, failureTimeoutMs:590000,
+                evidence[route === 'guided' ? 'practice' : 'retry'] = await runHarbourRoute({
+                    page, capture, route, expectedWasm:title.wasm, failureTimeoutMs:590000, terminal, directory,
                     async confirm({ name, description }) {
                         const answer = await terminal.question(name + ' ' + description + '\nConfirm y or JSON readings > ');
                         return answer === 'y' ? true : { accepted:true, ...JSON.parse(answer) };
