@@ -1,5 +1,18 @@
 # Build and host the compiled player
 
+## Startup errors
+
+When a required script fails to load, use Retry. A fresh document reloads the scripts and keeps the selected edition for Play. A failure to start the movie worker offers a new startup attempt in the same page. Both movie decoders use the codec bytes fetched through the page’s request limiter. A long server wait disables Retry until the specified time has passed.
+
+On December 21 the restored compact build reached the original Dutch title through both original movies after three separate HTTP 503 tests. The [entry script](../work/translation/web-a2-tests/p5-fault-shell2/result.json) retained the Dutch selection across reload. The [movie worker](../work/translation/web-a2-tests/p5-fault-worker1/result.json) started again without reloading. The [codec request](../work/translation/web-a2-tests/p5-fault-codec1/result.json) waited 31.089 seconds after a 31-second Retry-After response before the second GET. Each test required the Retry button. Reproduce each separately with a new output directory.
+
+```bash
+for fault in shell worker codec; do
+  node tools/translation/check-http-recovery.mjs work/browser-export "work/startup-$fault" \
+    --language=nl "--startup-fault=$fault" || exit 1
+done
+```
+
 ## Prepared game inputs
 
 The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. A release must supply the matching `manifest.json` and `.part` files. The December 21 development set is private. A clean public tag and its downloads still need verification.

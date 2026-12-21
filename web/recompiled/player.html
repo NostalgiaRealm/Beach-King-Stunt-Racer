@@ -15,6 +15,7 @@ main[hidden] { display:none }
 h1 { margin:0 0 1.4rem; max-width:18ch; text-transform:uppercase; font-style:italic; font-weight:950;
   font-size:clamp(2rem,7vw,4rem); line-height:.98; text-shadow:0 .06em #052d4c }
 main form { display:flex; flex-wrap:wrap; gap:.625rem; justify-content:center }
+main form[hidden], #startup-retry[hidden] { display:none }
 main button, main select { font:inherit; max-width:100%; font-weight:700; padding:.75rem 1.3rem; cursor:pointer; border:0;
   background:#fff; color:#072d43; border-radius:.4rem }
 main button { background:#ffdb58 }
@@ -37,12 +38,107 @@ main output { max-width:min(95vw,36rem); overflow-wrap:anywhere; margin-top:1rem
 <button type="submit" disabled>Play</button>
 </form>
 <output aria-live="polite"></output>
+<button id="startup-retry" type="button" hidden>Retry</button>
 </main>
 <output id="arena-progress" hidden></output>
-<script src="fetch-retry.js"></script>
-<script src="runtime/lib/byte-provider.js"></script>
-<script src="runtime/lib/zip-mount.js"></script>
-<script src="runtime/lib/iso9660.js"></script>
-<script src="runtime/lib/filesystem.js"></script>
-<script type="module" src="recompiled/player.mjs"></script>
+<script>
+(() => {
+    const form = document.querySelector('main form');
+    const choice = form.elements.language;
+    const play = form.querySelector('button');
+    const status = document.querySelector('main output');
+    const retry = document.getElementById('startup-retry');
+    const labels = {
+        en: ['Loading player…', 'Loading game…', 'Could not load the player.', 'Could not start the game.', 'Retry'],
+        nl: ['Speler laden…', 'Spel laden…', 'De speler kon niet worden geladen.', 'Het spel kon niet worden gestart.', 'Opnieuw proberen'],
+        fr: ['Chargement du lecteur…', 'Chargement du jeu…', 'Le lecteur n’a pas pu être chargé.', 'Le jeu n’a pas pu démarrer.', 'Réessayer'],
+        de: ['Spieler wird geladen…', 'Spiel wird geladen…', 'Der Spieler konnte nicht geladen werden.', 'Das Spiel konnte nicht starten.', 'Erneut versuchen'],
+    };
+    const choiceKey = 'beach-king-startup-retry-choice';
+    try {
+        const saved = sessionStorage.getItem(choiceKey);
+        if (Array.from(choice.options).some(option => option.value === saved)) choice.value = saved;
+        sessionStorage.removeItem(choiceKey);
+    } catch { /* The edition can still be selected manually. */ }
+    let phase = 'shell';
+    let asset = '';
+    let retryLaunch;
+
+    function render() {
+        const language = Object.hasOwn(labels, choice.value) ? choice.value : 'en';
+        document.documentElement.lang = language;
+        const [shell, launch, shellError, launchError, retryLabel] = labels[language];
+        const failure = phase === 'shell-error' || phase === 'launch-error';
+        const message = { shell, launch, 'shell-error': shellError, 'launch-error': launchError }[phase] || '';
+        status.textContent = failure && asset ? `${message} (${asset})` : message;
+        retry.textContent = retryLabel;
+        retry.hidden = !failure;
+        retry.disabled = !failure;
+        play.disabled = phase !== 'ready';
+        choice.disabled = phase === 'launch';
+    }
+
+    function fail(kind, path, next) {
+        phase = kind;
+        asset = path;
+        retryLaunch = next;
+        render();
+        retry.focus({ preventScroll: true });
+    }
+
+    retry.addEventListener('click', () => {
+        if (retry.disabled) return;
+        retry.disabled = true;
+        if (retryLaunch) retryLaunch();
+        else {
+            // A failed module is cached for this document. Start a new
+            // document with the same edition, then wait for a normal Play.
+            try { sessionStorage.setItem(choiceKey, choice.value); } catch { /* Optional selection retention. */ }
+            location.reload();
+        }
+    });
+    choice.addEventListener('change', render);
+    window.beachKingStartup = {
+        ready() { phase = 'ready'; render(); },
+        launch() { phase = 'launch'; retryLaunch = undefined; render(); },
+        failed(path, next) { fail('launch-error', path, next); },
+        finished() { phase = 'finished'; retryLaunch = undefined; },
+    };
+    render();
+
+    function script(path) {
+        return new Promise((resolve, reject) => {
+            const node = document.createElement('script');
+            node.src = new URL(path, document.baseURI).href;
+            node.onload = resolve;
+            node.onerror = () => reject(new Error(`Unable to load ${path}`));
+            document.head.append(node);
+        });
+    }
+
+    async function boot() {
+        let path = 'fetch-retry.js';
+        const nativeFetch = window.fetch;
+        try {
+            for (const [source, loaded] of [
+                [path, () => window.fetch !== nativeFetch],
+                ['runtime/lib/byte-provider.js', () => window.byteProvider],
+                ['runtime/lib/zip-mount.js', () => window.ZipMount],
+                ['runtime/lib/iso9660.js', () => window.Iso9660],
+                ['runtime/lib/filesystem.js', () => window.FilesystemImports?.VirtualFS],
+            ]) {
+                path = source;
+                await script(path);
+                if (!loaded()) throw new Error(`Could not initialize ${path}`);
+            }
+            path = 'recompiled/player.mjs';
+            await import(new URL(path, document.baseURI).href);
+        } catch (error) {
+            console.error(error);
+            fail('shell-error', path);
+        }
+    }
+    void boot();
+})();
+</script>
 </body></html>

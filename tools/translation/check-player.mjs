@@ -103,6 +103,8 @@ try {
         evidence.comparison = await comparison.compareRenderers(page, address, process.env.BK_COMPARE_RENDERER);
     }
     await page.goto(address.href, { waitUntil: 'load' });
+    await page.waitForFunction(() => Boolean(window.beachKingReport)
+        || document.querySelector('#startup-retry')?.hidden === false, null, { timeout: 15000 });
     assert(await page.evaluate(() => Boolean(window.beachKingReport)), 'Player module failed to load');
     await page.selectOption('select', process.env.BK_LANGUAGE || 'en');
     await page.getByRole('button', { name: 'Play' }).click();

@@ -7,8 +7,11 @@ const CHANNELS = 2;
 let state;
 let pendingRange;
 
-async function open(length) {
-    const av = await LibAV.LibAV({ noworker:true, nothreads:true });
+async function open(length, wasm) {
+    const url = wasm ? URL.createObjectURL(wasm) : undefined;
+    let av;
+    try { av = await LibAV.LibAV({ noworker:true, nothreads:true, wasmurl:url }); }
+    finally { if (url) URL.revokeObjectURL(url); }
     av.onblockread = async (name, position, requested) => {
         const left = length - position;
         let bytes = new Uint8Array(0);
@@ -122,7 +125,7 @@ self.addEventListener('message', async ({data}) => {
             pendingRange = null;
             resolve(data.bytes);
         } else if (data.type === 'open' && !state) {
-            self.postMessage({type:'open', value:await open(data.length)});
+            self.postMessage({type:'open', value:await open(data.length, data.wasm)});
         } else if (data.type === 'read' && state && !state.eof) {
             const value = await read();
             const transfers = value.video.map(frame => frame.pixels.buffer);

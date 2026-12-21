@@ -4,13 +4,14 @@ import { mountBeachKingDisc } from './disc-install.mjs';
 import { bindPlayerInput } from './player-input.mjs';
 import { openDavilexProfile } from './profile.mjs';
 import { createPlayerSettings } from './player-settings.mjs';
-import { openDiscMovie } from '../disc-movie-decoder.mjs';
+import { discMovieWasm, openDiscMovie } from '../disc-movie-decoder.mjs';
 
 const canvas = document.querySelector('canvas');
 const overlay = document.querySelector('main');
 const form = document.querySelector('form');
 const status = document.querySelector('output');
 const arenaProgress = document.querySelector('#arena-progress');
+const startup = window.beachKingStartup;
 const loading = { en:'Loading', de:'Laden', fr:'Chargement', nl:'Laden' };
 const venues = [null, 'harbour', 'bali', 'rio', 'daytona'];
 const diagnostics = new URLSearchParams(location.search).has('diagnostics');
@@ -25,13 +26,14 @@ if (diagnostics) {
 let audioContext, install, game, renderer, disposeInput, profile, settings;
 let animation, active = false;
 let effects, track, waiting, progressText;
-let restoring = false, renderOptions;
+let restoring = false, renderOptions, launchRequest;
 const restoringText = {
     en: 'Restoring graphics…', nl: 'Beeld herstellen…',
     de: 'Grafik wird wiederhergestellt…', fr: 'Restauration des graphismes…',
 };
 function shutdown() {
     active = false;
+    launchRequest?.abort();
     arenaProgress.hidden = true;
     cancelAnimationFrame(animation);
     disposeInput?.();
@@ -39,18 +41,19 @@ function shutdown() {
     renderer?.dispose?.();
     game?.dispose();
     install?.provider.close?.();
-    if (audioContext?.state !== 'closed') audioContext?.close();
+    if (audioContext?.state !== 'closed') void audioContext?.close().catch(() => {});
 }
 function fail(error) {
     if (report.phase === 'error') return;
+    const opening = !active && ['loading', 'disc', 'opening'].includes(report.phase);
     console.error(error);
     report.phase = 'error';
     report.error = [String(error), error.stack].filter(Boolean).join('\n');
     shutdown();
-    status.textContent = 'The game stopped. ' + (error.message ?? String(error));
     form.hidden = true;
-    form.style.display = 'none';
     overlay.hidden = false;
+    if (opening) startup.failed(error.startupAsset ?? '', launch);
+    else status.textContent = 'The game stopped. ' + (error.message ?? String(error));
 }
 function advance() {
     if (!active || restoring || renderer.gl.isContextLost()) return;
@@ -85,19 +88,24 @@ function advance() {
         fail(error);
     }
 }
-async function request(path) {
-    const response = await fetch(path);
-    if (!response.ok) throw new Error('Unable to read ' + path + ' (' + response.status + ')');
-    return response;
+async function request(path, signal) {
+    const url = new URL(path, document.baseURI);
+    try {
+        const response = await fetch(url, { signal });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response;
+    } catch (error) {
+        throw Object.assign(new Error(`Unable to read ${url.pathname}`, { cause: error }), { startupAsset: url.pathname });
+    }
 }
-async function compiledProgram(folder) {
+async function compiledProgram(folder, signal) {
     // Keep an ordinary Wasm module in desktop and uncompressed static builds.
     // The compact website stores its gzip member as opaque binary data. No
     // HTTP encoding negotiation or special server module is required.
     if (!document.documentElement.hasAttribute('data-web-gzip')) {
-        return WebAssembly.compileStreaming(await request(folder + 'program.wasm'));
+        return WebAssembly.compileStreaming(await request(folder + 'program.wasm', signal));
     }
-    const response = await request(folder + 'program.wasm.bin');
+    const response = await request(folder + 'program.wasm.bin', signal);
     const body = response.body.pipeThrough(new DecompressionStream('gzip'));
     return WebAssembly.compileStreaming(new Response(body, { headers: { 'Content-Type': 'application/wasm' } }));
 }
@@ -123,12 +131,14 @@ function createRenderer() {
     }
     return next;
 }
-async function play(choice) {
+async function play(choice, signal) {
     const edition = choice === 'cosmi-en' ? 'cosmi' : 'davilex';
     const language = edition === 'cosmi' ? 'en' : choice;
     const folder = edition === 'cosmi' ? 'cosmi/' : '';
     document.documentElement.lang = language;
-    if (edition === 'cosmi') document.title = 'Bikini Beach Stunt Racer';
+    const title = edition === 'cosmi' ? 'Bikini Beach Stunt Racer' : 'Beach King Stunt Racer';
+    document.title = title;
+    canvas.setAttribute('aria-label', title);
     report.edition = edition;
     report.language = language;
     audioContext = new AudioContext();
@@ -148,11 +158,15 @@ async function play(choice) {
         };
     }
     const catalogURL = new URL('media/catalog.json', document.baseURI);
-    const [link, program, catalog] = await Promise.all([
-        request(folder + 'link.json').then(r => r.json()),
-        compiledProgram(folder),
-        request(catalogURL).then(r => r.json()), resuming,
+    // Load the codec through the same page retry gate as original media.
+    // Both movie workers reuse these bytes and can be stopped together.
+    const [link, program, catalog, codec] = await Promise.all([
+        request(folder + 'link.json', signal).then(r => r.json()),
+        compiledProgram(folder, signal),
+        request(catalogURL, signal).then(r => r.json()),
+        request(discMovieWasm, signal).then(r => r.blob()), resuming,
     ]);
+    signal.throwIfAborted();
     if (link.edition !== edition) throw new Error('Wrong program for selected edition');
     report.wasm = link.wasmSha256;
     report.phase = 'disc';
@@ -170,7 +184,8 @@ async function play(choice) {
         },
     });
     const { discProvider, entries, vfs } = install;
-    profile = await openDavilexProfile(vfs, { installPath: install.installPath, edition, language, onError: fail });
+    const failAttempt = error => { if (!signal.aborted) fail(error); };
+    profile = await openDavilexProfile(vfs, { installPath: install.installPath, edition, language, onError: failAttempt });
     report.saveRestored = profile.restored;
     renderer = createRenderer();
     game = await createDavilexApplication(link, program, vfs, {
@@ -207,13 +222,13 @@ async function play(choice) {
         openMovie(path, signal) {
             const entry = entries.get(path.slice(path.lastIndexOf('data\\video\\')));
             if (!entry || entry.isDirectory) throw new Error('Missing original movie ' + path);
-            return openDiscMovie(discProvider, entry, signal);
+            return openDiscMovie(discProvider, entry, signal, codec);
         },
         onMovieChange(stream) {
             report.movie = stream?.path ?? null;
             disposeInput?.movieChanged();
         },
-        onMovieError: fail,
+        onMovieError: failAttempt,
         onCursorVisibility(visible) { canvas.style.cursor = visible ? 'auto' : 'none'; },
     });
     if (diagnostics) report.heap = () => game.heap.stats();
@@ -222,9 +237,11 @@ async function play(choice) {
     });
     disposeInput = bindPlayerInput(game, window, { canvas, language, handleGamepad: settings.handleGamepad });
     report.phase = 'opening';
-    await Promise.all(install.moviePaths.map(path => game.movies.prepare(path)));
+    for (const path of install.moviePaths) await game.movies.prepare(path);
+    signal.throwIfAborted();
     if (!game.start()) throw new Error('Original game startup failed');
     overlay.hidden = true;
+    startup.finished();
     canvas.focus();
     report.phase = 'running';
     active = true;
@@ -234,17 +251,27 @@ async function play(choice) {
     effects = install.prepareArenaEffects().then(() => true, () => false);
 }
 
+function launch() {
+    if (!['choice', 'error'].includes(report.phase)) return;
+    audioContext = install = game = renderer = disposeInput = profile = settings = undefined;
+    effects = track = waiting = progressText = renderOptions = undefined;
+    restoring = false;
+    delete report.error;
+    report.phase = 'loading';
+    form.hidden = false;
+    startup.launch();
+    launchRequest = new AbortController();
+    const { signal } = launchRequest;
+    play(form.elements.language.value, signal).catch(error => { if (!signal.aborted) fail(error); });
+}
+
 form.addEventListener('submit', event => {
     event.preventDefault();
-    if (report.phase !== 'choice') return;
-    report.phase = 'loading';
-    form.querySelector('button').disabled = true;
-    status.textContent = 'Loading Beach King Stunt Racer…';
-    play(form.elements.language.value).catch(fail);
+    if (report.phase === 'choice') launch();
 });
 // Submitting before module evaluation navigates to the form URL and discards
 // the launch request. Only accept input once the click can start the game.
-form.querySelector('button').disabled = false;
+startup.ready();
 window.addEventListener('pagehide', event => { if (!event.persisted) shutdown(); });
 canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();

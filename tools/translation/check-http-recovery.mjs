@@ -12,7 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createGunzip } from 'node:zlib';
 import { webPackRanges } from './web-pack-ranges.mjs';
 
-const usage = 'Usage: node tools/translation/check-http-recovery.mjs STAGE NEW_EVIDENCE [--language=en|nl|fr|de|cosmi-en] [--drive-only|--terminal|--preflight]';
+const usage = 'Usage: node tools/translation/check-http-recovery.mjs STAGE NEW_EVIDENCE [--language=en|nl|fr|de|cosmi-en] [--drive-only|--terminal|--preflight|--startup-fault=shell|worker|codec]';
 const messages = {
     en: ['Waiting for the game server…', 'The server refused a game file.', 'Retry'],
     nl: ['Wachten op de gameserver…', 'De server weigerde een spelbestand.', 'Opnieuw proberen'],
@@ -45,6 +45,7 @@ if (process.argv.length === 3 && process.argv[2] === '--help') {
 }
 const [source, evidenceDirectory, ...options] = process.argv.slice(2);
 assert(source && evidenceDirectory && options.every(arg => /^--language=(en|nl|fr|de|cosmi-en)$/.test(arg)
+    || /^--startup-fault=(shell|worker|codec)$/.test(arg)
     || ['--drive-only', '--terminal', '--preflight'].includes(arg)), usage);
 assert.equal(new Set(options.map(option => option.split('=')[0])).size, options.length, usage);
 const selection = options.find(arg => arg.startsWith('--language='))?.split('=')[1] ?? 'en';
@@ -53,15 +54,21 @@ const language = selection === 'cosmi-en' ? 'en' : selection;
 const terminal = options.includes('--terminal');
 const driveOnly = options.includes('--drive-only');
 const preflight = options.includes('--preflight');
-assert([terminal, driveOnly, preflight].filter(Boolean).length <= 1, usage);
-assert(terminal || driveOnly || preflight || selection === 'en', 'Use --drive-only for a localized gameplay route');
+const startupFault = options.find(arg => arg.startsWith('--startup-fault='))?.split('=')[1];
+const startupPaths = {
+    shell: '/recompiled/player.mjs', worker: '/disc-movie-worker.mjs',
+    codec: '/movie-codec/libav-6.11.9.0.2-beach.wasm.wasm',
+};
+const startupPath = startupPaths[startupFault];
+assert([terminal, driveOnly, preflight, startupFault].filter(Boolean).length <= 1, usage);
+assert(terminal || driveOnly || preflight || startupFault || selection === 'en', 'Use --drive-only for a localized gameplay route');
 const stage = await realpath(source);
 const output = resolve(evidenceDirectory);
 const outsideStage = relative(stage, output);
 assert(outsideStage === '..' || outsideStage.startsWith('../'), 'Use a new evidence directory outside the readonly stage');
 await mkdir(output);
 
-const result = { stage, selection, edition, language, terminal, driveOnly, preflight, requests: [], states: [],
+const result = { stage, selection, edition, language, terminal, driveOnly, preflight, startupFault, requests: [], states: [],
     inputs: [], notices: [], errors: [], recoveries: [], started: new Date().toISOString() };
 const pathCache = new Map();
 let phase = 'preflight';
@@ -72,6 +79,8 @@ let server;
 let origin;
 let terminalClicked;
 let requestsInFlight = 0;
+let refusedStartup;
+let requestedStartupRetry = false;
 const rules = [];
 const coldRequests = [];
 
@@ -169,6 +178,11 @@ function overlaps(request, ranges) {
 }
 
 function refusal(record) {
+    if (startupPath) {
+        if (record.path !== startupPath || requestedStartupRetry) return null;
+        refusedStartup ??= record;
+        return { label: 'startup-' + startupFault, status: 503, retryAfter: startupFault === 'codec' ? '31' : null };
+    }
     if (!record.range || !assets.paths.has(record.path)) return null;
     const pending = rules.find(rule => rule.initial && !rule.recovered);
     if (pending) {
@@ -338,6 +352,49 @@ async function key(code, hold = 145, after = 0) {
 async function play() {
     await page.locator('select').selectOption(selection);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
+}
+
+async function retryStartup(link, retryText) {
+    const shell = startupFault === 'shell';
+    const codec = startupFault === 'codec';
+    const retry = page.locator(codec ? '#beach-server-wait button' : '#startup-retry');
+    const picker = page.locator('main select');
+    const playButton = page.getByRole('button', { name: 'Play', exact: true });
+    if (shell) await picker.selectOption(selection);
+    else await play();
+    await retry.waitFor({ timeout: 35000 });
+    assert.equal(await retry.textContent(), retryText);
+    assert.equal(await page.locator('html').getAttribute('lang'), language);
+    assert(refusedStartup && refusedStartup.status === 503, 'Expected a real refused asset');
+    assert(await page.locator('main form button').isDisabled());
+    const notice = page.locator(codec ? '#beach-server-wait' : 'main output');
+    assert((await notice.textContent()).includes(shell ? startupPath.slice(1) : startupPath));
+    if (shell) assert.equal(await page.evaluate(() => typeof window.beachKingReport), 'undefined');
+    if (codec) assert(await retry.isDisabled(), 'The real Retry-After must disable the codec retry');
+    else if (!shell) assert.equal(await page.evaluate(() => window.beachKingReport.phase), 'error');
+    await page.screenshot({ path: join(output, '00-localized-startup-retry.png') });
+    await sleep(1300);
+    if (codec) {
+        await page.waitForFunction(() => !document.querySelector('#beach-server-wait button')?.disabled, null,
+            { timeout: 35000 });
+    }
+    assert.equal(result.requests.filter(r => r.path === startupPath).length, 1, 'No detached startup retries');
+    const navigations = result.requests.filter(r => r.path === '/').length;
+    const retryAt = Date.now();
+    if (codec) assert(retryAt >= refusedStartup.started + 31000, 'Do not retry before Retry-After');
+    requestedStartupRetry = true;
+    if (shell) {
+        await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), retry.click()]);
+        await page.waitForFunction(() => !document.querySelector('main form button').disabled);
+        assert.equal(await picker.inputValue(), selection, 'Retry must preserve the selected edition');
+        await playButton.click();
+    } else await retry.click();
+    await movies(link);
+    const retried = result.requests.filter(r => r.path === startupPath && r.started >= retryAt);
+    assert(retried.some(r => r.status === 200 && r.finished >= r.started));
+    assert.equal(result.requests.filter(r => r.path === '/').length, navigations + Number(shell));
+    result.startupRecovery = { path: startupPath, status: refusedStartup.status,
+        retryAfter: refusedStartup.retryAfter, retryAt, retried, reloaded: shell };
 }
 
 async function movies(link) {
@@ -672,31 +729,34 @@ try {
     });
     phase = 'cold';
     await page.goto(origin + '/?diagnostics=1', { waitUntil: 'load' });
-    await play();
-    if (terminal) {
-        const retry = page.getByRole('button', { name: retryText, exact: true });
-        await retry.waitFor({ timeout: 14000 });
-        assert(await retry.isDisabled());
-        assert((await page.locator('#beach-server-wait').textContent()).includes(refusalText));
-        await page.screenshot({ path: join(output, '00-localized-terminal.png') });
-        await page.waitForFunction(name => Array.from(document.querySelectorAll('#beach-server-wait button'))
-            .some(button => button.textContent === name && !button.disabled), retryText, { timeout: 35500 });
-        terminalClicked = Date.now();
-        await retry.click();
-    } else {
-        await page.waitForFunction(text => document.querySelector('#beach-server-wait')?.textContent === text,
-            waitingText, { timeout: 24000 });
-        await page.screenshot({ path: join(output, '00-localized-wait.png'), timeout: 5000 });
+    if (startupFault) await retryStartup(link, retryText);
+    else {
+        await play();
+        if (terminal) {
+            const retry = page.getByRole('button', { name: retryText, exact: true });
+            await retry.waitFor({ timeout: 14000 });
+            assert(await retry.isDisabled());
+            assert((await page.locator('#beach-server-wait').textContent()).includes(refusalText));
+            await page.screenshot({ path: join(output, '00-localized-terminal.png') });
+            await page.waitForFunction(name => Array.from(document.querySelectorAll('#beach-server-wait button'))
+                .some(button => button.textContent === name && !button.disabled), retryText, { timeout: 35500 });
+            terminalClicked = Date.now();
+            await retry.click();
+        } else {
+            await page.waitForFunction(text => document.querySelector('#beach-server-wait')?.textContent === text,
+                waitingText, { timeout: 24000 });
+            await page.screenshot({ path: join(output, '00-localized-wait.png'), timeout: 5000 });
+        }
+        await movies(link);
+        if (terminal) {
+            assert.equal(result.requests.filter(r => r.path === '/').length, 1, 'Retry must preserve the player document');
+            assert.equal(result.requests.filter(r => r.path.endsWith('/link.json')).length, 1, 'Retry must preserve the selected program');
+        }
+        if (!terminal) await drive();
+        await verifyRecovery();
+        if (!terminal && !driveOnly) await save();
+        await verifyCachedRecoveries();
     }
-    await movies(link);
-    if (terminal) {
-        assert.equal(result.requests.filter(r => r.path === '/').length, 1, 'Retry must preserve the player document');
-        assert.equal(result.requests.filter(r => r.path.endsWith('/link.json')).length, 1, 'Retry must preserve the selected program');
-    }
-    if (!terminal) await drive();
-    await verifyRecovery();
-    if (!terminal && !driveOnly) await save();
-    await verifyCachedRecoveries();
     assert.equal(result.errors.length, 0, result.errors.join('\n'));
     result.pass = true;
 } catch (error) {

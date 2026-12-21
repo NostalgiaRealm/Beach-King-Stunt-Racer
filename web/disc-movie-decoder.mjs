@@ -1,21 +1,34 @@
 // Keep AVI parsing, decoding and pixel conversion out of the guest VM's
 // thread. The worker asks for bounded ranges of the original disc file.
-export async function openDiscMovie(provider, entry, signal) {
+export const discMovieWasm = new URL('./movie-codec/libav-6.11.9.0.2-beach.wasm.wasm', import.meta.url);
+
+export async function openDiscMovie(provider, entry, signal, wasm) {
     signal.throwIfAborted();
-    const worker = new Worker(new URL('./disc-movie-worker.mjs', import.meta.url), { type: 'module' });
+    const url = new URL('./disc-movie-worker.mjs', import.meta.url);
+    const startupError = cause => Object.assign(new Error('Could not start the original movie decoder', { cause }), {
+        startupAsset: url.pathname,
+    });
+    let worker;
+    try { worker = new Worker(url, { type: 'module' }); }
+    catch (error) { throw startupError(error); }
     let active;
     let closed = false;
+    let closeReason;
     const close = reason => {
         if (closed) return;
         closed = true;
+        closeReason = reason || new Error('Original movie stream closed');
         signal.removeEventListener('abort', abort);
         worker.terminate();
-        active?.reject(reason || new Error('Original movie stream closed'));
+        active?.reject(closeReason);
         active = null;
     };
     const abort = () => close(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
-    worker.addEventListener('error', event => close(event.error || new Error(event.message)));
+    worker.addEventListener('error', event => {
+        event.preventDefault();
+        close(event.error || new Error(event.message || 'Original movie worker failed to load'));
+    });
     worker.addEventListener('messageerror', () => close(new Error('Invalid original movie worker reply')));
     worker.addEventListener('message', async ({data}) => {
         if (closed) return;
@@ -46,7 +59,7 @@ export async function openDiscMovie(provider, entry, signal) {
     });
 
     function request(type, payload = {}) {
-        if (closed || active) return Promise.reject(new Error('Original movie decoder is unavailable'));
+        if (closed || active) return Promise.reject(closeReason || new Error('Original movie decoder is unavailable'));
         return new Promise((resolve, reject) => {
             active = { type, resolve, reject };
             worker.postMessage({ type, ...payload });
@@ -54,10 +67,10 @@ export async function openDiscMovie(provider, entry, signal) {
     }
 
     try {
-        const metadata = await request('open', { length: entry.length });
+        const metadata = await request('open', { length: entry.length, wasm });
         return { ...metadata, read: () => request('read'), close };
     } catch (error) {
         close(error);
-        throw error;
+        throw signal.aborted ? error : startupError(error);
     }
 }
