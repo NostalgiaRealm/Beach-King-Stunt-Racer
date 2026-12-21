@@ -15,7 +15,7 @@ done
 
 ## Prepared game inputs
 
-The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. A release must supply the matching `manifest.json` and `.part` files. The December 21 development set is private. A clean public tag and its downloads still need verification.
+The browser export and offline packages share one build directory. Use Python 3.11 or newer and Node.js 24. Download the matching `manifest.json` and its `.part` files from the same version's release page. Save them together under `player-inputs/` with their original filenames. For the planned 1.0.0 tag, the input pin matches 29 parts that restore 18 files totaling 614,377,287 bytes. Signed-out availability and clean public builds still need verification.
 
 From the project root, choose a new output directory. In this example `player-inputs` contains the parts for the same revision.
 
@@ -35,6 +35,25 @@ The builder restores the two compiled modules and their link metadata, four file
 On December 21, the private build with the [rooftop collision fix](translation.md#rooftop-collision) [verified 29 parts](../work/translation/restore-p4.Me2tXj/check.json) and reassembled 18 files totaling 614,377,287 bytes. Recursive comparisons found no byte or file differences in either the full player or its compact web export. Signed-out downloads and builds from the public tags are still pending.
 
 For maintainers, use `python3 -B tools/player-inputs.py pack REVIEWED_STAGE NEW_INPUT_DIRECTORY` on the filtered two-edition stage. The packer only admits its fixed list of runtime files. It writes parts of at most 48 MiB with a per-file manifest. Keep that manifest pinned to the same tag as the player. Preserve the existing rights and notices on each input. A working profile, guest disk and full installer disc are outside this input list.
+
+## Verify the public release tag
+
+Use the same annotated `v1.0.0` tag on GitHub and GitLab. Provide the prepared manifest and parts as versioned release downloads. Provide the four desktop downloads and the desktop `SHA256SUMS.txt` on both hosts. On GitLab, link the versioned Generic Package Registry files from the public release. Link the matching movie decoder source archives, configuration and checksum receipt from the release as well. The [decoder build](../tools/build-movie-codec.sh) records them separately from the playable inputs.
+
+While signed out, download the generated tag source archive, prepared inputs and desktop releases from each release page. Keep them outside both clones. Use the same reviewed full Git commit in both runs. The verifier also needs the four official Electron ZIPs named in the [desktop build instructions](../desktop/README.md).
+
+```bash
+git clone --branch v1.0.0 "$PUBLIC_CLONE_URL" "$CLONE"
+python3 -B "$CLONE/tools/verify-public-build.py" \
+  --repo "$CLONE" --tag v1.0.0 --expected-commit "$RELEASE_COMMIT" \
+  --source-archive "$SOURCE_ARCHIVE" --inputs "$PLAYER_INPUTS" \
+  --electron-cache "$ELECTRON_CACHE" --archives "$DESKTOP_DOWNLOADS" \
+  --output "$NEW_VERIFICATION_DIR"
+```
+
+Use a new output directory for each mirror. The verifier compares the source archive with the tagged checkout, rebuilds the web export and four desktop packages, and compares the rebuilt package files with the downloaded archives. Compare the `tagObject`, `commit`, input manifest digest and desktop archive digests in both `verification.json` receipts. To compare the public website bytes too, pass `--published-site` with a downloaded tree containing the stable `index.html`, `releases/1.0.0/` and the two shared `media/` files named by that release's catalog.
+
+Serve the rebuilt `site/` from a separate origin. Use a fresh browser profile to verify Harbour input and sound, actual media ranges and Save followed by Load after reopening. Run the focused Windows and Linux package checks where available and record platform coverage in the release notes.
 
 ## Smaller web downloads
 
@@ -60,7 +79,7 @@ Upload **all** of `work/web-compact/` or `work/browser-export/` to an HTTPS dire
 To stage a version under a separate local test origin, run from the project root on Linux with GNU coreutils. Choose an unused version. The example creates the stable HTML page for the local test only.
 
 ```bash
-python3 -B tools/stage-web-release.py work/site/ports/beachkingstuntracer 0.1.0-a2.1 \
+python3 -B tools/stage-web-release.py work/site/ports/beachkingstuntracer 1.0.0 \
     --a2 work/browser-export --compact --activate
 node tools/serve-preview.mjs work/site 8234
 ```
