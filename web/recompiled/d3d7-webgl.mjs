@@ -64,11 +64,12 @@ void main(){
 
 const FRAGMENT = `#version 300 es
 precision highp float;
+precision highp int;
 in vec4 diffuse;
 in vec2 st;
 in float distanceToEye;
 uniform sampler2D image;
-uniform ivec4 colorMode, alphaMode;
+uniform ivec2 stageModes;
 uniform vec4 factor;
 uniform int alphaTest;
 uniform float alphaRef;
@@ -81,22 +82,23 @@ vec4 arg(int mode,vec4 texel) {
     if ((mode&16)!=0) a = 1.-a;
     return (mode&32)!=0 ? a.aaaa : a;
 }
-vec4 stage(ivec4 mode,vec4 texel) {
-    if(mode.x==1) return diffuse;
-    vec4 a=arg(mode.y,texel);
-    vec4 b=arg(mode.z,texel);
-    if(mode.x==2) return a;
-    if(mode.x==3) return b;
-    if(mode.x==5) return a*b*2.;
-    if(mode.x==6) return a*b*4.;
-    if(mode.x==7) return a+b;
-    if(mode.x==10) return a-b;
-    if(mode.x==13) return mix(b,a,texel.a);
+vec4 stage(int mode,vec4 texel) {
+    int op = mode & 255;
+    if(op==1) return diffuse;
+    vec4 a=arg((mode>>8)&255,texel);
+    vec4 b=arg(mode>>16,texel);
+    if(op==2) return a;
+    if(op==3) return b;
+    if(op==5) return a*b*2.;
+    if(op==6) return a*b*4.;
+    if(op==7) return a+b;
+    if(op==10) return a-b;
+    if(op==13) return mix(b,a,texel.a);
     return a*b;
 }
 void main() {
     vec4 t=texture(image,st);
-    vec4 c=vec4(stage(colorMode,t).rgb,stage(alphaMode,t).a);
+    vec4 c=vec4(stage(stageModes.x,t).rgb,stage(stageModes.y,t).a);
     if (alphaTest>0 && alphaTest<8) {
         float a=floor(clamp(c.a,0.,1.)*255.+.5);
         if(alphaTest==1 || (alphaTest==2 && a>=alphaRef) || (alphaTest==3 && a!=alphaRef)
@@ -224,10 +226,12 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     let factor, lighting = -1, coords = -1, fog = false, aspect;
     let fogStart, fogEnd, fogColor;
     let activeMaterial, activeAmbient, activeLitMaterial;
-    let activeTexture = white;
-    let culling, blending, depthFunction, depthWrite;
+    let activeTexture = white, activeGeometry;
+    let culling, blending, blendFactors, depthFunction, depthWrite;
     const lightData = new Float32Array(8 * 24);
-    let lightRevision = -1, lightDevice;
+    const lightWords = new Uint32Array(lightData.buffer);
+    const uploadedLights = new Uint32Array(lightWords.length);
+    let lightRevision = -1, lightDevice, lightCount = 0;
     function bindLights(device, u) {
         if (lightDevice === device && lightRevision === device.lightRevision) return;
         lightDevice = device;
@@ -246,8 +250,15 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
             lightData[offset+22] = light[20];
             offset += 24;
         }
-        if (offset) gl.uniform4fv(u['lights[0]'], lightData, 0, offset);
-        gl.uniform1i(u.numLights, device.enabledLights.size);
+        // A disabled and re-enabled light retains its last uploaded data.
+        // Compare only the prefix read by this draw, including all float bits.
+        for (let i = 0; i < offset; i++) {
+            if (uploadedLights[i] === lightWords[i]) continue;
+            gl.uniform4fv(u['lights[0]'], lightData, 0, offset);
+            uploadedLights.set(lightWords.subarray(0, offset));
+            break;
+        }
+        if (lightCount !== device.enabledLights.size) gl.uniform1i(u.numLights, lightCount = device.enabledLights.size);
     }
     function resize() {
         const factor = window.devicePixelRatio || 1;
@@ -446,13 +457,8 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         }
         const rgb = (stage.get(1) ?? 4) | ((stage.get(2) ?? 2) << 8) | ((stage.get(3) ?? 1) << 16);
         const alpha = (stage.get(4) ?? 2) | ((stage.get(5) ?? 2) << 8) | ((stage.get(6) ?? 1) << 16);
-        if (rgb !== colorOp) {
-            gl.uniform4i(u.colorMode, rgb & 255, (rgb >> 8) & 255, rgb >> 16, 0);
-            colorOp = rgb;
-        }
-        if (alpha !== alphaOp) {
-            gl.uniform4i(u.alphaMode, alpha & 255, (alpha >> 8) & 255, alpha >> 16, 0);
-            alphaOp = alpha;
+        if (rgb !== colorOp || alpha !== alphaOp) {
+            gl.uniform2i(u.stageModes, colorOp = rgb, alphaOp = alpha);
         }
         const tf = rs.get(60) ?? 0xffffffff;
         if (tf !== factor) color(gl, u.factor, factor = tf);
@@ -475,7 +481,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         if (cull !== culling) {
             if (cull === 1) gl.disable(gl.CULL_FACE);
             else {
-                gl.enable(gl.CULL_FACE);
+                if (!culling || culling === 1) gl.enable(gl.CULL_FACE);
                 gl.cullFace(cull === 2 ? gl.BACK : gl.FRONT);
             }
             culling = cull;
@@ -483,7 +489,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         const depth = rs.get(7) ? rs.get(23) ?? 4 : 0;
         if (depth !== depthFunction) {
             if (depth) {
-                gl.enable(gl.DEPTH_TEST);
+                if (!depthFunction) gl.enable(gl.DEPTH_TEST);
                 gl.depthFunc(tests[depth]);
             } else gl.disable(gl.DEPTH_TEST);
             depthFunction = depth;
@@ -493,8 +499,11 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
         const blendMode = rs.get(27) ? (rs.get(19) ?? 2) | ((rs.get(20) ?? 1) << 8) : 0;
         if (blendMode !== blending) {
             if (blendMode) {
-                gl.enable(gl.BLEND);
-                gl.blendFunc(blend[blendMode & 255], blend[blendMode >> 8]);
+                if (!blending) gl.enable(gl.BLEND);
+                if (blendFactors !== blendMode) {
+                    gl.blendFunc(blend[blendMode & 255], blend[blendMode >> 8]);
+                    blendFactors = blendMode;
+                }
             } else gl.disable(gl.BLEND);
             blending = blendMode;
         }
@@ -519,10 +528,14 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
             geometry.set(vertexBuffer, entry);
             stats.buffers = geometry.size;
             gl.bindVertexArray(entry.vao);
+            activeGeometry = entry;
             gl.bindBuffer(gl.ARRAY_BUFFER, entry.vertices);
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, entry.indices);
             setArrays(fvf, stride);
-        } else gl.bindVertexArray(entry.vao);
+        } else if (activeGeometry !== entry) {
+            gl.bindVertexArray(entry.vao);
+            activeGeometry = entry;
+        }
         if (vertexBuffer.revision === undefined || entry.revision !== vertexBuffer.revision ||
             entry.offset !== data.byteOffset || entry.length !== data.byteLength) {
             gl.bindBuffer(gl.ARRAY_BUFFER, entry.vertices);
@@ -575,6 +588,7 @@ export function createD3D7Renderer(canvas, { getTexture, onPresent } = {}) {
     function onBufferRelease(storage) {
         const entry = geometry.get(storage);
         if (!entry) return;
+        if (entry === activeGeometry) activeGeometry = undefined;
         gl.deleteVertexArray(entry.vao);
         gl.deleteBuffer(entry.vertices);
         gl.deleteBuffer(entry.indices);

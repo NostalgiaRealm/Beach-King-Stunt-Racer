@@ -64,6 +64,20 @@ The [player](../web/recompiled/player.mjs) links the compiled application to the
 
 The CPU audio check and the browser screenshots cover separate things. The [audio receipt](../work/translation/miles-menu-audio/harbour-qhull-drive.json) contains the original music, voice, engine and sea samples, positive gains and 188.1 world units of travel under throttle. [Browser evidence](functional-parity.md#compiled-browser-checks) covers display, input and Web Audio. Keep the 8× performance result separate from these functional replays.
 
+### Checking WebGL changes against live frames
+
+The [before](../work/translation/web-a2-tests/gl-counts1/report.json) and [after](../work/translation/web-a2-tests/gl-counts2/report.json) driving traces counted graphics calls. In the first trace 19,039 of 108,175 vertex array selections repeated the active binding. The renderer now skips repeat bindings, reuses unchanged light data and blend factors, and sends the two texture stage modes together. The second trace found zero consecutive redundant vertex array bindings in 106,688 draws. The two drives had different frame counts.
+
+The [pixel comparison](../work/translation/web-a2-tests/gpu-equal1/report.json) replayed the same live draw stream through two WebGL 2 contexts, one with the preceding renderer and one with the changes. All 19,584,000 pixels matched across the 17 captures covering movies, title, menu selections, loading, driving, jump, landing, Pause and Resume. Both contexts submitted 299,353 draws by the last sample. This verifies the renderer change against the preceding compiled player. It does not evaluate speed or establish pixel equivalence to a native PC.
+
+To repeat with the local development stage on port 8233, use the [comparison helper](../tools/translation/compare-d3d7.mjs) through the normal drive route. The reference renderer must be a trusted copy with the same interface as the player.
+
+```bash
+git show bacd8db:web/recompiled/d3d7-webgl.mjs > work/pre-bindings.mjs
+BK_COMPARE_RENDERER="$PWD/work/pre-bindings.mjs" BK_TEST_WIDTH=800 BK_TEST_HEIGHT=360 BK_DPR=2 \
+  node tools/translation/check-player.mjs http://127.0.0.1:8233/ work/compare-drive chromium drive
+```
+
 ### Measuring Harbour
 
 Run the `chromium benchmark` route of [check-player.mjs](../tools/translation/check-player.mjs) against a clean player using the same two arguments as the gameplay check for URL and new evidence directory. Reserve the quiet slot and inspect concurrent loads first. The [measurement](../tools/translation/measure-harbour.mjs) checks the GPU, 800×360 viewport, DPR 2, 1600×720 Auto target and MSAA Off before applying 8× CPU throttling. It records game presentations, animation callbacks, fresh visible arena frames, buggy poses and frame intervals in `timings.json`. Check the HUD clock, stunt award, jump and landing against the pictures and the input log. A repeated display refresh adds no game frames.

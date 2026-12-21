@@ -24,7 +24,9 @@ const browser = linux
     : await playwright[engine].launch({ headless: engine !== 'webkit', ...(engine === 'chromium' ? { args } : {}) });
 evidence.version = browser.version();
 let page;
+let comparison;
 async function capture(name) {
+    if (comparison && name !== 'failure') await comparison.compareFrame(page, evidence.comparison, name);
     const state = await page.evaluate(() => {
         const { glError, audioPeak, heap, ...rest } = window.beachKingReport ?? {};
         return { ...rest, glError: glError?.(), audioPeak: audioPeak?.(), heap: heap?.() };
@@ -64,6 +66,11 @@ try {
     page.on('requestfailed', request => {
         if (evidence.errors.length < 20) evidence.errors.push([request.url(), request.failure()?.errorText]);
     });
+    if (process.env.BK_COMPARE_RENDERER) {
+        assert(!sampling && !linux && route === 'drive', 'Use the separate browser drive route for pixel comparison');
+        comparison = await import('./compare-d3d7.mjs');
+        evidence.comparison = await comparison.compareRenderers(page, address, process.env.BK_COMPARE_RENDERER);
+    }
     await page.goto(address.href, { waitUntil: 'load' });
     assert(await page.evaluate(() => Boolean(window.beachKingReport)), 'Player module failed to load');
     await page.selectOption('select', process.env.BK_LANGUAGE || 'en');
