@@ -156,7 +156,7 @@ try {
             if (value) clips.push({ path: value.path, start: performance.now(), skipped: false });
         },
         onInputCall(call) {
-            if (call.name === 'IDirectInputDeviceA.GetDeviceState') keyboardCalls.push(call);
+            if (call.name === 'IDirectInputDeviceA.GetDeviceState' && call.args[1] === 256) keyboardCalls.push(call);
         },
         clear() { return 0; },
         drawIndexed({ vertexCount, indexCount, primitive, fvf, provenance, device }) {

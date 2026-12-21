@@ -15,6 +15,28 @@ from probe import add_guest_globals
 
 HERE = Path(__file__).resolve().parent
 
+# The original fallback for unnamed collision meshes concatenates "%p" values
+# from NiGeometryData pointers. Scene objects can be freed before the physics
+# cache is retired. A later mesh at the same address inherits the old hull.
+GEOMETRY_NAME = 0x4EF840
+GEOMETRY_FORMAT = 0xF0000
+
+
+def install_geometry_format(module, image, registers):
+    for start, end, digest in (
+        (GEOMETRY_NAME, 0x4EF8B0, '763180a269184fcbdcfc67a054ade8ebf470c178b266bea1c10a7b011476502b'),
+        # Mesh construction assigns a serial at +0x2C from the engine's word counter.
+        (0x5BB8BA, 0x5BB8CC, 'd40cdb11687170a1026cb3e3175b0b63f0b86f02b288e72fadad4906e6cc6e38'),
+    ):
+        require(sha256(image.mem[start - image.base:end - image.base]) == digest,
+                f"Unexpected geometry identity code at {start:#x}")
+    require(image.mem[0x657734 - image.base:0x657737 - image.base] == b'%p\0',
+            "Expected pointer formatting in the original collision name builder")
+    # Private host area above the thunk and device scratch and below the thread stack.
+    require(registers.POP_TABLE + registers.N_THUNKS * 4 <= GEOMETRY_FORMAT
+            and GEOMETRY_FORMAT + 5 <= registers.STACK_LOW, "Geometry format overlaps guest data")
+    module.data.append((GEOMETRY_FORMAT, b'%p%p\0'))
+
 
 def load_scopes(specification):
     scopes = {}
@@ -256,6 +278,8 @@ def link(reference, executable, specification, trace=(), inventory=None):
     for name, params, results in MATH_IMPORTS:
         context.rt[name] = module.add_import("env", name, params, results)
     qhull = add_qhull_imports(module, types) if inventory else None
+    if inventory:
+        install_geometry_format(module, image, registers)
     add_guest_globals(module, registers, types)
     ecx_return = module.add_global(types.I32, 0)
     for name, signature, locals_decl, body in build_runtime_helpers(context, len(module.imports)):
@@ -265,6 +289,28 @@ def link(reference, executable, specification, trace=(), inventory=None):
 
     class GuestLifter(FnLifter):
         def insn(self, i, live, block, index):
+            if inventory and self.fn.addr == GEOMETRY_NAME:
+                # The mesh pointer is already pushed. Add its construction serial
+                # after LEA has taken the address of the original output string.
+                # Preserve the shared CRT formatter and the original cache lookup.
+                if i.addr == 0x4EF87F:
+                    self.c.get(registers.L_ESP)
+                    self.c.i32(8)
+                    self.c.op(types.I32_SUB)
+                    self.c.tee(registers.L_ESP)
+                    self.c.i32(GEOMETRY_FORMAT)
+                    self.c.mem(types.I32_STORE)
+                    self.c.get(registers.L_ESP)
+                    self.c.get(registers.L_EAX)
+                    self.c.mem(types.I32_LOAD16_U, 0x2C)
+                    self.c.mem(types.I32_STORE, 4)
+                    return
+                if i.addr == 0x4EF88A:
+                    # Pop the extra vararg before the original ADD ESP, 12.
+                    self.c.get(registers.L_ESP)
+                    self.c.i32(4)
+                    self.c.op(types.I32_ADD)
+                    self.c.set(registers.L_ESP)
             if i.mn != "cpuid":
                 return super().insn(i, live, block, index)
             # NetImmerse queries CPU features to select its math routines. Expose a scalar
@@ -397,6 +443,9 @@ def link(reference, executable, specification, trace=(), inventory=None):
     module.mem_pages = registers.MEM_PAGES
     module.exports.extend((("memory", 2, 0), ("call", 0, add_guest_entry(context, types, registers, resolve))))
     qhull_continuation = export_qhull(module, procedure_indices, unsupported) if qhull else None
+    if inventory:
+        require(GEOMETRY_NAME in procedure_indices and GEOMETRY_NAME not in unsupported,
+                "The original collision name builder must be compiled")
 
     module.data.append((registers.CODE_MAP, struct.pack(f"<{registers.N_THUNKS}H", *range(1, registers.N_THUNKS + 1))))
     for index, address in enumerate(addresses, registers.N_THUNKS + 1):

@@ -53,6 +53,35 @@ node tools/translation/check-collision.mjs "$build" work/translation/contact-rec
 
 The previous module [reproduced the exact trap](../work/translation/contact-fixture/davilex-prior.log). [Davilex](../work/translation/contact-fixture/davilex-wasm.json) and [Cosmi](../work/translation/contact-fixture/cosmi-wasm.json) matched positive, negative and zero scalars and both exits on a controlled triangle. The apply case changed the Z accumulator from 1.25 to 3.75. The other case preserved the object state. These checks cover one collision path.
 
+### Harbour collision mesh reuse after Load
+
+The original unnamed collision key builder at `0x4EF840` concatenates a `%p` token for each child mesh. On an affected Harbour launch after Load, the allocator gave the buggy's mesh the same address `0x01DD6650` that a yacht mesh used earlier. The trace records mesh serial `0x04EB` at turn 945 and `0x0909` at turn 1009. The original shape lookup reused the cached prop geometry and the buggy pitched and was thrown from its starting position as the arena began. [Mesh serial trace](../work/translation/physics-checks/returning-after-VjNA7C/trace.json) · [Cached shape trace](../work/translation/physics-checks/returning-after-YcyIf6/trace.json) · [Affected poses](../work/translation/physics-checks/returning-after-VjNA7C/poses.json)
+
+The [linker](../tools/translation/link_davilex.py) checks the original builder and mesh serial assignment, then supplies `%p%p` to the same original CRT formatter. Each child contributes its zero-extended 16-bit construction serial from offset `+0x2C` followed by its mesh address. The original child order, named keys and shape lookup still apply. The linked builder removes the extra argument before its original stack cleanup.
+
+The [geometry identity fixture](../tools/translation/check-geometry-identity.mjs) passed on both rebuilt editions. In a CRT-initialized guest it generated `000004EB01DD6650` twice for the same yacht and `0000090901DD6650` for the car at the reused address. The original search and comparator hit the yacht entry for the repeated key and missed it for the car. With both entries present, the search returned each matching entry. A controlled two-child case checked token order and zero extension. The calls preserved the original stack and callee-saved registers.
+
+```bash
+node tools/translation/check-geometry-identity.mjs work/translation/davilex-a2-mesh1
+node tools/translation/check-geometry-identity.mjs work/translation/cosmi-a2-mesh1
+```
+
+In the separate Davilex browser probe, the returning profile loaded 2,428 bytes through the original Load path and entered Harbour at 0.75×. The rebuilt Wasm recorded an upright buggy at `[2768.773193359375, 362.9169616699219, 220.5542449951172]` at arena frame 336 and the buggy stayed upright through the last sampled frame, 345. The run deliberately ended at the startup probe. The live evidence covers this Davilex profile, while the two-edition fixture covers the reproduced key and cache lookup. [Returning profile report](../work/translation/physics-checks/returning-after-HQvg3z/report.json) · [Pose samples](../work/translation/physics-checks/returning-after-HQvg3z/poses.json)
+
+### Explore camera and DirectInput
+
+After Load → Explore and a quick flythrough skip, Chromium stopped in the camera setup at `0x40B8B1`. Replaying with explicit Wasm bounds checks showed the failure inside `crtRttiCompleteObject`. The original game searches for device type 2, index 0. When a host offered only a keyboard, the original unsuccessful search at `0x4DB17B` read a pointer from one entry before the array. The subsequent cast could receive invalid data. [Diagnostic trace](../work/translation/web-a2-tests/start-explore-bounds-p6/report.json)
+
+[DirectInput discovery](../web/recompiled/directinput-discovery.mjs) now enumerates a system mouse even on touch-only hosts. The original constructor installs its own mouse device, sets its 16-byte relative format and polls via `0x4DDF6C`. The [compiled fixture](../tools/translation/check-mouse-discovery.mjs) verified the lookup, cast and relative motion consumed once per poll in both editions. The [browser replay](browser-controls.md#stationary-mouse-look) used standard Chromium settings.
+
+```bash
+node tools/translation/check-mouse-discovery.mjs work/translation/davilex-a2-mesh1
+node tools/translation/check-mouse-discovery.mjs work/translation/cosmi-a2-mesh1
+node tools/translation/check-player-input.mjs
+BK_START_LOAD=1 BK_START_EXPLORE=1 BK_START_MOUSE=1 BK_DELAY_SKIP_MS=200 \
+  node tools/translation/check-player.mjs http://127.0.0.1:8233/ work/translation/explore-retest chromium start-line
+```
+
 ### Browser gameplay
 
 The December 21 Davilex build has SHA-256 `252a9c67e5cfde83cbebe7339551fe3244b1211de087f3ab414bad7b00e56c0f`. It compiles 10,088 procedures, with 454 extra callback candidates and 32 explicit traps on unsupported entries. The original C runtime installs `0x566E74` through an absolute slot. Discovery now matches immediate writes to those slots with indirect calls. The [Qhull adapter](../tools/translation/a2_continuations.py) keeps the original collision builder's recovery when it encounters coplanar geometry. The compiled CRT performs cleanup and the [guard](../web/recompiled/guest-continuations.mjs) validates the jump buffer, restores the registers and resumes the original code at `0x5F3626`.

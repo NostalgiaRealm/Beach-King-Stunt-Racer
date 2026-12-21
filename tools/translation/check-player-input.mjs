@@ -287,18 +287,43 @@ assert.equal(timers.size + frames.size, 0);
 target.navigator.maxTouchPoints = 5;
 target.matchMedia = query => ({ matches: query === '(pointer: fine)' });
 const hybrid = bindPlayerInput(game, target, { canvas });
+const motions = [];
+input.moveMouse = (...args) => motions.push(args);
+input.releaseMouse = () => motions.push('release');
+function mouseEvent(type, changes = {}) {
+    const event = Object.assign(new Event(type, { cancelable: true }), {
+        pointerType: 'mouse', movementX: 9, movementY: -6, buttons: 0, ...changes,
+    });
+    canvas.dispatchEvent(event);
+    return event.defaultPrevented;
+}
+mouseEvent('pointermove', { pointerType: 'touch' });
+mouseEvent('pointermove');
+mouseEvent('pointerdown', { buttons: 3 });
+mouseEvent('pointerup');
+assert(mouseEvent('wheel', { deltaY: 1 }));
+assert(!mouseEvent('wheel', { ctrlKey: true, deltaY: 1 }));
+mouseEvent('pointercancel');
+target.dispatchEvent(new Event('blur'));
+assert.deepEqual(motions, [[9, -6, 0, 0], [0, 0, 0, 3], [0, 0, 0, 0], [0, 0, -120], 'release', 'release']);
 target.document.head.children[0].dispatchEvent(new Event('load'));
 const hybridPad = screen.children[1];
 assert(hybridPad.hidden, 'A fine primary pointer starts without the touch overlay');
 hybrid.setMenuVisible(true);
+motions.length = 0;
+mouseEvent('pointermove');
+assert.deepEqual(motions, []);
 assert(hybridPad.hidden);
 pointer('pointerdown', canvas, 9, true, canvas);
 assert(!hybridPad.hidden, 'A real touch reveals the controls on a hybrid display');
 hybrid();
+motions.length = 0;
+mouseEvent('pointermove');
+assert.deepEqual(motions, []);
 target.matchMedia = query => ({ matches: query === '(pointer: coarse)' });
 const phone = bindPlayerInput(game, target, { canvas });
 target.document.head.children[0].dispatchEvent(new Event('load'));
 assert(!screen.children[1].hidden, 'Touch-first phones need controls immediately');
 phone();
 
-console.log('Player keyboard, gamepad, multi-touch, original DirectInput state, per-clip skip and focus cleanup passed.');
+console.log('Player keyboard, mouse, gamepad, multi-touch, original DirectInput state, per-clip skip and focus cleanup passed.');

@@ -61,7 +61,7 @@ function verifyInput(game, word, events, primary) {
     const { view } = machine;
     const manager = game.address + 0x7c;
     assert.deepEqual([view.getUint16(manager + 8, true), view.getUint16(manager + 0x10, true),
-        view.getUint8(manager + 0x34)], [3, 1, 1]);
+        view.getUint8(manager + 0x34)], [3, full ? 2 : 1, 1]);
     const keyboard = word(word(manager + 0x0c));
     assert.equal(word(keyboard), 0x625630);
     assert.equal(word(keyboard + 0x74), 106);
@@ -70,7 +70,7 @@ function verifyInput(game, word, events, primary) {
     assert.equal(word(keyboard + 0x40), device);
     const enumeration = events.filter(({ name }) => name === 'IDirectInputA.EnumDevices');
     assert.deepEqual(enumeration.map(event => [event.args[1], event.args[2], event.result]), [
-        [3, 0x4da150, 0], [2, 0x4da150, 0], [4, 0x4da150, 0],
+        [3, 0x4da150, 0], [2, 0x4da150, 0], ...(full ? [[2, 0x4da150, 0]] : []), [4, 0x4da150, 0],
     ]);
     assert.equal(enumeration[0].callback?.entry, 0x4da150);
     const cooperative = events.find(({ name }) => name === 'IDirectInputDeviceA.SetCooperativeLevel');

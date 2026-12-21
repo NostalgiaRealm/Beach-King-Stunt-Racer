@@ -80,6 +80,8 @@ export async function createDavilexApplication(link, program, vfs, {
         createSampleSurface: (address, width, height) => graphics.createSampleSurface(address, width, height),
     }).bind(link.imports) : null;
     const input = new DirectInputDiscovery(machine, {
+        // The earlier single-scene research fixture only links keyboard device methods.
+        mouse: Boolean(link.bulk),
         scratchBase: 0x30000, findWindow: hwnd => windows.window(hwnd), observe: onInputCall,
     }).bind();
     const files = bindWin32Files(machine, link.imports, vfs, { lastError, profile, onProfileIO, onFileOpen });

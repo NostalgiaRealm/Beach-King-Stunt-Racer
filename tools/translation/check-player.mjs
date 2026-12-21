@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const [url, directory, engine = 'chromium', route = 'title', ...extra] = process.argv.slice(2);
 assert(url && directory && extra.length === 0);
-assert(['title','main','character','location','arena','loading','harbour','drive','ski','display','recovery','benchmark','profile','natural-retry','guided'].includes(route));
+assert(['title','main','character','location','arena','loading','harbour','start-line','drive','ski','display','recovery','benchmark','profile','natural-retry','guided'].includes(route));
 const sampling = route === 'benchmark' || route === 'profile';
 if (sampling) assert.equal(engine, 'chromium');
 const require = createRequire(import.meta.url);
@@ -129,10 +129,82 @@ try {
                 || window.beachKingReport.graphics.arenaFrames > 5);
             await sleep(index === 4 ? 2400 : index === 5 ? 350 : 1600);
             await capture(label);
+            if (index === 0 && route === 'start-line' && process.env.BK_START_LOAD === '1') {
+                for (const key of ['ArrowUp', 'ArrowUp', 'Enter', 'ArrowUp', 'ArrowUp', 'Enter', 'Enter']) {
+                    await press(key);
+                    await sleep(1250);
+                }
+                await sleep(2500);
+                const loaded = await capture('04-loaded');
+                assert(loaded.saveIO.some(row => row.operation === 'read'), 'Original Load did not read the file');
+                for (const key of ['Escape', 'Escape', 'ArrowDown', ...(process.env.BK_START_EXPLORE === '1' ? [] : ['ArrowDown'])]) {
+                    await press(key);
+                    await sleep(key === 'Escape' ? 1960 : 1250);
+                }
+                await capture('04-back');
+            }
             if (route === label.slice(3) || reopen) break;
         }
         if (['harbour', 'drive', 'ski'].includes(route)) {
             assert(evidence.states.at(-1).graphics.arena, 'Expected the original Harbour world projection');
+        }
+        if (route === 'start-line') {
+            const { atHarbourStart } = await import('./harbour-pose.mjs');
+            const delay = Number(process.env.BK_DELAY_SKIP_MS ?? 12700);
+            assert(Number.isInteger(delay) && delay >= 0 && delay <= 70000);
+            await page.evaluate(() => {
+                const rows = window.bkStartPoses = [];
+                const sample = t => {
+                    const g = window.beachKingReport.graphics;
+                    if (g.arena && rows.length < 6400) {
+                        rows.push([t, g.arenaFrames, g.hud, g.carFrame === g.frames,
+                            ...(g.car ?? [null, null, null]), g.carMatrix?.[6]]);
+                        requestAnimationFrame(sample);
+                    }
+                };
+                requestAnimationFrame(sample);
+            });
+            await sleep(delay);
+            const fly = await capture('10-skip');
+            evidence.startLine = { delay, skip: !fly.graphics.hud };
+            if (!fly.graphics.hud) await press('Escape');
+            await until(() => window.beachKingReport.graphics.hud);
+            await sleep(430);
+            await capture('11-staged');
+            await sleep(3750);
+            const ready = await capture('12-ready');
+            await sleep(1710);
+            const idle = await capture('13-idle');
+            await writeFile(join(directory, 'poses.json'), JSON.stringify(await page.evaluate(() => window.bkStartPoses)));
+            for (const { graphics: g } of [ready, idle]) {
+                assert(atHarbourStart(g),
+                    'Expected the stationary buggy upright at Harbour Start before throttle');
+            }
+            if (process.env.BK_START_MOUSE === '1') {
+                await page.evaluate(() => {
+                    window.bkMouse = { count: 0, distance: 0 };
+                    document.querySelector('canvas').addEventListener('pointermove', event => {
+                        if (!event.isTrusted || event.pointerType !== 'mouse') return;
+                        window.bkMouse.count++;
+                        window.bkMouse.distance += Math.abs(event.movementX);
+                    });
+                });
+                const { width, height } = page.viewportSize();
+                for (const [direction, end] of [['left', 0.1], ['right', 0.9]]) {
+                    await page.mouse.move(width * end, height / 2, { steps: 80 });
+                    await sleep(180);
+                    const sweep = await capture('14-mouse-' + direction);
+                    assert(atHarbourStart(sweep.graphics), 'Mouse look must leave the buggy at Start');
+                }
+                evidence.startLine.mouse = await page.evaluate(() => window.bkMouse);
+                assert(evidence.startLine.mouse.distance >= 0.7 * width);
+                await page.keyboard.down('ArrowUp');
+                await sleep(2020);
+                await page.keyboard.up('ArrowUp');
+                const drive = await capture('15-mouse-drive');
+                assert(drive.graphics.hud && drive.graphics.carFrame === drive.graphics.frames && drive.audioPeak > 0);
+                assert(Math.hypot(...drive.graphics.car.map((v, i) => v - idle.graphics.car[i])) > 50);
+            }
         }
         if (sampling) {
             const { measureHarbour } = await import('./measure-harbour.mjs');

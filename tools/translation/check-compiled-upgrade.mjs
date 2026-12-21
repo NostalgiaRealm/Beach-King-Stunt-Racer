@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { covers, gamePath, inside, inspectRelease, overlaps, startUpgradeOrigin } from './compiled-upgrade-origin.mjs';
+import { atHarbourStart } from './harbour-pose.mjs';
 
 const usage = `Usage: node tools/translation/check-compiled-upgrade.mjs HTTPS_URL STAGED_GAME OLD NEW EVIDENCE CASE [--headed]
 HTTPS_URL must end at ${gamePath} on loopback. STAGED_GAME contains index.html, releases/ and media/.
@@ -390,6 +391,17 @@ async function drive(release, prefix) {
         await key('Enter', 1500);
     }
     await waitFor('flythrough', 45000);
+    await page.evaluate(() => {
+        const samples = window.bkFlythrough = [];
+        const watch = t => {
+            const g = window.beachKingReport.graphics;
+            if (g.arena && samples.length < 6400) {
+                if (g.carFrame === g.frames) samples.push([t, g.arenaFrames, g.hud, ...g.car, g.carMatrix[6]]);
+                requestAnimationFrame(watch);
+            }
+        };
+        requestAnimationFrame(watch);
+    });
     await gate(`${prefix}-welcome`, 'Harbour', 'Confirm the original St. Tropez Harbour Welcome flythrough before Escape.');
     await key('Escape', 700);
     await waitFor('hud');
@@ -404,6 +416,8 @@ async function drive(release, prefix) {
         return { value, seconds: Number(match[1]) * 60 + Number(match[2]) };
     }
     const ready = await readClock(`${prefix}-ready`, 'Confirm the active original buggy HUD after the Ready/Go countdown.');
+    await writeFile(join(directory, 'flythrough.json'), JSON.stringify(await page.evaluate(() => window.bkFlythrough)));
+    assert(atHarbourStart(ready.value.graphics), 'Expected an upright buggy at Harbour Start before throttle');
     await key('ArrowUp', 350, 2200);
     const drove = await readClock(`${prefix}-drove`, 'Confirm the buggy has advanced along the actual original Harbour course.');
     const { value: before } = ready, { value: after } = drove;

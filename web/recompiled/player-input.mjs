@@ -4,7 +4,7 @@ import { createPlayerTouch } from './player-touch.mjs';
 const MOVIE_SKIP_MS = 1800;
 const PAGE_CONTROLS = 'a[href], button, input, select, textarea, dialog, [contenteditable], [role="textbox"]';
 
-/** Forward the active player's keyboard, Standard Gamepad and touch to the original DirectInput state. */
+/** Forward keyboard, relative mouse, Standard Gamepad and touch to the original DirectInput state. */
 export function bindPlayerInput(game, target = window, { canvas, language = 'en', touch: enableTouch, handleGamepad } = {}) {
     const { input } = game;
     const document = target.document;
@@ -114,8 +114,28 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
         event.preventDefault();
     }
 
+    function mouse(event) {
+        // A tap on a phone can produce compatibility mouse events. Only forward
+        // actual mouse pointer changes over the game, never the cogwheel or menus.
+        if (event.pointerType !== 'mouse') return;
+        if (event.type === 'pointercancel' || event.type === 'pointerleave') {
+            input.releaseMouse?.();
+            return;
+        }
+        if (!active() || mode() !== 'drive' || event.defaultPrevented) return;
+        const move = event.type === 'pointermove';
+        input.moveMouse?.(move ? event.movementX : 0, move ? event.movementY : 0, 0, event.buttons);
+    }
+
+    function wheel(event) {
+        if (!active() || mode() !== 'drive' || !event.deltaY || event.ctrlKey || event.defaultPrevented) return;
+        input.moveMouse?.(0, 0, -Math.sign(event.deltaY) * 120);
+        event.preventDefault();
+    }
+
     function release() {
         finishSkip();
+        input.releaseMouse?.();
         gamepad.reset();
         touch?.reset();
         for (const code of held) releaseKey(code);
@@ -134,6 +154,7 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
 
     function setMenuVisible(visible) {
         if (menuVisible === visible) return;
+        input.releaseMouse?.();
         menuVisible = visible;
         gamepad.reset();
         touch?.setMode(mode());
@@ -145,6 +166,9 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
     function focusMoved(event) { if (pageControl(event)) release(); }
 
     target.addEventListener('keydown', keyDown);
+    const pointerTypes = ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'pointerleave'];
+    for (const type of pointerTypes) canvas?.addEventListener?.(type, mouse);
+    canvas?.addEventListener?.('wheel', wheel, { passive: false });
     target.addEventListener('keyup', keyUp);
     target.addEventListener('gamepaddisconnected', gamepad.reset);
     target.addEventListener('blur', release);
@@ -157,6 +181,8 @@ export function bindPlayerInput(game, target = window, { canvas, language = 'en'
     function dispose() {
         if (disposed) return;
         disposed = true;
+        for (const type of pointerTypes) canvas?.removeEventListener?.(type, mouse);
+        canvas?.removeEventListener?.('wheel', wheel);
         target.removeEventListener('keydown', keyDown);
         target.removeEventListener('keyup', keyUp);
         target.removeEventListener('gamepaddisconnected', gamepad.reset);

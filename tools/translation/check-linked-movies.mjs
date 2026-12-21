@@ -56,7 +56,7 @@ try {
             }
         },
         onInputCall(call) {
-            if (call.name === 'IDirectInputDeviceA.GetDeviceState') keyboardCalls.push(call);
+            if (call.name === 'IDirectInputDeviceA.GetDeviceState' && call.args[1] === 256) keyboardCalls.push(call);
         },
         onTexture(handle, texture) {
             // The allocator can reuse a closed sample's address for a menu texture.

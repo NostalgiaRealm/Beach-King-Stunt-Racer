@@ -1,5 +1,13 @@
 const DEG = 180 / Math.PI;
 
+/** Davilex St. Tropez, first driver, before applying throttle. */
+export function atHarbourStart(graphics) {
+    const pose = originalBuggyPose(graphics);
+    if (!pose || pose.upZ < 0.9) return false;
+    const [x, y, z] = pose.position;
+    return Math.hypot(x - 2768.77, y - 362.92, z - 220.55) < 30;
+}
+
 /** Use the original first driver's buggy WORLD matrix, with one publication stamp per actual body draw. */
 export function originalBuggyPose(graphics) {
     if (!graphics?.arena || !graphics.hud || graphics.paused || graphics.menu
