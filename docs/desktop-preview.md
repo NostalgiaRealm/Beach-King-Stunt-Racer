@@ -2,6 +2,14 @@
 
 ## Compiled desktop player
 
+### Rooftop collision build
+
+The [0.1.0-a2.4 archives](../work/desktop-a2-pre4-archives/SHA256SUMS.txt) contain both corrected programs. All four checksums passed, and the extracted files and symlinks matched the package directories. The desktop verifier recognized Electron 45.3.2 and the intended platform in every extraction. macOS checks covered the archives only.
+
+The [Windows cold launch under Wine](../work/translation/wine-a2-qa4/run-cold2/result.json) showed the [English chooser](../work/translation/wine-a2-qa4/run-cold2/01-english-play-chooser.png) before input. Driving through [Harbour](../work/translation/wine-a2-qa4/run-cold2/11-harbour-after-throttle.png) recorded 5.2 seconds of stereo audio with a peak of −8.97 dBFS. The original [Pause screen](../work/translation/wine-a2-qa4/run-cold2/12-original-pause-with-resume-highlight.png), Resume, Quit Arena, Sound, [Save](../work/translation/wine-a2-qa4/run-cold2/34-save-highlight.png) and Exit worked. On [reopen](../work/translation/wine-a2-qa4/run-return1/result.json), Music measured 0.181 of its bar both before and after Load, down from 0.481. SFX remained at 0.919. Both launches exited normally. This verifies a changed setting. It does not establish that the game retained an earned arena clear.
+
+The first attempt used a temporary directory name rejected by the private screenshot tool before input. The repeat used its recognized private Gamescope directory pattern, a fresh prefix and the same Windows ZIP.
+
 ### Matched development archives
 
 On December 21, revision `37afe14` restored both programs and their assets from the 29 prepared parts with Python 3.11. The player files matched the earlier compact build with one addition, the MIT license for the four filesystem modules. The program and original pack hashes remained identical. The new `0.1.0-a2.3` packages share the same 61-file game directory and use Electron 45.3.2.
