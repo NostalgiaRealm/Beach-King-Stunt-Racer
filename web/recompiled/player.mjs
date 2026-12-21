@@ -90,6 +90,17 @@ async function request(path) {
     if (!response.ok) throw new Error('Unable to read ' + path + ' (' + response.status + ')');
     return response;
 }
+async function compiledProgram(folder) {
+    // Keep an ordinary Wasm module in desktop and uncompressed static builds.
+    // The compact website stores its gzip member as opaque binary data. No
+    // HTTP encoding negotiation or special server module is required.
+    if (!document.documentElement.hasAttribute('data-web-gzip')) {
+        return WebAssembly.compileStreaming(await request(folder + 'program.wasm'));
+    }
+    const response = await request(folder + 'program.wasm.bin');
+    const body = response.body.pipeThrough(new DecompressionStream('gzip'));
+    return WebAssembly.compileStreaming(new Response(body, { headers: { 'Content-Type': 'application/wasm' } }));
+}
 function createRenderer() {
     const next = createD3D7Renderer(canvas, {
         getTexture: handle => game.graphics.texture(handle),
@@ -139,7 +150,7 @@ async function play(choice) {
     const catalogURL = new URL('media/catalog.json', document.baseURI);
     const [link, program, catalog] = await Promise.all([
         request(folder + 'link.json').then(r => r.json()),
-        request(folder + 'program.wasm').then(r => WebAssembly.compileStreaming(r)),
+        compiledProgram(folder),
         request(catalogURL).then(r => r.json()), resuming,
     ]);
     if (link.edition !== edition) throw new Error('Wrong program for selected edition');

@@ -51,7 +51,7 @@ def stage_shared_media(source, site, manifest):
     shared = site / "media"
     shared.mkdir(parents=True, exist_ok=True)
     for key in ("disc", "extras"):
-        path, digest = asset_path(source, manifest[key])
+        path, digest = asset_path(source, manifest[key].get("transport", manifest[key]))
         shared_asset(path, digest, shared)
     # Resolve relative to the versioned catalogue on any production path.
     return {**manifest, "mediaBase": "../../../media/"}
@@ -88,7 +88,8 @@ def stage(preview, site, version):
         ready.rename(destination)
 
 
-def validate_a2(source):
+def stage_a2(source, site, version, compact=False):
+    destination = new_release(site, version)
     desktop = Path(__file__).resolve().parents[1] / "desktop"
     sys.path.insert(0, str(desktop))
     try:
@@ -98,12 +99,18 @@ def validate_a2(source):
 
     hashes = tree_hashes(source)
     validate_stage(source, hashes)
-    return hashes
+    if compact:
+        from compact_web import compact_export
+        site.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=site) as scratch:
+            export = Path(scratch) / "export"
+            compact_export(source, export, hashes)
+            stage_a2_files(export, site, version, destination, tree_hashes(export))
+    else:
+        stage_a2_files(source, site, version, destination, hashes)
 
 
-def stage_a2(source, site, version):
-    destination = new_release(site, version)
-    hashes = validate_a2(source)
+def stage_a2_files(source, site, version, destination, hashes):
 
     def verified_text(name):
         data = (source / name).read_bytes()
@@ -155,16 +162,19 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--preview", type=Path, help="New compatibility preview directory")
     source.add_argument("--a2", type=Path, help="New standalone A2 stage with projected media")
+    parser.add_argument("--compact", action="store_true", help="Losslessly compress A2 programs and game archives for the web")
     parser.add_argument("--activate", action="store_true", help="Switch the stable chooser atomically.")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}", args.version):
         parser.error("Unsupported release version")
     if not args.preview and not args.a2 and not args.activate:
         parser.error("Provide a new preview or A2 stage, or request activation of a staged release")
+    if args.compact and not args.a2:
+        parser.error("--compact requires --a2")
     if args.preview:
         stage(args.preview, args.site, args.version)
     if args.a2:
-        stage_a2(args.a2, args.site, args.version)
+        stage_a2(args.a2, args.site, args.version, args.compact)
     if args.activate:
         activate(args.site, args.version)
     print(args.site / "releases" / args.version)

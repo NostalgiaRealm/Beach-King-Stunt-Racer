@@ -391,7 +391,7 @@ async function runCheck() {
     page.on('pageerror', error => result.errors.push(['page error', error.message]));
     page.on('response', response => {
         const path = new URL(response.url()).pathname;
-        if (result.requests.length < 400 && /\.wasm$|catalog\.json$|\/media\//.test(path)) {
+        if (result.requests.length < 400 && /\.wasm(?:\.bin)?$|catalog\.json$|\/media\//.test(path)) {
             result.requests.push([path, response.status(), response.headers()['content-range']]);
         }
     });
@@ -412,8 +412,10 @@ async function runCheck() {
     assert.equal(identity.edition, values.choice === 'cosmi-en' ? 'cosmi' : 'davilex');
     assert.equal(identity.language, values.choice === 'cosmi-en' ? 'en' : values.choice);
     assert.equal(identity.wasm, values['wasm-sha256']);
-    const program = await page.evaluate(edition => new URL(edition === 'cosmi' ? 'cosmi/program.wasm'
-        : 'program.wasm', document.baseURI).pathname, identity.edition);
+    const program = await page.evaluate(edition => {
+        const path = (edition === 'cosmi' ? 'cosmi/' : '') + 'program.wasm';
+        return new URL(path + (document.documentElement.hasAttribute('data-web-gzip') ? '.bin' : ''), document.baseURI).pathname;
+    }, identity.edition);
     assert(result.requests.some(([path, status]) => path === program && status === 200),
         'The selected base-pinned compiled program response was not observed');
 

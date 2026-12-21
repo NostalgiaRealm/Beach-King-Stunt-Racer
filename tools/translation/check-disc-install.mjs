@@ -6,6 +6,7 @@ import { createContext, runInContext } from 'node:vm';
 
 import { mountBeachKingDisc, mountDavilexDisc } from '../../web/recompiled/disc-install.mjs';
 import { openNodeDiscMovie } from './node-disc-movie.mjs';
+import { webPackRanges } from './web-pack-ranges.mjs';
 
 const [stage, ...options] = process.argv.slice(2);
 assert(stage && options.length === new Set(options).size
@@ -32,6 +33,7 @@ const HARBOUR_MUSIC = {
 const baseURL = new URL('http://127.0.0.1:8082/media/');
 const requests = [];
 const handles = new Map();
+const layouts = Object.fromEntries(['disc', 'extras'].map(name => [name, webPackRanges(catalog[name])]));
 const previous = { fetch: globalThis.fetch, window: globalThis.window, caches: globalThis.caches, location: globalThis.location };
 const simulatedCache = new Map();
 
@@ -56,10 +58,15 @@ function packRanges(file) {
     for (const [source, start, length] of segments) {
         const from = Math.max(cursor, file.offset);
         const to = Math.min(cursor + length, file.offset + file.length);
-        if (to > from) ranges.push({ pack: catalog[source].file, start: start + from - cursor, length: to - from });
+        if (to > from) {
+            const layout = layouts[source];
+            for (const extent of layout.extents(start + from - cursor, to - from)) {
+                ranges.push({ pack: layout.file, ...extent });
+            }
+        }
         cursor += length;
     }
-    assert.equal(ranges.reduce((size, range) => size + range.length, 0), file.length);
+    assert.equal(ranges.reduce((size, range) => size + range.logicalLength, 0), file.length);
     return ranges;
 }
 
@@ -108,13 +115,12 @@ async function decodeIntro(discProvider, intro) {
 }
 let mounted;
 try {
-    for (const pack of [catalog.disc, catalog.extras]) {
-        assert.equal(pack.file, basename(pack.file));
-        const etag = /-([0-9a-f]{64})\.(?:iso|game)$/.exec(pack.file)?.[1];
-        assert(etag, 'Original staged packs are content-addressed');
-        handles.set(new URL(pack.file, baseURL).href, {
-            file: await open(join(stage, 'media', pack.file)), size: pack.bytes, etag: `"${etag}"`,
-        });
+    for (const { file, bytes, etag } of Object.values(layouts)) {
+        const url = new URL(file, baseURL).href;
+        assert(!handles.has(url), 'Distinct catalog packs must have distinct stored paths');
+        const handle = await open(join(stage, 'media', file));
+        handles.set(url, { file: handle, size: bytes, etag });
+        assert.equal((await handle.stat()).size, bytes, `Incorrect staged original pack length: ${file}`);
     }
     // Load the four real standalone UMD scripts with their browser globals.
     // Network responses are backed directly by local staged disc extents.

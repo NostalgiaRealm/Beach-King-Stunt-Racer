@@ -17,11 +17,23 @@ The builder restores the two compiled modules and their link metadata, four file
 
 For maintainers, use `python3 -B tools/player-inputs.py pack REVIEWED_STAGE NEW_INPUT_DIRECTORY` on the filtered two-edition stage. The packer only admits its fixed list of runtime files. It writes parts of at most 48 MiB with a per-file manifest. Keep that manifest pinned to the same tag as the player. Preserve the existing rights and notices on each input. A working profile, guest disk and full installer disc are outside this input list.
 
+## Smaller web downloads
+
+For static hosting, build the compact export from the same verified desktop input. Keep the desktop assembler pointed at the original directory.
+
+```bash
+python3 -B tools/compact_web.py work/browser-export work/web-compact
+node tools/translation/check-compact-player.mjs work/browser-export work/web-compact
+node tools/serve-preview.mjs work/web-compact 8091
+```
+
+The compact player streams each program through the browser's gzip decoder. It reads the original game archive in independent blocks of up to 4 MiB. Music, videos and disc directory records remain individually accessible. The catalog maps the original offsets to the compressed files. Browsers need `DecompressionStream('gzip')`. The [byte comparison](../work/translation/web-a2-tests/compact-bytes-1.json) reconstructed both programs and both complete media packs with the original SHA-256 values. The Davilex program and archive together save 43,180,703 bytes on a first read. The US pair saves 43,592,050 bytes.
+
 ## Hosting
 
-Upload **all** of `work/browser-export/` to an HTTPS directory ending in `/` at the site root or under a subpath. The static export uses relative URLs. Keep the directory layout and filename case intact. Do not direct missing file requests to the HTML page. The preview server binds only to loopback.
+Upload **all** of `work/web-compact/` or `work/browser-export/` to an HTTPS directory ending in `/` at the site root or under a subpath. The static export uses relative URLs. Keep the directory layout and filename case intact. Do not direct missing file requests to the HTML page. The preview server binds only to loopback.
 
-- Serve `.mjs` and `.js` as JavaScript, `.wasm` as `application/wasm`, `.json` as `application/json`, `.css` as `text/css`, `.html` as `text/html` and `.game` and `.iso` as `application/octet-stream`.
+- Serve `.mjs` and `.js` as JavaScript, `.wasm` as `application/wasm`, `.json` as `application/json`, `.css` as `text/css`, `.html` as `text/html` and `.game`, `.iso` and `.bin` as `application/octet-stream`. Deliver `.wasm.bin` without any HTTP content encoding. The player decodes the payload itself.
 - Keep media on the same origin. Serve identity-encoded bytes with `Accept-Ranges: bytes`. Single ranges need HTTP 206 with exact `Content-Range`, `Content-Length` and a consistent validator. Use the quoted SHA-256 from the pack filename as a strong ETag to enable persistent range caching. Disable HTTP compression of these files and preserve range requests through the proxy.
 - Revalidate the stable HTML page on every launch. For a single unversioned export, revalidate all files except the two content-addressed media packs. For versioned hosting, serve `releases/<version>/` and the digest-named packs as immutable. Keep previous versions accessible to old tabs.
 - Allow same-origin scripts, module workers, WebAssembly compilation, same-origin fetches and the player's inline styles. A versioned site needs a same-origin HTML base URL. See [the loopback server](../tools/serve-preview.mjs) for an example policy. The compiled player uses WebGL 2, Web Audio and IndexedDB and does not require cross-origin isolation.
@@ -30,7 +42,7 @@ To stage a version under a separate local test origin, run from the project root
 
 ```bash
 python3 -B tools/stage-web-release.py work/site/ports/beachkingstuntracer 0.1.0-a2.1 \
-    --a2 work/browser-export --activate
+    --a2 work/browser-export --compact --activate
 node tools/serve-preview.mjs work/site 8234
 ```
 

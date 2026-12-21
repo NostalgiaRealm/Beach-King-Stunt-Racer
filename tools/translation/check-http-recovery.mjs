@@ -6,9 +6,11 @@ import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline/promises';
-import { basename, extname, join, relative, resolve } from 'node:path';
+import { extname, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { createGunzip } from 'node:zlib';
+import { webPackRanges } from './web-pack-ranges.mjs';
 
 const usage = 'Usage: node tools/translation/check-http-recovery.mjs STAGE NEW_EVIDENCE [--language=en|nl|fr|de|cosmi-en] [--drive-only|--terminal|--preflight]';
 const messages = {
@@ -98,19 +100,32 @@ async function mediaAnchors(catalog) {
     try {
         for (const [sourceName, pack] of Object.entries({ disc: catalog.disc, extras: catalog.extras })) {
             if (!pack) continue;
-            assert.equal(basename(pack.file), pack.file, 'Expected one staged pack basename');
-            const path = mediaPath(pack.file);
+            const layout = webPackRanges(pack);
+            const path = mediaPath(layout.file);
             const { candidate, bytes } = await checkedFile(path);
-            assert.equal(bytes, pack.bytes, `Incorrect staged original pack length: ${path}`);
-            packs[sourceName] = { path, bytes, provider: new NodeFileProvider(candidate) };
+            assert.equal(bytes, layout.bytes, `Incorrect staged original pack length: ${path}`);
+            const stored = new NodeFileProvider(candidate);
+            const provider = {
+                size: layout.logicalBytes,
+                readRangeSync(offset, length) {
+                    const extents = layout.extents(offset, length);
+                    if (!length) return new Uint8Array();
+                    assert(extents.length === 1 && !extents[0].compressed && extents[0].length === length,
+                        `Read of ISO directory metadata crosses compressed data in ${path} at ${offset} (+${length})`);
+                    const data = stored.readRangeSync(extents[0].start, length);
+                    assert.equal(data.length, length, `Short read of original ISO directory metadata: ${path}`);
+                    return data;
+                },
+            };
+            packs[sourceName] = { path, layout, provider, stored };
         }
         let cursor = 0;
-        const projection = edition === 'cosmi' ? media.disc.segments : [['disc', 0, packs.disc.bytes]];
+        const projection = edition === 'cosmi' ? media.disc.segments : [['disc', 0, packs.disc.layout.logicalBytes]];
         assert(Array.isArray(projection) && projection.length, 'Expected authored CD extents');
         const segments = projection.map(([sourceName, offset, length]) => {
             const pack = Object.hasOwn(packs, sourceName) && packs[sourceName];
             assert(pack && Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(length)
-                && length > 0 && offset <= pack.bytes - length, 'Invalid original CD projection');
+                && length > 0 && offset <= pack.layout.logicalBytes - length, 'Invalid original CD projection');
             const start = cursor;
             cursor += length;
             return { pack, offset, length, start, end: cursor };
@@ -119,11 +134,14 @@ async function mediaAnchors(catalog) {
         assert.equal(image.size, media.disc.bytes, 'Original ISO length changed');
         const iso = parseIso({ size: image.size, readRange: (offset, length) => image.readRangeSync(offset, length) });
         const entries = new Map(iso.files.map(entry => [norm(entry.path), entry]));
-        const asFile = (name, path, start, length) => ({ name, path, start, end: start + length - 1 });
+        const asFile = (name, pack, offset, length) => pack.layout.extents(offset, length).map(extent => ({
+            name, path: pack.path, start: extent.start, end: extent.start + extent.length - 1,
+            logicalLength: extent.logicalLength, compressed: extent.compressed,
+        }));
         function physical(name) {
             const key = norm(name);
             const extra = (media.extraFiles ?? []).find(([file]) => norm(file) === key);
-            if (extra) return [asFile(name, packs.extras.path, extra[1], extra[2])];
+            if (extra) return asFile(name, packs.extras, extra[1], extra[2]);
             const alias = (media.discFiles ?? []).find(([file]) => norm(file) === key);
             const entry = entries.get(norm(alias?.[1] ?? name));
             assert(entry && !entry.isDirectory && entry.length > 0, `Missing original media witness: ${name}`);
@@ -131,16 +149,18 @@ async function mediaAnchors(catalog) {
             for (const { pack, offset, start, end } of segments) {
                 const from = Math.max(start, entry.offset);
                 const to = Math.min(end, entry.offset + entry.length);
-                if (to > from) pieces.push(asFile(name, pack.path, offset + from - start, to - from));
+                if (to > from) pieces.push(...asFile(name, pack, offset + from - start, to - from));
             }
-            assert.equal(pieces.reduce((sum, item) => sum + item.end - item.start + 1, 0), entry.length);
+            assert.equal(pieces.reduce((sum, item) => sum + item.logicalLength, 0), entry.length);
             return pieces;
         }
-        const paths = new Set(Object.values(packs).map(item => item.path));
+        const storedPacks = Object.values(packs);
+        const paths = new Map(storedPacks.map(({ path, layout }) => [path, layout.etag]));
+        assert.equal(paths.size, storedPacks.length, 'Distinct catalog packs must have distinct stored paths');
         return { paths, effects: terminal ? [] : physical(EFFECT), tracks: terminal ? [] : TRACKS.flatMap(physical) };
     } finally {
         image?.close();
-        for (const pack of Object.values(packs)) pack.provider.close();
+        for (const pack of Object.values(packs)) pack.stored.close();
     }
 }
 
@@ -226,8 +246,8 @@ async function serve(request, response) {
             'Content-Type': mime[extname(path === '/' ? '/index.html' : path)] ?? 'application/octet-stream',
             'Content-Security-Policy': csp,
         };
-        const digest = /-([\da-f]{64})\.(?:iso|game)$/.exec(path)?.[1];
-        if (digest) headers.ETag = `"${digest}"`;
+        const etag = assets.paths.get(path);
+        if (etag) headers.ETag = etag;
         if (range) headers['Content-Range'] = `bytes ${first}-${last}/${file.bytes}`;
         record.status = range ? 206 : 200;
         if (range) {
@@ -495,7 +515,7 @@ async function verifyRecovery() {
         assert.equal(recovered.contentLength, recovered.to - recovered.from + 1);
         assert.equal(recovered.streamed, recovered.contentLength);
         assert(recovered.complete && sha256.test(recovered.sha256), 'Recovered exact body did not finish');
-        assert.equal(recovered.etag, `"${/-([\da-f]{64})\.(?:iso|game)$/.exec(recovered.path)?.[1]}"`);
+        assert.equal(recovered.etag, assets.paths.get(recovered.path));
         const digest = createHash('sha256');
         for await (const chunk of createReadStream(candidate, { start: recovered.from, end: recovered.to })) digest.update(chunk);
         assert.equal(recovered.sha256, digest.digest('hex'), 'Recovered bytes differed from the staged media extent');
@@ -573,11 +593,17 @@ async function inspectStage() {
     const link = await json((await checkedFile(linkPath)).candidate);
     assert.deepEqual([link.edition, link.imageSha256], [edition, imagePins[edition]], 'Unexpected original A2 PE');
     assert(sha256.test(link.wasmSha256), 'Missing exact linked Wasm digest');
-    const wasm = await checkedFile(edition === 'cosmi' ? '/cosmi/program.wasm' : '/program.wasm');
+    const html = await readFile((await checkedFile('/index.html')).candidate, 'utf8');
+    const compressed = /<html\b[^>]*\sdata-web-gzip(?=[\s=>])/i.test(html);
+    const wasmPath = (edition === 'cosmi' ? '/cosmi/program.wasm' : '/program.wasm') + (compressed ? '.bin' : '');
+    const wasm = await checkedFile(wasmPath);
     const digest = createHash('sha256');
-    for await (const chunk of createReadStream(wasm.candidate)) digest.update(chunk);
+    await pipeline(createReadStream(wasm.candidate), ...(compressed ? [createGunzip()] : []), async chunks => {
+        for await (const chunk of chunks) digest.update(chunk);
+    });
     assert.equal(digest.digest('hex'), link.wasmSha256, 'Staged program bytes differ from the link receipt');
     result.identity = { imageSha256: link.imageSha256, wasmSha256: link.wasmSha256 };
+    result.wasmTransport = { path: wasmPath, bytes: wasm.bytes, compressed };
     const catalog = await json((await checkedFile('/media/catalog.json')).candidate);
     assert([undefined, './'].includes(catalog.mediaBase), 'Provide a complete self-contained local player stage');
     assets = await mediaAnchors(catalog);

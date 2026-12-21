@@ -1,4 +1,5 @@
 import { createPackRangeFetch } from './pack-range-cache.mjs';
+import { openWebArchive } from './web-archive.mjs';
 
 const RANGE_BYTES = 4 * 1024 * 1024;
 const MERGE_GAP = 32 * 1024;
@@ -105,8 +106,10 @@ export async function mountBeachKingDisc({ baseURL, catalog, edition = 'davilex'
     const { BytesProvider, HttpByteRangeProvider, cached } = byteProvider;
     function openPack(pack) {
         if (!Number.isSafeInteger(pack.bytes) || pack.bytes <= 0) throw new Error('Invalid original media pack size');
-        const url = mediaFile(base, pack.file);
-        return new HttpByteRangeProvider(url, pack.bytes, { name: pack.file, fetch: createPackRangeFetch(url, pack.bytes) });
+        const { file, bytes } = pack.transport ?? pack;
+        const url = mediaFile(base, file);
+        const source = new HttpByteRangeProvider(url, bytes, { name: file, fetch: createPackRangeFetch(url, bytes) });
+        return openWebArchive(source, pack);
     }
     const cacheOptions = { readAhead: 0, prefetch: 0 };
     let disc, extras, extraCache, image, cache;
