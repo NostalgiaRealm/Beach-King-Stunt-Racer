@@ -22,10 +22,12 @@ if (cosmi) assert.equal(catalog.cosmi?.disc.sha256, filtered
 await mkdir(directory);
 const dest = (...components) => join(directory, ...components);
 await mkdir(dest('runtime/lib'), { recursive: true });
+await mkdir(dest('licenses'));
 await mkdir(dest('media'));
 for (const file of ['byte-provider.js','zip-mount.js','iso9660.js','filesystem.js']) {
     await copyFile(join(source, 'runtime/lib', file), dest('runtime/lib', file));
 }
+await copyFile(join('web', 'licenses', 'berrry-wine.txt'), dest('licenses', 'berrry-wine.txt'));
 for (const file of ['catalog.json', catalog.disc.file, catalog.extras.file]) {
     assert.equal(file, basename(file));
     await copyFile(join(source, 'media', file), dest('media', file), constants.COPYFILE_FICLONE);

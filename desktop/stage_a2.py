@@ -22,11 +22,15 @@ ORIGINAL_PROGRAMS = {
     "cosmi": "a0588d15aa2a3c0f985416ae89a7e5835e2040b00323789289165925fa1df47f",
 }
 RUNTIME_LIBS = {"runtime/lib/" + name for name in ("byte-provider.js", "filesystem.js", "iso9660.js", "zip-mount.js")}
+BERRRY_NOTICE = "licenses/berrry-wine.txt"
+# Berrry Wine LICENSE at e03d9bee1cc24d4f66e1a823eb49d02607732f2d.
+BERRRY_NOTICE_SHA256 = "bd001ff0dfcd13740ccdad6d3972c673d70042be601efe498d2bffe677ef1416"
 REQUIRED = RUNTIME_LIBS | {
     "index.html", "recompiled/player.mjs", "recompiled/disc-install.mjs", "recompiled/profile.mjs",
     "disc-movie-decoder.mjs", "disc-movie-worker.mjs", "media-stream-host.mjs", "media/catalog.json",
     "link.json", "program.wasm", "cosmi/link.json", "cosmi/program.wasm", "movie-codec/SHA256SUMS",
     "movie-codec/libav-beach.mjs", "movie-codec/LICENSE-libav.js.md", "movie-codec/COPYING.LGPLv2.1",
+    BERRRY_NOTICE,
 }
 LEGACY_LAUNCHERS = {"register-game.js", "runtime/index.html"}
 
@@ -99,6 +103,7 @@ def verify_cosmi_segments(root, disc, extras, records, sizes, expected_size, exp
 def validate_stage(root, hashes):
     files = set(hashes)
     require(REQUIRED <= files, f"Missing A2 stage files: {', '.join(sorted(REQUIRED - files))}")
+    require(hashes[BERRRY_NOTICE] == BERRRY_NOTICE_SHA256, "The A2 stage must contain the pinned Berrry Wine license")
     require(not (files & LEGACY_LAUNCHERS) and {file for file in files if file.startswith("runtime/")} == RUNTIME_LIBS,
             "The A2 stage must contain the standalone filesystem libraries and player")
 

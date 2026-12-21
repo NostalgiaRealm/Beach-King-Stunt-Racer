@@ -81,7 +81,8 @@ def assemble(target, stage, output, cache, channel, app_files, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("targets", nargs="*", choices=tuple(RUNTIMES))
+    targets = ", ".join(RUNTIMES)
+    parser.add_argument("targets", nargs="*", metavar="TARGET", help=f"Desktop targets: {targets}")
     parser.add_argument("--channel", choices=("preview", "a2"), default="preview")
     parser.add_argument("--electron-cache", type=Path, default=Path.home() / ".cache/electron")
     parser.add_argument("--stage", "--preview", type=Path, help="Local web or A2 player stage")
@@ -89,6 +90,9 @@ def main():
     parser.add_argument("--version", help="Version stamped on the A2 portable")
     parser.add_argument("--check-only", action="store_true", help="Validate the stage without assembling a package")
     args = parser.parse_args()
+    unknown = next((target for target in args.targets if target not in RUNTIMES), None)
+    if unknown is not None:
+        parser.error(f"Unknown desktop target {unknown!r}. Choose from {targets}")
     if not args.check_only and not args.targets:
         parser.error("Choose at least one desktop target")
     a2 = args.channel == "a2"
