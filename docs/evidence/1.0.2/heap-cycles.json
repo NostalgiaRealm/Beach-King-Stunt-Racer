@@ -1,0 +1,330 @@
+{
+  "date": "2026-12-21",
+  "version": "1.0.2",
+  "language": "en",
+  "edition": "davilex",
+  "originalExecutableSha256": "734f908cfcfbe768fc6769a4ee64eafb6ac0731ddabc904dc40c4f64b2f18573",
+  "compiledWasmSha256": "893c657f4ecb895f456959266f98de8b974bd7269f47be1e6ff11cacdfeeb91b",
+  "browser": "HeadlessChrome/145.0.7632.6",
+  "route": "Three visits to St. Tropez Harbour in the same game process, with drive, jump, Pause, Quit and original Save. Original Exit and independent browser reopen followed by original Load.",
+  "guestHeapCapacityBytes": 243269632,
+  "defaultCampaignSaveReadBack": {
+    "bytes": 2428,
+    "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+  },
+  "unmodifiedCompactExport": {
+    "passed": true,
+    "samples": [
+      {
+        "phase": "cold",
+        "label": "title-after-movies",
+        "liveBlocks": 204,
+        "liveBytes": 14463636,
+        "peakLiveBytes": 14463636,
+        "minimumHeadroomBytes": 228805872,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "visit-1",
+        "label": "pause",
+        "liveBlocks": 1583,
+        "liveBytes": 32680672,
+        "peakLiveBytes": 32680672,
+        "minimumHeadroomBytes": 210587440,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "visit-1",
+        "label": "main-after-save",
+        "liveBlocks": 1457,
+        "liveBytes": 30120984,
+        "peakLiveBytes": 32682304,
+        "minimumHeadroomBytes": 210585808,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "visit-2",
+        "label": "pause",
+        "liveBlocks": 2624,
+        "liveBytes": 35151256,
+        "peakLiveBytes": 35151256,
+        "minimumHeadroomBytes": 208115696,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "visit-2",
+        "label": "main-after-save",
+        "liveBlocks": 2497,
+        "liveBytes": 32591536,
+        "peakLiveBytes": 35152856,
+        "minimumHeadroomBytes": 208114096,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "visit-3",
+        "label": "pause",
+        "liveBlocks": 3663,
+        "liveBytes": 37609104,
+        "peakLiveBytes": 37609104,
+        "minimumHeadroomBytes": 205656688,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "visit-3",
+        "label": "main-after-save",
+        "liveBlocks": 3536,
+        "liveBytes": 35049384,
+        "peakLiveBytes": 37610704,
+        "minimumHeadroomBytes": 205655088,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "reopen",
+        "label": "title-after-movies",
+        "liveBlocks": 204,
+        "liveBytes": 14463636,
+        "peakLiveBytes": 14463636,
+        "minimumHeadroomBytes": 228805872,
+        "allocationFailures": 0
+      },
+      {
+        "phase": "reopen",
+        "label": "loaded",
+        "liveBlocks": 232,
+        "liveBytes": 15035940,
+        "peakLiveBytes": 15038372,
+        "minimumHeadroomBytes": 228231136,
+        "allocationFailures": 0
+      }
+    ]
+  },
+  "privateVertexBufferObserver": {
+    "passed": true,
+    "modifiedHostModuleSha256": {
+      "direct3d7-vertex-buffers.mjs": "7126004ee1cdb501a18e782607f6e3bbc8aa12cf0137c0ab5863943bfe457185",
+      "win32-heap.mjs": "67e78a6a6adf69da3cc46dc5b781d75bfeae1556fb505c9be26abbbaf8daec0a"
+    },
+    "scope": "Host-only counters from the COM vertex-buffer map and Win32 heaps. Access includes draw lookup, reference counting, lock and unlock, or descriptor lookup. Allocated bytes include the 16-byte COM object record per buffer. The pool also contains a separate 36-byte vtable allocation.",
+    "samples": [
+      {
+        "phase": "cold",
+        "label": "title-after-movies",
+        "liveBlocks": 204,
+        "liveBytes": 14463636,
+        "peakLiveBytes": 14463636,
+        "minimumHeadroomBytes": 228805872,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 25,
+          "allocationBytes": 94928,
+          "references": 25,
+          "locked": 0,
+          "creates": 25,
+          "finalReleases": 0,
+          "firstArenaBuffersAccessedSincePriorSample": null
+        }
+      },
+      {
+        "phase": "visit-1",
+        "label": "pause",
+        "liveBlocks": 1584,
+        "liveBytes": 32690896,
+        "peakLiveBytes": 32690896,
+        "minimumHeadroomBytes": 210577216,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 1072,
+          "allocationBytes": 2618020,
+          "references": 1072,
+          "locked": 0,
+          "creates": 1739,
+          "finalReleases": 667,
+          "firstArenaBuffersAccessedSincePriorSample": null
+        }
+      },
+      {
+        "phase": "visit-1",
+        "label": "main-after-save",
+        "liveBlocks": 1458,
+        "liveBytes": 30131208,
+        "peakLiveBytes": 32692528,
+        "minimumHeadroomBytes": 210575584,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 1115,
+          "allocationBytes": 2692628,
+          "references": 1115,
+          "locked": 0,
+          "creates": 1782,
+          "finalReleases": 667,
+          "firstArenaBuffersAccessedSincePriorSample": null
+        }
+      },
+      {
+        "phase": "visit-2",
+        "label": "pause",
+        "liveBlocks": 2626,
+        "liveBytes": 35148232,
+        "peakLiveBytes": 35148232,
+        "minimumHeadroomBytes": 208118720,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 2113,
+          "allocationBytes": 5075324,
+          "references": 2113,
+          "locked": 0,
+          "creates": 3512,
+          "finalReleases": 1399,
+          "firstArenaBuffersAccessedSincePriorSample": 35
+        }
+      },
+      {
+        "phase": "visit-2",
+        "label": "main-after-save",
+        "liveBlocks": 2497,
+        "liveBytes": 32579264,
+        "peakLiveBytes": 35149832,
+        "minimumHeadroomBytes": 208117120,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 2156,
+          "allocationBytes": 5149932,
+          "references": 2156,
+          "locked": 0,
+          "creates": 3555,
+          "finalReleases": 1399,
+          "firstArenaBuffersAccessedSincePriorSample": 11
+        }
+      },
+      {
+        "phase": "visit-3",
+        "label": "pause",
+        "liveBlocks": 3665,
+        "liveBytes": 37608816,
+        "peakLiveBytes": 37608816,
+        "minimumHeadroomBytes": 205656976,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 3152,
+          "allocationBytes": 7535908,
+          "references": 3152,
+          "locked": 0,
+          "creates": 5223,
+          "finalReleases": 2071,
+          "firstArenaBuffersAccessedSincePriorSample": 35
+        }
+      },
+      {
+        "phase": "visit-3",
+        "label": "main-after-save",
+        "liveBlocks": 3538,
+        "liveBytes": 35049096,
+        "peakLiveBytes": 37610416,
+        "minimumHeadroomBytes": 205655376,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 3195,
+          "allocationBytes": 7610516,
+          "references": 3195,
+          "locked": 0,
+          "creates": 5266,
+          "finalReleases": 2071,
+          "firstArenaBuffersAccessedSincePriorSample": 11
+        }
+      },
+      {
+        "phase": "reopen",
+        "label": "title-after-movies",
+        "liveBlocks": 204,
+        "liveBytes": 14463636,
+        "peakLiveBytes": 14463636,
+        "minimumHeadroomBytes": 228805872,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 25,
+          "allocationBytes": 94928,
+          "references": 25,
+          "locked": 0,
+          "creates": 25,
+          "finalReleases": 0,
+          "firstArenaBuffersAccessedSincePriorSample": null
+        }
+      },
+      {
+        "phase": "reopen",
+        "label": "loaded",
+        "liveBlocks": 232,
+        "liveBytes": 15035940,
+        "peakLiveBytes": 15038372,
+        "minimumHeadroomBytes": 228231136,
+        "allocationFailures": 0,
+        "vertexBuffers": {
+          "live": 46,
+          "allocationBytes": 108016,
+          "references": 46,
+          "locked": 0,
+          "creates": 46,
+          "finalReleases": 0,
+          "firstArenaBuffersAccessedSincePriorSample": null
+        }
+      }
+    ]
+  },
+  "earlierOriginalPcWithStockWineDirectDraw": {
+    "status": "pass",
+    "builtinDirectDrawSha256": "1a177ff65d7c68512f67c806dc100125dab5f8dfcd498439a623b6d249ac0869",
+    "identityAnomalies": 0,
+    "droppedRecords": 0,
+    "checkpoints": [
+      {
+        "phase": "first-harbour",
+        "active": 1046,
+        "initialStillPresent": null,
+        "initialObservedFinalReleased": null,
+        "operationsSincePriorPhase": {
+          "create": 1048,
+          "release": 2,
+          "final-release": 2
+        }
+      },
+      {
+        "phase": "before-quit",
+        "active": 1069,
+        "initialStillPresent": 1069,
+        "initialObservedFinalReleased": 0,
+        "operationsSincePriorPhase": {
+          "create": 23
+        }
+      },
+      {
+        "phase": "main-menu",
+        "active": 1098,
+        "initialStillPresent": 1069,
+        "initialObservedFinalReleased": 0,
+        "operationsSincePriorPhase": {
+          "create": 29
+        }
+      },
+      {
+        "phase": "before-reload",
+        "active": 1296,
+        "initialStillPresent": 1069,
+        "initialObservedFinalReleased": 0,
+        "operationsSincePriorPhase": {
+          "create": 198
+        }
+      },
+      {
+        "phase": "new-first-drive",
+        "active": 2068,
+        "initialStillPresent": 1069,
+        "initialObservedFinalReleased": 0,
+        "operationsSincePriorPhase": {
+          "create": 884,
+          "release": 112,
+          "final-release": 112
+        }
+      }
+    ]
+  }
+}

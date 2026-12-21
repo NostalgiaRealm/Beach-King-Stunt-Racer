@@ -10,6 +10,12 @@ The [input test](../tools/translation/check-player-input.mjs) checked original D
 
 In [Android Chrome 134](evidence/1.0.2/android.json), European English reached Harbour from the chooser. A thumb held forward while the other released Jump and moved to a roll. The [Super swipe](evidence/1.0.2/super-swipe.png) held both Right Ctrl and a flip direction while driving. This verifies input delivery. A crown-qualified reward remains unverified. Lifting, cancelling, pausing and rotating cleared held directions. The first run of the final layout reused 58 cached ranges, failing the fresh-transfer assertion. The same export passed on a new loopback origin with 58 network ranges. The emulator verified mixer activity, not speaker output. No physical phone test was made.
 
+### Other 1.0.2 checks
+
+- The [browser runs](evidence/1.0.2/browser-checks.json) covered driving, jumping, landing, Pause and Resume with sound across all five choices in Chromium and European English in Firefox and WebKitGTK. The Dutch display run covered F9 and cogwheel recovery, all 20 scale steps, Auto and four presets, MSAA off and 2×, 4× and 8×, fullscreen and rotation. At 800×360 the 480p preset produced 1067×480. The highest request fell back to 8635×3885 without MSAA. The run ended in portrait at Auto, 0.75× and 4× MSAA.
+- [The earned profile](earned-progression.md#loading-the-earned-save-in-102) retained the earlier Harbour clear and opened City on 1.0.2. The [Windows ZIP](desktop-preview.md#release-102) restored a saved volume after an unsaved change under Wine. The [live and private upgrades](hosting.md#live-102-website) distinguish the partial live old-tab run from the separate retained-file and private checks.
+- **Memory growth during repeated visits.** In Davilex English on Chromium, driving in Harbour, quitting to the menu and saving three times left about 2.46 MB more in use per repeat. [Graphics buffer counts](evidence/1.0.2/heap-cycles.json) explain the increase. The original PC game also kept buffers after quitting. Some older buffers remained in use. Forcing their release could invalidate live graphics data. No allocation failed. Exiting and reopening restored the starting heap and the saved game. Very long sessions remain unverified.
+
 ### Earlier release results
 
 The [public website](hosting.md#live-101-website) passed signed-out driving, a jump, music, Save, Exit, browser restart and Load on December 21. The private HTTPS update rehearsal covered a running tab and a returning profile across releases.

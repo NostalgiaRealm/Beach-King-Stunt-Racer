@@ -10,13 +10,14 @@ import { covers, gamePath, inside, inspectRelease } from './compiled-upgrade-ori
 import { atHarbourStart } from './harbour-pose.mjs';
 
 const publicURL = 'https://games.nostalgiarealm.com' + gamePath;
-const usage = `Usage: node tools/translation/check-hosted-game.mjs URL STAGED_GAME VERSION NEW_EVIDENCE [--headed] [--drive-only]
+const usage = `Usage: node tools/translation/check-hosted-game.mjs URL STAGED_GAME VERSION NEW_EVIDENCE [--headed] [--drive-only | --heap-cycles]
 URL is ${publicURL} or a loopback rehearsal URL ending in /.
 STAGED_GAME is the local staged compact release root containing releases/ and media/.
 Requires Playwright Chromium, ImageMagick (magick), and Tesseract English OCR.
 Creates its own Chromium profile in a new private repository work/ evidence directory.
 Default: drive, jump, change render scale, original Save and Exit, independent reopen and original Load.
 --drive-only omits original Save/Exit/Load. Keep and review report.json and PNGs.
+--heap-cycles checks three arena visits and saves in one game process on loopback before reopening.
 Use PLAYWRIGHT_MODULE to select an installed Playwright module.`;
 const [url, stageArg, version, evidenceArg, ...flags] = process.argv.slice(2);
 if (url === '--help') {
@@ -24,9 +25,11 @@ if (url === '--help') {
     process.exit(0);
 }
 assert(url && stageArg && version && evidenceArg && new Set(flags).size === flags.length
-    && flags.every(flag => ['--headed', '--drive-only'].includes(flag)), usage);
+    && flags.every(flag => ['--headed', '--drive-only', '--heap-cycles'].includes(flag)), usage);
 const address = new URL(url);
 const loopback = ['localhost', '127.0.0.1'].includes(address.hostname);
+const heapCycles = flags.includes('--heap-cycles');
+assert(!heapCycles || (loopback && !flags.includes('--drive-only')), usage);
 assert((address.href === publicURL || (loopback && ['http:', 'https:'].includes(address.protocol)))
     && address.pathname.endsWith('/') && !address.username && !address.password && !address.search && !address.hash, usage);
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -78,7 +81,7 @@ function stop(reason) {
     void closeBrowser()?.catch(error => report.errors.push(String(error)));
 }
 
-const deadline = setTimeout(() => stop('Hosted smoke deadline exceeded'), full ? 285_000 : 150_000);
+const deadline = setTimeout(() => stop('Hosted smoke deadline exceeded'), heapCycles ? 345_000 : full ? 285_000 : 150_000);
 const interrupt = () => stop('Hosted smoke interrupted');
 process.once('SIGINT', interrupt);
 process.once('SIGTERM', interrupt);
@@ -513,16 +516,49 @@ async function useSave(operation) {
     return { bytes, sha256 };
 }
 
-async function saveAndExit() {
+async function saveFromPause() {
     await leaveArena();
     await saveMenu();
     await key('ArrowDown');
     await visible('save-selected', 'save', /^SAVE$/);
     const saved = await useSave('write');
-    report.saved = saved;
     await key('Escape');
     await visible('options-return', 'menuHeading', /^OPTIONS$/);
     await key('Escape');
+    return saved;
+}
+
+async function heapSample(label) {
+    const heap = await page.evaluate(() => window.beachKingReport.heap());
+    assert(heap.minimumHeadroomBytes > 0 && heap.liveBlocks > 0, 'Invalid guest heap counters');
+    assert.equal(heap.allocationFailures, 0, 'Guest allocation failed at ' + label);
+    report.heapSamples.push({ phase, label, ...heap });
+}
+
+async function saveAndExit() {
+    let saved;
+    if (heapCycles) {
+        const start = (await state()).start;
+        // Compare identical menu states without a page reload or heap reset.
+        // A relaunch per visit would conceal allocations left by an arena.
+        for (let visit = 1; visit <= 3; visit++) {
+            phase = 'visit-' + visit;
+            if (visit > 1) {
+                await harbour();
+                await pauseArena();
+            }
+            await heapSample('pause');
+            saved = await saveFromPause();
+            await selectRow('main', 'carousel', carouselRows, 'BEACHKING', 'ArrowDown');
+            await heapSample('main-after-save');
+            assert.equal((await state()).start, start, 'The game reloaded between visits');
+            report.visits.push({ visit, saved, drive: report.drive });
+            console.log('Completed Harbour visit', visit, report.heapSamples.at(-1).liveBytes, 'live bytes');
+        }
+    } else {
+        saved = await saveFromPause();
+    }
+    report.saved = saved;
     await selectRow('exit-main', 'carousel', carouselRows, 'EXITBEACHKING', 'ArrowUp');
     const prior = (await state()).start;
     await key('Enter', 0);
@@ -537,6 +573,11 @@ console.log(`Hosted check evidence: ${evidence}`);
 try {
     await openBrowser('cold');
     await boot();
+    if (heapCycles) {
+        report.heapSamples = [];
+        report.visits = [];
+        await heapSample('title-after-movies');
+    }
     await settings(false);
     await key('Enter', 1_550);
     const tracks = await harbour();
@@ -550,12 +591,14 @@ try {
         await closeBrowser();
         await openBrowser('reopen');
         await boot(saved);
+        if (heapCycles) await heapSample('title-after-movies');
         await settings(true);
         await key('Enter', 1_550);
         await saveMenu();
         report.loaded = await useSave('read');
         assert.deepEqual(report.loaded, saved, 'Original Load opened different bytes');
         await visible('load-settled', 'menuHeading', /^SAVEGAME$/);
+        if (heapCycles) await heapSample('loaded');
     }
     assert.deepEqual(report.errors, []);
     report.passed = true;

@@ -12,6 +12,8 @@ On the public site, a returning 1.0.1 profile loaded its previous save at 0.75×
 
 The tab open during the live change reached Harbour and fetched 12 new ranges from the original media. The test stopped before driving because the observer lacked a function import. The complete old-tab drive and save check ran on a private HTTPS copy after that import was fixed.
 
+In a separate post-deployment check, a fresh browser opened the retained 1.0.1 launcher directly. Its immutable 6,756-byte response matched the manifest. The old build drove and jumped in Harbour with music from fresh media ranges, then saved and exited to the retained launcher. A new browser process deliberately opened the stable 1.0.2 URL with the same profile, retained 0.75× render scale and loaded the same 2,428 bytes through the original Load menu. [Upgrade and retained-resource evidence](evidence/1.0.2/upgrade.json)
+
 ## Private 1.0.2 checks
 
 The private Nginx server matched the 61 files in the delivery check and both media ranges against manifest SHA-256 `82795186b5b9dc568cc46b76f114fb03acf7debff4db9c26cc0ec6f0f66a387f`. Chromium reached Harbour, drove and jumped with music, and restored the original save after relaunch. It received 140,095,118 bytes in 60 ranges. A separate local rate-limit test passed through Save in 113 requests including HTTP 429 and 503 responses.

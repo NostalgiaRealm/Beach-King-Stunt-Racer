@@ -1,5 +1,7 @@
 # Filtered release media
 
+The game-specific Tools archive includes [release_iso.py](../tools/release_iso.py) and the media indexer. A December 21 restore using the shared assembler verified all eleven files. Running the restored filter on read-only sources reproduced both projections below, including names, offsets, lengths and SHA-256 values.
+
 The local `--release-media` build packages the verified PC game files without the copied Microsoft installers. It starts from the same verified source ISO hashes and installed files as the complete-image build. The Davilex ISO and the reconstructed Cosmi image preserve the admitted filesystem paths and file positions. The build hashes every admitted file again after projection and verifies the reconstructed Cosmi image against its projected SHA-256.
 
 ```bash

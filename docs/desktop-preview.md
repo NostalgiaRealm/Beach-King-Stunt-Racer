@@ -8,6 +8,8 @@ All four [archive checksums](evidence/1.0.2/SHA256SUMS.txt) passed. Every extrac
 
 In a fresh offline Wine prefix, the untouched Windows x64 ZIP matched all 138 entries. The chooser was visible before input. Four Tabs and Enter started the original logo. Harbour accepted throttle, Pause and Resume, with the clock advancing from 7:49 to 7:48 after Resume. The 5.206-second stereo recording peaked at −7.28 dBFS. The app closed normally.
 
+Two separate fresh Wine 11.23 Staging prefixes ran the same ZIP offline. Both drove Harbour with stereo audio, lowered Music Volume, used the original Save and Exit, then reopened and used Load. The second reopen raised Music to 0.381 of the slider without saving. Load restored it to 0.181, and SFX stayed at 0.919. All four launches showed the chooser before input and closed normally. [Wine restart evidence](evidence/1.0.2/wine-restarts.json)
+
 In an isolated, offline Windows 10 guest, all 138 copied files matched. Two Tabs and Enter started the English game. The Harbour clock went from 7:56 to 7:52 under throttle, then from 7:48 to 7:45 after Pause and Resume. Stereo gameplay peaked at −9.10 dBFS. Quit Arena and Exit returned to the launcher. Closing it ended the game process.
 
 ### Release 1.0.1

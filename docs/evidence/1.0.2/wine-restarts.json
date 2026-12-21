@@ -1,0 +1,205 @@
+{
+  "release": "1.0.2",
+  "target": "Windows x64 portable",
+  "wine": "wine-11.23 (Staging)",
+  "archive": {
+    "file": "beach-king-stunt-racer-a2-1.0.2-windows-x64.zip",
+    "sha256": "54b675674602bfd3079905e381623d96481cd6d87b49dbe2c085816b5bc82cd7",
+    "packageManifestSha256": "5fec74bfaeefbcb88507e2d1972f41b698e11a69c8c48b4f60ce9c092b860dd8",
+    "filesCompared": 138
+  },
+  "isolation": {
+    "display": "private Gamescope/Xwayland",
+    "networkInterfaces": [
+      "lo"
+    ],
+    "logicalCpus": "22-25",
+    "nice": 12,
+    "functionalTestOnly": true
+  },
+  "saveRestorePairs": [
+    {
+      "cold": {
+        "run": "run-cold1",
+        "preInputChooser": {
+          "file": "01-english-play-chooser.png",
+          "capturedUtc": "2026-12-21T08:37:35+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "keyboardLaunch": "Tab, Tab, Tab, Tab, Enter",
+        "launchWitness": "original-logo",
+        "launchScreen": {
+          "file": "02-keyboard-enter-accepted-original-logo.png",
+          "capturedUtc": "2026-12-21T08:37:42+00:00",
+          "sha256": "2322c3c4c2f329b78523841ca8a54462e4df386e3cb419afe2907d6d41bded3e"
+        },
+        "originalExitToChooser": {
+          "file": "38-chooser-after-original-exit.png",
+          "capturedUtc": "2026-12-21T08:38:49+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "ordinaryClose": true,
+        "ownedWineProcessesRemaining": 0,
+        "privateStereoSinkClosed": true,
+        "harbourClockBefore": "7:56",
+        "harbourClockAfter": "7:50",
+        "resumeClockBefore": 470,
+        "resumeClockAfter": 469,
+        "stereoPcm": {
+          "seconds": 5.202,
+          "sampleRateHz": 48000,
+          "bitsPerSample": 16,
+          "channels": 2,
+          "rmsDbfs": -20.93,
+          "peakDbfs": -8.3
+        },
+        "originalSave": {
+          "file": "35-original-after-save.png",
+          "capturedUtc": "2026-12-21T08:38:40+00:00",
+          "sha256": "4c155ae02db887e0233bfae36a01432cbdf734242b9e56e7bc8924df16a5b1f2"
+        },
+        "originalMusic": 0.481,
+        "savedMusic": 0.181,
+        "savedSfx": 0.919,
+        "idleDesktopCapture": "Timed out before portable launch. The usable chooser was captured on the desktop before any input."
+      },
+      "returning": {
+        "run": "run-return1",
+        "preInputChooser": {
+          "file": "01-english-play-chooser.png",
+          "capturedUtc": "2026-12-21T08:39:17+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "keyboardLaunch": "Tab, Tab, Tab, Tab, Enter",
+        "launchWitness": "original-logo",
+        "launchScreen": {
+          "file": "02-keyboard-enter-accepted-original-logo.png",
+          "capturedUtc": "2026-12-21T08:39:23+00:00",
+          "sha256": "2322c3c4c2f329b78523841ca8a54462e4df386e3cb419afe2907d6d41bded3e"
+        },
+        "originalExitToChooser": {
+          "file": "35-chooser-after-original-exit.png",
+          "capturedUtc": "2026-12-21T08:40:01+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "ordinaryClose": true,
+        "ownedWineProcessesRemaining": 0,
+        "privateStereoSinkClosed": true,
+        "originalLoad": {
+          "file": "29-original-after-load.png",
+          "capturedUtc": "2026-12-21T08:39:45+00:00",
+          "sha256": "4f21c0d51b85215f0409f4c5f36bf135a814991861c60bc7854e6e1c7b0eb4ab"
+        },
+        "musicBarAfterLoad": 0.181,
+        "sfxBarAfterLoad": 0.919,
+        "originalSoundAfterLoad": {
+          "file": "32-return-sound-after-load.png",
+          "capturedUtc": "2026-12-21T08:39:52+00:00",
+          "sha256": "b68289752d68ac1205c52ddc9039645c56c5a5a62204f6da3749a28a9275f25e"
+        },
+        "settingsVerification": {
+          "matchesSavedBar": true,
+          "distinctFromColdDefault": true,
+          "alreadyVisibleBeforeLoad": true,
+          "visibleChangeAfterLoad": false
+        },
+        "idleDesktopCapture": "Timed out before portable launch. The usable chooser was captured on the desktop before any input."
+      }
+    },
+    {
+      "cold": {
+        "run": "run-cold2",
+        "preInputChooser": {
+          "file": "01-english-play-chooser.png",
+          "capturedUtc": "2026-12-21T08:40:24+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "keyboardLaunch": "Tab, Tab, Tab, Tab, Enter",
+        "launchWitness": "original-logo",
+        "launchScreen": {
+          "file": "02-keyboard-enter-accepted-original-logo.png",
+          "capturedUtc": "2026-12-21T08:40:31+00:00",
+          "sha256": "530687fdf32fa83b6439d6004b2b217a44824d1373421e419cb1e15e6c36e3e0"
+        },
+        "originalExitToChooser": {
+          "file": "38-chooser-after-original-exit.png",
+          "capturedUtc": "2026-12-21T08:41:39+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "ordinaryClose": true,
+        "ownedWineProcessesRemaining": 0,
+        "privateStereoSinkClosed": true,
+        "harbourClockBefore": "7:56",
+        "harbourClockAfter": "7:50",
+        "resumeClockBefore": 469,
+        "resumeClockAfter": 468,
+        "stereoPcm": {
+          "seconds": 5.202,
+          "sampleRateHz": 48000,
+          "bitsPerSample": 16,
+          "channels": 2,
+          "rmsDbfs": -21.16,
+          "peakDbfs": -9.06
+        },
+        "originalSave": {
+          "file": "35-original-after-save.png",
+          "capturedUtc": "2026-12-21T08:41:30+00:00",
+          "sha256": "b00d0fdc5e6f807908c0ed37f5ac0cf629e95a1273f3a5459696d537ed68cc3a"
+        },
+        "originalMusic": 0.481,
+        "savedMusic": 0.181,
+        "savedSfx": 0.919,
+        "idleDesktopCapture": "Timed out before portable launch. The usable chooser was captured on the desktop before any input."
+      },
+      "returning": {
+        "run": "run-return2c",
+        "preInputChooser": {
+          "file": "01-english-play-chooser.png",
+          "capturedUtc": "2026-12-21T08:44:27+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "keyboardLaunch": "Tab, Tab, Tab, Tab, Enter",
+        "launchWitness": "original-logo",
+        "launchScreen": {
+          "file": "02-keyboard-enter-accepted-original-logo.png",
+          "capturedUtc": "2026-12-21T08:44:33+00:00",
+          "sha256": "365f306bdf93b64b5440aaf2ca4ebe49d674c920675dba6c779395c8ee600ba1"
+        },
+        "originalExitToChooser": {
+          "file": "40-chooser-after-original-exit.png",
+          "capturedUtc": "2026-12-21T08:45:19+00:00",
+          "sha256": "b7f24dc8f05fe4bd3beef1c047d336d356f6a2fb58381bb1d5924b2437c37a54"
+        },
+        "ordinaryClose": true,
+        "ownedWineProcessesRemaining": 0,
+        "privateStereoSinkClosed": true,
+        "originalLoad": {
+          "file": "34-original-after-load.png",
+          "capturedUtc": "2026-12-21T08:45:02+00:00",
+          "sha256": "fd2f42212fbd88e440c773692e45e2b5bc6aeec56089d4e17f26efdef3e21fb4"
+        },
+        "musicBarAfterLoad": 0.181,
+        "sfxBarAfterLoad": 0.919,
+        "originalSoundAfterLoad": {
+          "file": "37-return-sound-after-load.png",
+          "capturedUtc": "2026-12-21T08:45:10+00:00",
+          "sha256": "7c0eae965c33107f9848b0e3bba8ddddbea622c1a6d66a83ea3a282a35658db8"
+        },
+        "settingsVerification": {
+          "matchesSavedBar": true,
+          "distinctFromColdDefault": true,
+          "alreadyVisibleBeforeLoad": true,
+          "visibleChangeAfterLoad": true
+        },
+        "beforeLoadComparisonMusic": 0.381,
+        "beforeLoadComparisonScreen": {
+          "file": "29-return-sound-confirmed-unsaved.png",
+          "capturedUtc": "2026-12-21T08:44:54+00:00",
+          "sha256": "ee6479dfe2791ca8cc344cc042476f2015d2119b3d51f7dc82fa5fab100bde21"
+        },
+        "idleDesktopCapture": "Timed out before portable launch. The usable chooser was captured on the desktop before any input."
+      }
+    }
+  ],
+  "comparisonHarnessRetest": "The first comparison stopped at the original Sound screen with Confirm still selected. A calibrated screen check accepted that state on the completed retest."
+}

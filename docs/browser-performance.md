@@ -6,6 +6,31 @@
 
 The [December 21 Harbour drive](evidence/1.0.2/drive.json) reached **45.26 FPS** with the new touch controls visible. Chromium 145.0.7632.6 rendered 430 new game frames across 430 animation callbacks and 429 distinct buggy positions in 9.5015 seconds. The route used the standard keyboard replay at 800×360 CSS pixels, DPR 2, Auto 1× and MSAA off on the Radeon RX 6700 XT through ANGLE Vulkan. After 12 seconds of warmup, the 8× CPU slowdown measured 8.50× on the calibration workload. Median frame time was 20.6 ms and the 95th percentile was 29.0 ms. Minimum guest heap headroom was 210,981,632 bytes, with no failed allocations. Sampled host occupancy peaked at 2.07 of 32 logical CPUs including the test. This is a desktop performance result. The Android emulator separately tested the gestures.
 
+#### Harbour re-entry and guest heap
+
+Chromium ran three visits to St. Tropez Harbour on the unmodified compact 1.0.2 export in one game process. Each visit drove, jumped, quit through the original menu and saved. The final Exit and independent browser reopen returned to the original title at the same **14,463,636 live bytes and 204 live blocks**. Original Load read the exact 2,428-byte save. Peak live guest heap usage was **37,610,704 bytes**, minimum headroom was **205,655,088 bytes**, and there were zero allocation failures. The heap counter covers guest allocations. Browser audio and GPU memory have their own lifetimes. [Release heap receipt](evidence/1.0.2/heap-cycles.json)
+
+| Main menu after Save | Unmodified guest live bytes | Private observer guest live bytes | Private observer live vertex buffers | Private observer vertex-buffer bytes |
+|---|---:|---:|---:|---:|
+| Visit 1 | 30,120,984 | 30,131,208 | 1,115 | 2,692,628 |
+| Visit 2 | 32,591,536 | 32,579,264 | 2,156 | 5,149,932 |
+| Visit 3 | 35,049,384 | 35,049,096 | 3,195 | 7,610,516 |
+
+The private observer used the same original program and compiled Wasm. Its two instrumented host modules counted live Direct3D7 vertex buffers, their allocation sizes, reference counts and accesses. From the first to the third main-menu checkpoint, the vertex-buffer bytes grew by **4,917,888**, matching the total live guest heap growth in that run. Each live buffer still held one reference. On each later trip to Harbour the host saw access to 35 buffers created during the first arena visit. Access includes draw lookup, reference counting, lock and unlock, or descriptor lookup.
+
+The earlier stock Wine test of the original PC executable also retained all 1,069 pre-Quit buffers through the next Harbour drive. The original Quit created 29 additional buffers and released none. Repeated re-entry therefore retains allocations as in the original game. Clearing the buffer pool at Quit would invalidate guest-owned objects that the game still accesses. The three-visit test and reopen establish the scope of the measurement. [Earlier native comparison](#live-allocations-across-harbour-re-entry)
+
+To repeat the unmodified check, use a staged compact 1.0.2 site containing the stable `index.html`, `releases/` and `media/`. The command needs Playwright Chromium, ImageMagick and Tesseract English OCR. Start the server on an unused loopback port in one terminal and stop it after the check. Use a fresh evidence directory under `work/` in the second terminal. [Public build instructions](compiled-export.md#version-102)
+
+```bash
+node tools/serve-preview.mjs "$STAGED_GAME" 8274
+```
+
+```bash
+timeout -k 3s 355s node tools/translation/check-hosted-game.mjs \
+  http://127.0.0.1:8274/ "$STAGED_GAME" 1.0.2 work/heap-cycles-102 --heap-cycles
+```
+
 ### Release 1.0.1
 
 At 07:51:45 CET the [1.0.1 drive](evidence/1.0.1/drive.json) averaged **44.75 FPS** with 425 new visible game frames, 425 animation callbacks and 425 distinct buggy positions over 9.4977 seconds. Chromium 145.0.7632.6 used the Radeon RX 6700 XT through ANGLE Vulkan. The 800×360 touch viewport at DPR 2 produced a 1600×720 framebuffer at Auto 1× with MSAA off. CDP requested 8× CPU slowdown, with a calibration ratio of 8.40× and 12 seconds of warmup. Frame intervals were 21.3 ms median and 28.6 ms at the 95th percentile. The guest retained at least 210,983,904 bytes of heap headroom with zero allocation failures. Peak sampled host occupancy was 1.55 of 32 logical CPUs including the test. This measures a throttled desktop, with physical phone performance still unknown.

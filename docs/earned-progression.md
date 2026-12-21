@@ -11,6 +11,12 @@ On December 21 a new Chromium 145 profile ran the compiled Davilex English game 
 
 The [clear](../work/translation/web-a2-tests/guide8a/report.json) and [restart](../work/translation/web-a2-tests/guide8a-reopen/report.json) recorded zero page errors and zero guest heap allocation failures. Peak heap occupancy was 38,898,496 bytes during the clear and 37,677,024 on restart, out of 243,269,632. These figures exclude GPU and browser memory.
 
+## Loading the earned save in 1.0.2
+
+The first clear and a separate eight-minute timeout and retry used earlier A2 compilations of the Davilex program. The [browser record](evidence/1.0.2/browser-checks.json) identifies the three WebAssembly modules. The release check used the 1.0.2 browser export rebuilt from the GitHub tag and an isolated copy of the winning Chromium profile on its original loopback origin.
+
+Startup and **Options → Savegames → Load** each read all 2,428 bytes with the original winning SHA-256 above. The game showed [Music at two tenths](evidence/1.0.2/earned-music.png), [City unlocked](evidence/1.0.2/earned-city.png) and the [121,150 Harbour score](evidence/1.0.2/earned-score.png). Selecting City started its eleven-minute round. Three short Up inputs reached the [active City HUD at 10:49](evidence/1.0.2/earned-city-drive.png) with mixer output. This check covers save compatibility and starting City. It did not repeat the clear.
+
 ## Original English Wine reference, December 20
 
 One diamond and 1,750 banked points were verified from a clean profile on the original PC program. The clear above was performed in the compiled browser game.

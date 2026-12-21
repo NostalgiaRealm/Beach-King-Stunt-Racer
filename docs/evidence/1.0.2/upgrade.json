@@ -153,6 +153,64 @@
         }
       },
       "limit": "The observer missed a helper import and stopped after the original HUD appeared. It closed that browser before throttle, the post-switch Save, and reopen were tested on the live old-tab case."
+    },
+    "postDeploymentRetainedResources": {
+      "status": "pass",
+      "case": "Fresh browser profile opened the retained direct 1.0.1 launcher after activation, saved and exited. A separate browser process deliberately opened the stable 1.0.2 URL with the same profile and loaded the save.",
+      "browser": "HeadlessChrome/145.0.7632.6",
+      "retainedLauncher": {
+        "urlAndBaseURI": "https://games.nostalgiarealm.com/beachkingstuntracer/releases/1.0.1/index.html?diagnostics=1",
+        "status": 200,
+        "cacheControl": "public, max-age=31536000, immutable",
+        "bytes": 6756,
+        "sha256": "aca86ee30b6e4a71968604b71df563888f137e2c741f9f351e796e9aa3930468",
+        "originalExitReturnedTo": "https://games.nostalgiarealm.com/beachkingstuntracer/releases/1.0.1/index.html?diagnostics=1"
+      },
+      "startupNetwork": {
+        "completed206Ranges": 46,
+        "payloadBytes": 95402572,
+        "cdpEncodedBytes": 95527790,
+        "matchedLocalRange": {
+          "start": 0,
+          "end": 1048575,
+          "actualBytes": 1048576,
+          "sha256": "bb438207d24657808db9a703484a1059391f99b54bbb413f437b2a6e0000c8cb"
+        }
+      },
+      "harbour": {
+        "hudClock": [
+          "7:51",
+          "7:46"
+        ],
+        "movementGameUnits": 584.65,
+        "jumpAndLanding": true,
+        "pcmPeak": 0.16648,
+        "music": [
+          "music_sttropez_01.wav"
+        ],
+        "freshNetwork": {
+          "completed206Ranges": 12,
+          "payloadBytes": 44692544,
+          "cdpEncodedBytes": 44746938,
+          "matchedLocalRange": {
+            "start": 156830002,
+            "end": 161024305,
+            "actualBytes": 4194304,
+            "sha256": "22dc1146439bc2243f9e44cbba1909d0fe150e8232adadbbfc89336096068298"
+          }
+        }
+      },
+      "stableReopen": {
+        "url": "https://games.nostalgiarealm.com/beachkingstuntracer/?diagnostics=1",
+        "version": "1.0.2",
+        "baseURI": "https://games.nostalgiarealm.com/beachkingstuntracer/releases/1.0.2/",
+        "renderScale": 0.75,
+        "savedAndLoaded": {
+          "bytes": 2428,
+          "sha256": "25c0916403903115a7e9a52fec5a3683e99d6c73717612f4b7f35a31ae3fb70e"
+        }
+      },
+      "pageErrors": 0
     }
   },
   "privateHTTPS": {

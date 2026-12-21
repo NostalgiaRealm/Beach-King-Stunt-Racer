@@ -64,7 +64,11 @@ async function checkPlayer(page, expectedWasm, restored) {
     const address = new URL(page.url());
     assert(['http:', 'https:'].includes(address.protocol) && ['127.0.0.1', 'localhost'].includes(address.hostname),
         'Use the owned local A2 stage');
-    const response = await page.request.get(new URL('link.json', address).href, { maxRedirects: 0, timeout: 5000 });
+    // The deployed chooser resolves the game under releases/<version>/.
+    // Read the same link metadata as the player on this loopback origin.
+    const linkURL = new URL('link.json', await page.evaluate(() => document.baseURI));
+    assert.equal(linkURL.origin, address.origin);
+    const response = await page.request.get(linkURL.href, { maxRedirects: 0, timeout: 5000 });
     try {
         assert.equal(response.status(), 200);
         const link = await response.json();
