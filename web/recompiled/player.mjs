@@ -90,26 +90,58 @@ function advance() {
         fail(error);
     }
 }
-async function request(path, signal) {
+async function request(path, signal, options) {
     const url = new URL(path, document.baseURI);
     try {
-        const response = await fetch(url, { signal });
+        const response = await fetch(url, { ...options, signal });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response;
     } catch (error) {
         throw Object.assign(new Error(`Unable to read ${url.pathname}`, { cause: error }), { startupAsset: url.pathname });
     }
 }
-async function compiledProgram(folder, signal) {
+// Reads a start-up file. One that ends early does not parse, decompress or
+// compile. It is asked again past the browser's cache, which may have kept it.
+async function startupFile(path, signal, read) {
+    for (let attempt = 0; ; attempt++) {
+        const response = await request(path, signal, attempt ? { cache: 'reload' } : {});
+        try {
+            return await read(response);
+        } catch (error) {
+            signal.throwIfAborted();
+            // AbortError: what Firefox reports when the unpacking breaks off.
+            const early = error instanceof TypeError || error instanceof SyntaxError || error instanceof WebAssembly.CompileError || error.name === 'AbortError';
+            if (!early || attempt === 6) {
+                const { pathname } = new URL(path, document.baseURI);
+                throw Object.assign(new Error(`Unable to read ${pathname}`, { cause: error }), { startupAsset: pathname });
+            }
+            await new Promise(resolve => setTimeout(resolve, Math.min(30000, 1000 * 2 ** attempt)));
+            signal.throwIfAborted();
+        }
+    }
+}
+function compiledProgram(folder, signal) {
     // Keep an ordinary Wasm module in desktop and uncompressed static builds.
     // The compact website stores its gzip member as opaque binary data. No
     // HTTP encoding negotiation or special server module is required.
-    if (!document.documentElement.hasAttribute('data-web-gzip')) {
-        return WebAssembly.compileStreaming(await request(folder + 'program.wasm', signal));
-    }
-    const response = await request(folder + 'program.wasm.bin', signal);
-    const body = response.body.pipeThrough(new DecompressionStream('gzip'));
-    return WebAssembly.compileStreaming(new Response(body, { headers: { 'Content-Type': 'application/wasm' } }));
+    // Never compile while it arrives (compileStreaming). Firefox gives no
+    // answer at all when the program ends early.
+    const packed = document.documentElement.hasAttribute('data-web-gzip');
+    return startupFile(folder + (packed ? 'program.wasm.bin' : 'program.wasm'), signal, async response => {
+        let bytes = await response.arrayBuffer();
+        if (packed) {
+            const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+            bytes = await new Response(body).arrayBuffer();
+        }
+        return WebAssembly.compile(bytes);
+    });
+}
+// Not response.json(). WebKit reports broken JSON with another kind of error.
+const jsonBody = async response => JSON.parse(await response.text());
+async function codecBody(response) {
+    const bytes = await response.arrayBuffer();
+    if (!WebAssembly.validate(bytes)) throw new TypeError('Incomplete download');
+    return new Blob([bytes], { type: response.headers.get('Content-Type') || '' });
 }
 function createRenderer() {
     const next = createD3D7Renderer(canvas, {
@@ -163,10 +195,10 @@ async function play(choice, signal) {
     // Load the codec through the same page retry gate as original media.
     // Both movie workers reuse these bytes and can be stopped together.
     const [link, program, catalog, codec] = await Promise.all([
-        request(folder + 'link.json', signal).then(r => r.json()),
+        startupFile(folder + 'link.json', signal, jsonBody),
         compiledProgram(folder, signal),
-        request(catalogURL, signal).then(r => r.json()),
-        request(discMovieWasm, signal).then(r => r.blob()), resuming,
+        startupFile(catalogURL, signal, jsonBody),
+        startupFile(discMovieWasm, signal, codecBody), resuming,
     ]);
     signal.throwIfAborted();
     if (link.edition !== edition) throw new Error('Wrong program for selected edition');
