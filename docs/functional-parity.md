@@ -166,3 +166,11 @@ The exact r10 Windows portable showed its five-choice launcher by the 16-second 
 Exact r10 stopped the original game after a trusted loss of the active Harbour WebGL context. A private candidate added a choice to restart the same edition with software rendering. In the joined Chromium retest, the original Save and Load transferred the same **2,428 bytes** across the restart. The game responded to throttle and left steering with software rendering and MSAA Off. One game second elapsed during the 10.3-second throttle sample. This recovery resumes from the player's last save. Final build and other engine retests remain open. [Graphics failure and verified candidate recovery](davilex-render-phases.md#exact-r10-graphics-options-and-device-loss)
 
 Use the [activity checklist](pc-play-checklist.md) for hidden routes, bonus pickups, fourth location, bonus driver and all progression cases. Record one result per released edition and platform. Keep earned campaign evidence separate from diagnostic saves.
+
+## Downloads that end early (26 December 2026)
+
+- Symptom: A download that ended early (a 200 or 206 with too few bytes, or a broken connection) was not asked for again by itself. The port stopped with an error, asked the player or used the short data. Servers that limit requests cause this: Chromium joins a cached piece with a refused one and reports no error.
+- Correction: Too few bytes now count as a refusal: all downloads wait 1, 2, 4, 8, 16 and 30 seconds (or as long as Retry-After asks) and the file is asked for again, past the browser's cache. The player is asked only after the last attempt.
+- Check: `node tools/check-short-answers.mjs [chromium|firefox|webkit]` runs the port's own download functions against a local server that cuts the first one or three answers. Passed in Playwright Chromium, Firefox and WebKit.
+- In the game: The staged 1.0.3 site with the new `fetch-retry.js` played the `start-line` route with 15 data answers cut in half (local server, Chromium). `tools/translation/check-fetch-retry.mjs` has a case for it.
+- Not released yet.

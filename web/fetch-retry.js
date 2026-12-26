@@ -30,7 +30,7 @@
         let holdUntil = 0;
         let lastRefusal = 0;
         let exhausted = false;
-        return (input, options, report = () => {}, manualRetry) => {
+        const gated = (input, options, report = () => {}, manualRetry) => {
             const signal = options?.signal || (input instanceof Request ? input.signal : undefined);
             const file = new URL(input instanceof Request ? input.url : input, location.href).pathname;
             const request = tail.then(async () => {
@@ -64,7 +64,16 @@
                             await sleep(wait, signal);
                         }
                         signal?.throwIfAborted();
-                        const response = await fetchResponse(input, options);
+                        let response;
+                        try {
+                            response = await fetchResponse(input, options);
+                        } catch (error) {
+                            // The connection broke. Offline play has no server to wait for.
+                            if (!(error instanceof TypeError) || attempt >= backoff.length) throw error;
+                            lastRefusal = 0;
+                            holdUntil = Date.now() + backoff[attempt];
+                            continue;
+                        }
                         if (response.status !== 429 && response.status !== 503) return response;
                         lastRefusal = response.status;
                         holdUntil = Date.now() + delayFor(response, attempt);
@@ -77,6 +86,42 @@
             });
             tail = request.then(() => undefined, () => undefined);
             return request;
+        };
+
+        // A range can end early without an error: a browser that joins a cached piece with a
+        // refused one, or a connection that breaks. Such an answer waits like a refusal and
+        // is asked again past the browser's cache.
+        return async (input, options, report = () => {}, manualRetry) => {
+            const asked = new Headers(options?.headers || (input instanceof Request ? input.headers : undefined));
+            if (!asked.has('Range')) return gated(input, options, report, manualRetry);
+            const signal = options?.signal || (input instanceof Request ? input.signal : undefined);
+            const file = new URL(input instanceof Request ? input.url : input, location.href).pathname;
+            for (let attempt = 0; ; attempt++) {
+                const again = attempt && options?.cache !== 'no-store' ? { ...options, cache: 'reload' } : options;
+                const response = await gated(input, again, report, manualRetry);
+                const extent = /^bytes (\d+)-(\d+)\//.exec(response.headers.get('Content-Range') || '');
+                if (response.status !== 206 || !extent) return response;
+                const size = Number(extent[2]) - Number(extent[1]) + 1;
+                const bytes = await response.arrayBuffer().catch(error => {
+                    signal?.throwIfAborted();
+                    if (error instanceof TypeError) return new ArrayBuffer(0);
+                    throw error;
+                });
+                if (bytes.byteLength >= size) {
+                    return new Response(bytes, { status: 206, headers: response.headers });
+                }
+                lastRefusal = response.status;
+                if (attempt >= backoff.length) {
+                    if (!manualRetry) {
+                        report(lastRefusal, 'failed', file, Date.now());
+                        return new Response(bytes, { status: 206, headers: response.headers });
+                    }
+                    await manualRetry(lastRefusal, file, Date.now(), signal);
+                    attempt = -1;
+                    continue;
+                }
+                holdUntil = Math.max(holdUntil, Date.now() + backoff[attempt]);
+            }
         };
     }
 

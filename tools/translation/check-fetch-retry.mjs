@@ -33,17 +33,18 @@ const document = { body: node(), documentElement: { lang: 'en-US' }, createEleme
 document.body.parent = { isConnected: true };
 const location = new URL('http://127.0.0.1:8082/player/');
 location.replace = url => navigations.push(url);
-const context = createContext({ URL, URLSearchParams, Request, Response, document, location, navigator: {}, Date: DateFixture,
+const context = createContext({ URL, URLSearchParams, Headers, Request, Response, document, location, navigator: {}, Date: DateFixture,
     setTimeout(callback, delay) {
         const id = nextTimer++;
         timers.set(id, { callback, at: now + delay });
         return id;
     },
     clearTimeout(id) { timers.delete(id); },
-    async fetch(input) {
-        requests.push({ url: new URL(input instanceof Request ? input.url : input, location.href).pathname, at: now });
+    async fetch(input, options) {
+        requests.push({ url: new URL(input instanceof Request ? input.url : input, location.href).pathname, at: now, cache: options?.cache });
         assert(replies.length, 'Unexpected transport request');
-        const [status, retryAfter] = replies.shift();
+        const [status, retryAfter, body] = replies.shift();
+        if (body) return new Response(body, { status, headers: { 'Content-Range': 'bytes 4-7/9' } });
         return new Response(null, { status, headers: retryAfter ? { 'Retry-After': retryAfter } : undefined });
     },
 });
@@ -118,6 +119,17 @@ assert.equal(document.body.children[0].children[0], 'Wachten op de gameserver…
 await elapse(1000);
 assert.equal((await backoff).status, 206);
 assert.equal(document.body.children.length, 0);
+
+// A range that ends early waits like a refusal and is asked again past the browser's cache.
+replies.push([206, null, 'ab'], [206, null, 'abc'], [206, null, 'abcd']);
+const first = requests.length;
+const range = context.fetch('media/range', { headers: { Range: 'bytes=4-7' } }).then(response => response.text());
+for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));
+await elapse(1000);
+for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));
+await elapse(2000);
+assert.equal(await range, 'abcd');
+assert.deepEqual(requests.slice(first).map(({ cache }) => cache), [undefined, 'reload', 'reload']);
 assert.equal(replies.length, 0);
 console.log(JSON.stringify({ queuedRefusals: [429, 503], waitingLocales: ['fr-CA', 'nl'], exhaustedLocale: 'de',
     retryAfterSecondsAndDate: true, retryAfterExhaustion: true, requests: requests.length }));
