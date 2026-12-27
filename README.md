@@ -4,9 +4,9 @@
 
 The [original PC manual](https://oldgamesdownload.com/wp-content/uploads/Bikini_Beach_Stunt_Racer_Manual_Win_DE.pdf#page=12) credits William Deurwaarder as lead programmer, Ard Bonewald for product design and Lambert Wolterbeek Muller as senior producer. [Michigan State University Libraries](https://lib.msu.edu/rovi_game/961) lists Cosmi Corporation as publisher of the US PC edition.
 
-## [Play version 1.0.3 in your browser](https://games.nostalgiarealm.com/beachkingstuntracer/)
+## [Play version 1.0.4 in your browser](https://games.nostalgiarealm.com/beachkingstuntracer/)
 
-[Ready to Play](https://www.nostalgiarealm.com/ready-to-play/) · [GitHub downloads](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.3) · [GitLab downloads](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.3) · [Release notes](docs/releases/1.0.3.md) · [Checksums](docs/evidence/1.0.3/SHA256SUMS.txt)
+[Ready to Play](https://www.nostalgiarealm.com/ready-to-play/) · [GitHub downloads](https://github.com/NostalgiaRealm/Beach-King-Stunt-Racer/releases/tag/v1.0.4) · [GitLab downloads](https://gitlab.com/Nostalgia_Realm/Beach-King-Stunt-Racer/-/releases/v1.0.4) · [Release notes](docs/releases/1.0.4.md) · [Checksums](docs/evidence/1.0.4/SHA256SUMS.txt)
 
 Download a complete portable archive for Windows x64, Linux x64, Mac Intel or Mac Apple silicon. Extract the whole archive and launch the app. Choose an edition and press Play. With a keyboard, use Tab to reach Play and press Enter. Both editions work offline. You can also [build and serve the browser game](docs/compiled-export.md) from the versioned inputs.
 
@@ -22,7 +22,9 @@ Use **Options → Savegames → Save** before leaving. Return to the same editio
 
 ## What was tested
 
-Version 1.0.3 adds controller vibration. The [vibration checks](docs/functional-parity.md#controller-vibration-in-103) record motor commands sent to a test controller. Physical motor strength remains unverified.
+Version 1.0.4 asks again by itself for downloads that end early. The game itself is the same as in 1.0.3. [What was checked](docs/functional-parity.md#downloads-that-end-early-26-december-2026)
+
+Version 1.0.3 added controller vibration. The [vibration checks](docs/functional-parity.md#controller-vibration-in-103) record motor commands sent to a test controller. Physical motor strength remains unverified.
 
 **[All five choices](docs/evidence/1.0.3/checks.json) reached Harbour with controls and sound in Chromium.** The [browser checks](docs/functional-parity.md#compiled-browser-checks) also cover Firefox and WebKitGTK in European English. [Android Chrome on a virtual device](docs/evidence/1.0.3/android.json) passed simultaneous touch input and rotation through Pause and Resume. The [offline players](docs/desktop-preview.md#release-103) passed gameplay checks on Linux and under Wine. Windows 10 was tested on 1.0.2. The [1.0.2 Harbour run](docs/browser-performance.md#release-102) averaged **45.26 FPS** on desktop Chromium at 8× CPU slowdown, 800×360 and DPR 2. Physical phone performance remains unmeasured.
 

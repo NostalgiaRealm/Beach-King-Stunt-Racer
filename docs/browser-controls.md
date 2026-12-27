@@ -1,6 +1,6 @@
 # Browser controls
 
-## Compiled player 1.0.3
+## Compiled player 1.0.4
 
 In the launcher, use Tab and Shift+Tab to move between the edition selector and Play. Use the arrow keys to change the selection. Press Enter on Play. The game receives keyboard focus after startup. If an initial file fails to load, use Retry when available.
 
